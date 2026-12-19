@@ -45,7 +45,6 @@ export const DEFAULT_SAVED_PROGRESS: SavedProgress = {
   bulletVisibilityTipDismissed: false,
   telemetryEnabled: true,
   radioChatterEnabled: true,
-  experimentalOrdnance: false,
   experimentalMythics: false,
   showExtraDetails: false,
   playerGuidanceEnabled: true,
@@ -102,7 +101,6 @@ export function parseSavedProgress(raw: unknown): SavedProgress {
       typeof parsed.telemetryEnabled === 'boolean' ? parsed.telemetryEnabled : true,
     radioChatterEnabled:
       typeof parsed.radioChatterEnabled === 'boolean' ? parsed.radioChatterEnabled : true,
-    experimentalOrdnance: Boolean(parsed.experimentalOrdnance),
     experimentalMythics: Boolean(parsed.experimentalMythics),
     showExtraDetails: Boolean(parsed.showExtraDetails),
     playerGuidanceEnabled:

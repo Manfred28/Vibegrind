@@ -272,7 +272,6 @@ export default function App() {
     visualSettings,
     autoAimEnabled: saved.autoAimEnabled,
     radioChatterEnabled: saved.radioChatterEnabled,
-    experimentalOrdnance: saved.experimentalOrdnance,
     experimentalMythics: saved.experimentalMythics,
     castPlan: loadout.castPlan,
     equippedWeapon: loadout.equippedWeapon,
@@ -923,7 +922,6 @@ export default function App() {
             onDevGrantForgeNote={(id) => loadout.recoverForgeNote(id, 'dev')}
             forgeNotesRecovered={loadout.forgeProgress.notesRecovered}
             onDevGrantForgeKit={loadout.grantDevForgeKit}
-            onDevGrantExperimentalKit={loadout.grantExperimentalOrdnanceKit}
             onDevGrantMythicKit={loadout.grantMythicPrototypeKit}
             onResetTutorials={tutorials.handleResetTutorials}
             showBountyTutorial={tutorials.showBountyTutorial}

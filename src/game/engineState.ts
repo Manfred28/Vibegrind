@@ -357,6 +357,16 @@ export interface PlayerBullet {
   staticChainJumps: number;
   staticChainRange: number;
   staticChainDamageMult: number;
+  // Lightning Charge & Ball Lightning runtime fields (Phase 1 / ORD-R12)
+  chargeOnHit: number;
+  ballZapTimer: number;
+  ballZapInterval: number;
+  ballZapRange: number;
+  ballZapTargets: number;
+  ballZapDamageMult: number;
+  ballReaimBounces: number;
+  // Root-shot lineage ID for ORD-R6 proc budget telemetry (0 when unattributed)
+  rootShotId: number;
   // Mythic Ordnance runtime fields
   fractureDuration: number;
   fractureBonusMult: number;
@@ -502,6 +512,7 @@ export interface SirenDrop {
   staticChainJumps: number;
   staticChainRange: number;
   staticChainDamageMult: number;
+  chargeOnHit: number;
   rimeStacksOnHit: number;
   shatterBonusMult: number;
   shatterSplintersAdd: number;
@@ -511,6 +522,7 @@ export interface SirenDrop {
   corrosiveBoilMult: number;
   overcharged: boolean;
   depth: number;
+  rootShotId: number;
   sourceArchetype: ProjectileArchetype;
   triggers: TriggerBinding[];
   angle: number;
@@ -1074,6 +1086,17 @@ export interface EnemyUnit {
   rimeStacks?: number;
   rimeTimer?: number;
   rimeStoredPower?: number;
+  /** Phase 1 Ice CC: remaining freeze duration (non-bosses only). */
+  frozenTimer?: number;
+  /** Phase 1 Ice DR: 0, 1, 2 -> duration multipliers [1, 0.5, 0.25]; >=3 -> immune until freezeDrTimer expires. */
+  freezeDrLevel?: number;
+  freezeDrTimer?: number;
+  /** Phase 1 Boss Ice CC: Frostbound reduced bullet-emission window (1.5s) + 6s immunity. */
+  frostboundTimer?: number;
+  frostboundImmunityTimer?: number;
+  /** Phase 1 Lightning crit-spread: Charge stacks (max 3, 4s decay). */
+  chargeStacks?: number;
+  chargeTimer?: number;
   corrodedStacks?: number;
   corrodedTimer?: number;
   corrodedDps?: number;
@@ -1765,6 +1788,20 @@ export interface EngineWorldState {
   fpsSmoothed: number;
   hudEmitAccum: number;
   totalTime: number;
+  /** Monotonic root-shot ID counter for ORD-R6 proc budget telemetry. */
+  nextRootShotId: number;
+  /** Lightweight resettable combat metrics consumed by scenarioAudit (ORD-R6 / ORD-R3). */
+  metrics: {
+    rootShotsFired: number;
+    childVolleysByRootShot: Map<number, number>;
+    statusAppsTotal: number;
+    enemyShotsFired: number;
+    contactHits: number;
+    bulletsSlowed: number;
+    regularEnemySec: number;
+    regularFrozenSec: number;
+    hullDamageTaken: number;
+  };
 }
 
 /**
@@ -1827,6 +1864,14 @@ export function resetPlayerBulletExperimentalFields(slot: PlayerBullet): void {
   slot.staticChainJumps = 0;
   slot.staticChainRange = 0;
   slot.staticChainDamageMult = 0;
+  slot.chargeOnHit = 0;
+  slot.ballZapTimer = 0;
+  slot.ballZapInterval = 0;
+  slot.ballZapRange = 0;
+  slot.ballZapTargets = 0;
+  slot.ballZapDamageMult = 0;
+  slot.ballReaimBounces = 0;
+  slot.rootShotId = 0;
   slot.fractureDuration = 0;
   slot.fractureBonusMult = 0;
   slot.pierceDamageRamp = 0;
@@ -1971,6 +2016,14 @@ export function createDefaultPlayerBullet(): PlayerBullet {
     staticChainJumps: 0,
     staticChainRange: 0,
     staticChainDamageMult: 0,
+    chargeOnHit: 0,
+    ballZapTimer: 0,
+    ballZapInterval: 0,
+    ballZapRange: 0,
+    ballZapTargets: 0,
+    ballZapDamageMult: 0,
+    ballReaimBounces: 0,
+    rootShotId: 0,
     fractureDuration: 0,
     fractureBonusMult: 0,
     pierceDamageRamp: 0,
@@ -2100,6 +2153,7 @@ export function createInitialWorldState(): EngineWorldState {
       staticChainJumps: 0,
       staticChainRange: 0,
       staticChainDamageMult: 0,
+      chargeOnHit: 0,
       rimeStacksOnHit: 0,
       shatterBonusMult: 0,
       shatterSplintersAdd: 0,
@@ -2109,6 +2163,7 @@ export function createInitialWorldState(): EngineWorldState {
       corrosiveBoilMult: 0,
       overcharged: false,
       depth: 0,
+      rootShotId: 0,
       sourceArchetype: 'siren',
       triggers: [],
       angle: -Math.PI / 2,
@@ -2476,6 +2531,18 @@ export function createInitialWorldState(): EngineWorldState {
     fpsSmoothed: 60,
     hudEmitAccum: 0,
     totalTime: 0,
+    nextRootShotId: 1,
+    metrics: {
+      rootShotsFired: 0,
+      childVolleysByRootShot: new Map<number, number>(),
+      statusAppsTotal: 0,
+      enemyShotsFired: 0,
+      contactHits: 0,
+      bulletsSlowed: 0,
+      regularEnemySec: 0,
+      regularFrozenSec: 0,
+      hullDamageTaken: 0,
+    },
   };
 
   initWorldClouds(world);
@@ -2514,6 +2581,16 @@ export function clearWorldPools(world: EngineWorldState): void {
   world.apexCapacitorSurgeTimer = 0;
   world.apexCapacitorCritCounter = 0;
   world.delayedMythicCasts.length = 0;
+  world.nextRootShotId = 1;
+  world.metrics.rootShotsFired = 0;
+  world.metrics.childVolleysByRootShot.clear();
+  world.metrics.statusAppsTotal = 0;
+  world.metrics.enemyShotsFired = 0;
+  world.metrics.contactHits = 0;
+  world.metrics.bulletsSlowed = 0;
+  world.metrics.regularEnemySec = 0;
+  world.metrics.regularFrozenSec = 0;
+  world.metrics.hullDamageTaken = 0;
 }
 
 export function initWorldClouds(world: EngineWorldState): void {
@@ -2707,6 +2784,7 @@ export function spawnEnemyBullet(
       b.sickleCurved = false;
       b.chaffImmuneTimer = 0;
       world.activeEnemyBulletCount += 1;
+      world.metrics.enemyShotsFired += 1;
       return;
     }
   }

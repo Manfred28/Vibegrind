@@ -15,6 +15,7 @@ import {
   WORLD_W,
 } from './engineState';
 import { getEnemyLevel } from './progression';
+import type { ScenarioId } from './moduleRoles';
 import { WaveModifierHudInfo, WaveModifierId } from './types';
 
 export interface WaveModifierSpec {
@@ -23,6 +24,8 @@ export interface WaveModifierSpec {
   shortRule: string;
   bannerSubtitle: string;
   lootSummary: string;
+  /** Encounter-axis threat tags asked by this wave modifier (ORDNANCE_EXPANSION_PLAN §2.4). */
+  threatTags: readonly ScenarioId[];
   /** Multiplier applied to regular/elite enemy physical drop chance during this wave. */
   dropChanceMult: number;
   /** 0..1 rarity luck boost shifting Standard rolls upward into Brass/Ace. */
@@ -47,6 +50,7 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     shortRule: 'Stay inside beacon to charge',
     bannerSubtitle: 'Hold airspace beacon against escalating pincer waves',
     lootSummary: '+25% Drops · Very High Luck · Ace Cache',
+    threatTags: ['ring_360', 'divers'],
     dropChanceMult: 1.25,
     rarityLuckBoost: 0.75,
     guaranteedClearCrate: true,
@@ -62,6 +66,7 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     shortRule: 'Crack open the Gilded Baron & Elite escort for Scrip + Bazaar',
     bannerSubtitle: 'Intercept the Gilded Baron & Elite escort to open his Bazaar',
     lootSummary: 'Scrip Purse · Brass+ Spoil · Bazaar',
+    threatTags: ['boss', 'boss_adds'],
     dropChanceMult: 1.15,
     rarityLuckBoost: 0.68,
     guaranteedClearCrate: false,
@@ -77,6 +82,7 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     shortRule: 'Squadrons close in from opposite edges at once',
     bannerSubtitle: 'Heavy squadrons closing from opposite edges',
     lootSummary: '+30% Drops · High Luck · Brass+ Cache',
+    threatTags: ['ring_360', 'pack_front'],
     dropChanceMult: 1.3,
     rarityLuckBoost: 0.74,
     guaranteedClearCrate: true,
@@ -92,6 +98,7 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     shortRule: 'Multiple Elite Aces incoming',
     bannerSubtitle: 'Veteran feline aces hunting in formation',
     lootSummary: 'Extra Elites · +15% Drops · High Luck · Ace Cache',
+    threatTags: ['armored', 'pack_front'],
     dropChanceMult: 1.15,
     rarityLuckBoost: 0.72,
     guaranteedClearCrate: true,
@@ -107,6 +114,7 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     shortRule: 'Weave through heavy anti-air artillery salvos',
     bannerSubtitle: 'Heavy anti-air artillery saturating the airspace',
     lootSummary: '+35% Drops · Max Luck · Ace Cache',
+    threatTags: ['bullet_hell'],
     dropChanceMult: 1.35,
     rarityLuckBoost: 0.85,
     guaranteedClearCrate: true,

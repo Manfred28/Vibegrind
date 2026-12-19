@@ -154,7 +154,6 @@ interface CampaignMapProps {
   onDevGrantForgeNote?: (id: ForgeNoteId) => void;
   forgeNotesRecovered?: readonly ForgeNoteId[];
   onDevGrantForgeKit?: () => void;
-  onDevGrantExperimentalKit: () => void;
   onDevGrantMythicKit: () => void;
   onResetTutorials?: () => void;
   showBountyTutorial?: boolean;
@@ -230,7 +229,6 @@ export function CampaignMap({
   onDevGrantForgeNote,
   forgeNotesRecovered,
   onDevGrantForgeKit,
-  onDevGrantExperimentalKit,
   onDevGrantMythicKit,
   onResetTutorials,
   showBountyTutorial = false,
@@ -1071,7 +1069,6 @@ export function CampaignMap({
           onDevGrantForgeNote={onDevGrantForgeNote}
           forgeNotesRecovered={forgeNotesRecovered}
           onDevGrantForgeKit={onDevGrantForgeKit}
-          onDevGrantExperimentalKit={onDevGrantExperimentalKit}
           onDevGrantMythicKit={onDevGrantMythicKit}
           playtestRecordCount={playtestRecordCount}
           uploadedSessionCount={uploadedSessionCount}

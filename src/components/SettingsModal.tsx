@@ -21,15 +21,10 @@ import {
 import { useEffect, useState } from 'react';
 import { MAX_ACTIVE_BOUNTIES } from '../game/bounties';
 import {
-  EXPERIMENTAL_UNLOCK_TIERS,
   getActConfig,
   getEndlessDarkStageConfig,
   getStageConfig,
 } from '../game/campaign';
-import {
-  EXPERIMENTAL_MODULE_ARCHETYPES,
-  MODULE_BLUEPRINTS,
-} from '../game/catalog';
 import {
   getEternalLightAreaLevel,
   getEternalLightCrownMeta,
@@ -111,7 +106,6 @@ export interface SettingsModalProps {
   forgeNotesRecovered?: readonly ForgeNoteId[];
   /** Dev: donor/target gear + tools + Scrip for testing Graft, Infusion and Masterwork. */
   onDevGrantForgeKit?: () => void;
-  onDevGrantExperimentalKit: () => void;
   onDevGrantMythicKit?: () => void;
   // Playtest Log & Telemetry
   playtestRecordCount: number;
@@ -154,7 +148,6 @@ export function SettingsModal({
   forgeNotesRecovered = [],
   onDevGrantForgeKit,
   onDevGrantTestOrbs,
-  onDevGrantExperimentalKit,
   onDevGrantMythicKit,
   playtestRecordCount,
   uploadedSessionCount,
@@ -174,7 +167,6 @@ export function SettingsModal({
     togglePlayerGuidance: onTogglePlayerGuidance,
     toggleProjectileOutlines: onToggleProjectileOutlines,
     changePlayerOpacity: onChangePlayerOpacity,
-    toggleExperimentalOrdnance: onToggleExperimentalOrdnance,
     toggleExperimentalMythics: onToggleExperimentalMythics,
     toggleTelemetry: onToggleTelemetry,
   } = useSettings();
@@ -185,14 +177,12 @@ export function SettingsModal({
     radioChatterEnabled,
     showExtraDetails,
     playerGuidanceEnabled,
-    experimentalOrdnance,
     experimentalMythics,
     telemetryEnabled,
   } = saved;
   const [activeTab, setActiveTab] = useState<'flight' | 'dev'>('flight');
   const [confirmReset, setConfirmReset] = useState(false);
   const [tutorialsResetNotice, setTutorialsResetNotice] = useState(false);
-  const [experimentalGrantNotice, setExperimentalGrantNotice] = useState(false);
   const [mythicGrantNotice, setMythicGrantNotice] = useState(false);
   const [relicsGrantNotice, setRelicsGrantNotice] = useState(false);
   const [bossTestAutoKit, setBossTestAutoKit] = useState(true);
@@ -1145,89 +1135,6 @@ export function SettingsModal({
                     })}
                   </div>
                 )}
-              </section>
-
-              {/* Experimental Ordnance Lab */}
-              <section className="rounded-xl bg-[#111723]/95 border border-amber-500/40 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-start gap-2 text-xs text-[#CBD5E1] min-w-0 flex-1">
-                    <Sparkles className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-semibold text-amber-200">
-                        {(() => {
-                          let projCount = 0;
-                          let modCount = 0;
-                          let trigCount = 0;
-                          for (const id of EXPERIMENTAL_MODULE_ARCHETYPES) {
-                            const kind = MODULE_BLUEPRINTS[id]?.kind;
-                            if (kind === 'projectile') projCount += 1;
-                            else if (kind === 'trigger') trigCount += 1;
-                            else modCount += 1;
-                          }
-                          const parts = [
-                            `${projCount} Projectiles`,
-                            `${modCount} Modifiers`,
-                            ...(trigCount > 0 ? [`${trigCount} Trigger${trigCount === 1 ? '' : 's'}`] : []),
-                          ];
-                          return `Experimental Ordnance Pool (${parts.join(' · ')})`;
-                        })()}
-                      </div>
-                      <p className="text-[11px] text-[#9AA5B8] mt-0.5 leading-snug">
-                        Enables all {EXPERIMENTAL_MODULE_ARCHETYPES.length} experimental modules in combat drops &amp; Bazaar on a paced Act 1 → Act 4 unlock ladder (Cryo, Corrosive, Tether Bolas, Clockwork Escort &amp; specialty supports). OFF keeps drops 100% standard.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={experimentalOrdnance}
-                    onClick={onToggleExperimentalOrdnance}
-                    className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                      experimentalOrdnance
-                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                        : 'bg-[#182030] border-[#32405B] hover:border-amber-400/60 text-[#9AA5B8]'
-                    }`}
-                  >
-                    {experimentalOrdnance ? 'ON · Experimental' : 'OFF (Default)'}
-                  </button>
-                </div>
-                <div className="rounded-lg bg-[#0C111C]/90 border border-[#243047] p-2.5 space-y-1.5">
-                  <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-amber-300/90 font-semibold">
-                    Paced Unlock Schedule (When Enabled)
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] leading-snug">
-                    {EXPERIMENTAL_UNLOCK_TIERS.filter((tier) => tier.moduleIds.length > 0).map((tier) => (
-                      <div key={tier.actNumber} className="text-[#9AA5B8]">
-                        <span className="font-semibold text-[#E2E8F0]">
-                          {tier.label}:
-                        </span>{' '}
-                        {tier.moduleIds
-                          .map((id) => MODULE_BLUEPRINTS[id]?.name ?? id)
-                          .join(', ')}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#222B3D]">
-                  <span className="text-[11px] text-[#9AA5B8]">
-                    Drop 1 iLvl-matched copy of all {EXPERIMENTAL_MODULE_ARCHETYPES.length} experimental modules directly into Hangar Cargo for immediate combo testing.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onDevGrantExperimentalKit();
-                      setExperimentalGrantNotice(true);
-                    }}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#241B10] hover:bg-[#332615] border border-amber-400/60 text-xs font-semibold text-amber-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Wrench className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                    <span>
-                      {experimentalGrantNotice
-                        ? `Granted +${EXPERIMENTAL_MODULE_ARCHETYPES.length} to Cargo!`
-                        : `Grant Experimental Kit (${EXPERIMENTAL_MODULE_ARCHETYPES.length})`}
-                    </span>
-                  </button>
-                </div>
               </section>
 
               {/* Experimental Mythic Chase Drops (Independent Endgame Prototype Toggle) */}

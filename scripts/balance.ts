@@ -86,12 +86,9 @@ import {
   DROP_BIAS_WEIGHTS,
   ENDLESS_DARK_MAX_STAGE,
   ENDLESS_DARK_T2_START_DEPTH,
-  EXPERIMENTAL_UNLOCK_TIERS,
   getActConfig,
   getEndlessDarkStageConfig,
-  getExperimentalUnlockAct,
   getNextStageConfig,
-  getUnlockedExperimentalModuleIdsForAct,
   getUnlockedModuleIdsForAct,
   isEndlessDarkUnlocked,
   pickDropCategoryForBias,
@@ -891,6 +888,9 @@ function runInvariantAssertions(
       }
       if (m.archetypeId === 'whisker_seeker') {
         return (m.homingAdd ?? 0) * 10 + (m.homingMaxTurnDeg ?? 0) * 0.1;
+      }
+      if (m.archetypeId === 'delayed_afterburner') {
+        return m.afterburnerDamageBonus ?? 0;
       }
       return m.damageMult ?? 1;
     };
@@ -3831,47 +3831,34 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 54: Paced Experimental Unlock Ladder (Acts 1–5) + Wingtip Pods & Retro-Link Coupler
+  // Assertion 54: Phase 1 Graduation (All 16 Experimental Modules + Ball Lightning Folded Into Acts 1–4) + Wingtip Pods & Elemental Synergies
   {
-    const expA1 = getUnlockedExperimentalModuleIdsForAct(1);
-    const expA2 = getUnlockedExperimentalModuleIdsForAct(2);
-    const expA3 = getUnlockedExperimentalModuleIdsForAct(3);
-    const expA4 = getUnlockedExperimentalModuleIdsForAct(4);
-    const expA5 = getUnlockedExperimentalModuleIdsForAct(5);
-    const defaultA5 = getUnlockedModuleIdsForAct(5, false);
-    const fullA5 = getUnlockedModuleIdsForAct(5, true);
-
-    const stdA1 = getUnlockedModuleIdsForAct(1, false);
-    const stdA2 = getUnlockedModuleIdsForAct(2, false);
-    const stdA4 = getUnlockedModuleIdsForAct(4, false);
+    const stdA1 = getUnlockedModuleIdsForAct(1);
+    const stdA2 = getUnlockedModuleIdsForAct(2);
+    const stdA3 = getUnlockedModuleIdsForAct(3);
+    const stdA4 = getUnlockedModuleIdsForAct(4);
+    const stdA5 = getUnlockedModuleIdsForAct(5);
 
     const pacingOk =
-      EXPERIMENTAL_UNLOCK_TIERS.length === 5 &&
-      EXPERIMENTAL_MODULE_ARCHETYPES.length === 16 &&
-      expA1.length === 3 &&
-      expA2.length === 7 &&
-      expA3.length === 13 &&
-      expA4.length === 16 &&
-      expA5.length === 16 &&
+      EXPERIMENTAL_MODULE_ARCHETYPES.length === 0 &&
       stdA1.includes('corkscrew_rifling') &&
+      stdA1.includes('cable_bolas') &&
+      stdA1.includes('hoarfrost_needle') &&
+      stdA1.includes('vitriol_ampoule') &&
       !stdA1.includes('wingtip_pods') &&
+      !stdA1.includes('ball_lightning') &&
       stdA2.includes('wingtip_pods') &&
+      stdA2.includes('ball_lightning') &&
+      !stdA2.includes('brittle_primer') &&
+      stdA3.includes('brittle_primer') &&
+      !stdA3.includes('on_shatter_trigger') &&
+      stdA4.includes('on_shatter_trigger') &&
+      stdA4.includes('static_coil') &&
+      stdA4.includes('alkahest_catalyst') &&
       stdA4.includes('dive_siren') &&
       stdA4.includes('carbon_beam') &&
       stdA4.includes('propwash_chaff') &&
-      expA1.includes('cable_bolas') &&
-      expA1.includes('hoarfrost_needle') &&
-      expA1.includes('vitriol_ampoule') &&
-      !expA2.includes('brittle_primer') &&
-      expA3.includes('brittle_primer') &&
-      !expA3.includes('on_shatter_trigger') &&
-      expA4.includes('on_shatter_trigger') &&
-      expA4.includes('alkahest_catalyst') &&
-      getExperimentalUnlockAct('hoarfrost_needle') === 1 &&
-      getExperimentalUnlockAct('brittle_primer') === 3 &&
-      getExperimentalUnlockAct('on_shatter_trigger') === 4 &&
-      defaultA5.length === ALL_MODULE_ARCHETYPES.length &&
-      fullA5.length === ALL_MODULE_ARCHETYPES.length + EXPERIMENTAL_MODULE_ARCHETYPES.length;
+      stdA5.length === ALL_MODULE_ARCHETYPES.length;
 
     // Wingtip Pods: wingtip spatial pattern, strict <1.0x high-iLvl ceiling, competitive ST/Swarm sidegrade vs Double Shot
     const wpn4 = makeOpenWeapon('clockwork_rotary', 'ace', 4, 45);
@@ -3925,11 +3912,23 @@ function runInvariantAssertions(
       corrEval.singleTargetDps > 0 &&
       corrEval.swarmDps > 0;
 
-    const ok = pacingOk && wingtipOk && elemOk;
+    const voltPlan = compileCastPlan(elemWpn, {
+      0: createModuleItem('deadeye_lens', 'ace', false, 45),
+      1: createModuleItem('static_coil', 'ace', false, 45),
+      2: createModuleItem('ball_lightning', 'ace', false, 45),
+    });
+    const voltEval = evaluateCastPlan(voltPlan, elemWpn);
+    const voltOk =
+      voltPlan.blocks[0].projectileType === 'ball_lightning' &&
+      voltPlan.blocks[0].chargeOnHit >= 1 &&
+      voltEval.singleTargetDps > 0 &&
+      voltEval.swarmDps > 0;
+
+    const ok = pacingOk && wingtipOk && elemOk && voltOk;
     results.push({
-      name: 'Experimental Ordnance Pacing (Acts 1–5: 3→7→13→16→16), Graduated Core (SPN/WTP/SRN/RAY/CHF) & Cryo/Corrosive Synergies',
+      name: 'Phase 1 Graduated Act 1–4 Unlocks (All 52 Modules + Ball Lightning) & Cryo/Volt/Corrosive Synergies',
       passed: ok,
-      detail: `Tiers=[${expA1.length},${expA2.length},${expA3.length},${expA4.length},${expA5.length}] (Def=${defaultA5.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · Cryo(ST=${cryoEval.singleTargetDps}/SW=${cryoEval.swarmDps}) · Corr(ST=${corrEval.singleTargetDps}/SW=${corrEval.swarmDps})`,
+      detail: `Acts=[${stdA1.length},${stdA2.length},${stdA3.length},${stdA4.length},${stdA5.length}] (Total=${ALL_MODULE_ARCHETYPES.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · Cryo(ST=${cryoEval.singleTargetDps}/SW=${cryoEval.swarmDps}) · Volt(ST=${voltEval.singleTargetDps}/SW=${voltEval.swarmDps}) · Corr(ST=${corrEval.singleTargetDps}/SW=${corrEval.swarmDps})`,
     });
   }
 

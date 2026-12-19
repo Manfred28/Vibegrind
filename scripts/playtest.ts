@@ -388,6 +388,7 @@ class HandicappedPilotAI {
   private aimJitterTimer = 0;
   private smoothedMoveX = 0;
   private smoothedMoveY = 0;
+  private strafeDir: 1 | -1 = 1;
 
   constructor(profile: PilotProfileConfig) {
     this.profile = profile;
@@ -681,19 +682,59 @@ class HandicappedPilotAI {
       }
     }
 
-    // Baseline combat positioning (lower-mid arena tracking primary threat)
+    // 360° standoff ring positioning around threat centroid (Phase 0 · ORD-R9)
     const primaryTarget = this.pickTarget(perceived, p.x, p.y);
-    const homeX = primaryTarget
-      ? Math.max(160, Math.min(WORLD_W - 160, primaryTarget.x))
-      : WORLD_W * 0.5;
-    const homeY = WORLD_H * 0.78;
-    fx += Math.max(-1, Math.min(1, (homeX - p.x) / 280)) * 0.75;
-    fy += Math.max(-1, Math.min(1, (homeY - p.y) / 200)) * 0.75;
+    if (perceived.enemies.length > 0) {
+      let cx = 0;
+      let cy = 0;
+      let wSum = 0;
+      let hasBoss = false;
+      for (const e of perceived.enemies) {
+        const w = e.isBossOrMini ? 2.5 : 1.0;
+        if (e.isBossOrMini) hasBoss = true;
+        cx += e.x * w;
+        cy += e.y * w;
+        wSum += w;
+      }
+      cx /= Math.max(1, wSum);
+      cy /= Math.max(1, wSum);
+
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const rx = dx / dist;
+      const ry = dy / dist;
+      const desiredR = 260;
+
+      // Radial standoff spring toward d* = 260px
+      const radialErr = Math.max(-1, Math.min(1, (desiredR - dist) / 140));
+      fx += rx * radialErr * 1.15;
+      fy += ry * radialErr * 1.15;
+
+      // Tangential strafe (~0.6 rad/s equivalent), flipping direction if approaching a wall
+      const tx = -ry * this.strafeDir;
+      const ty = rx * this.strafeDir;
+      const projX = p.x + tx * 95;
+      const projY = p.y + ty * 95;
+      if (projX < 85 || projX > WORLD_W - 85 || projY < 95 || projY > WORLD_H - 75) {
+        this.strafeDir = this.strafeDir === 1 ? -1 : 1;
+      }
+      fx += -ry * this.strafeDir * 0.72;
+      fy += rx * this.strafeDir * 0.72;
+
+      // Mild below-boss preference when a top-anchored boss is active without parking on top of it
+      if (hasBoss && primaryTarget?.isBossOrMini && p.y < primaryTarget.y + 80) {
+        fy += 0.55;
+      }
+    } else {
+      fx += Math.max(-1, Math.min(1, (WORLD_W * 0.5 - p.x) / 260)) * 0.65;
+      fy += Math.max(-1, Math.min(1, (WORLD_H * 0.55 - p.y) / 220)) * 0.65;
+    }
 
     // Arena edge margins
     if (p.x < 92) fx += ((92 - p.x) / 92) * 3.0;
     if (p.x > WORLD_W - 92) fx -= ((p.x - (WORLD_W - 92)) / 92) * 3.0;
-    if (p.y < 145) fy += ((145 - p.y) / 145) * 2.5;
+    if (p.y < 110) fy += ((110 - p.y) / 110) * 2.5;
     if (p.y > WORLD_H - 64) fy -= ((p.y - (WORLD_H - 64)) / 64) * 3.0;
 
     const mag = Math.hypot(fx, fy);
@@ -2391,15 +2432,10 @@ function simulateParityPlan(
   world.enemies = [];
 
   const p = world.player;
-  const archetype = castPlan.blocks[0]?.projectileType ?? 'rivet';
   const projSpeed = Math.max(200, castPlan.blocks[0]?.speed ?? 600);
   const bossBaseY = 128;
-  const playerBaseY =
-    archetype === 'mine'
-      ? bossBaseY + 92
-      : archetype === 'glaive'
-        ? bossBaseY + 162
-        : bossBaseY + 260;
+  // Module-agnostic parity range (ORD-R9): identical standoff for all archetypes
+  const playerBaseY = bossBaseY + 260;
 
   p.x = WORLD_W * 0.5;
   p.y = playerBaseY;
@@ -2466,8 +2502,8 @@ function simulateParityPlan(
       b.vy = (nextY - b.y) / dt;
       b.x = nextX;
       b.y = nextY;
-      // Player tracks boss laterally at combat distance (mine/glaive hug closer)
-      const trackGain = archetype === 'mine' ? 0.92 : archetype === 'glaive' ? 0.8 : 0.65;
+      // Player tracks boss laterally at uniform combat distance (ORD-R9)
+      const trackGain = 0.68;
       p.x = WORLD_W * 0.5 + (b.x - WORLD_W * 0.5) * trackGain + Math.sin(elapsed * 1.3) * 28;
       p.y = playerBaseY + Math.cos(elapsed * 0.75) * 16;
     } else {
@@ -2481,7 +2517,7 @@ function simulateParityPlan(
         e.x = Math.max(40, Math.min(WORLD_W - 40, e.x + e.vx * dt));
         e.y = Math.max(60, Math.min(WORLD_H * 0.65, e.y + e.vy * dt));
       }
-      const swarmPlayerY = archetype === 'mine' ? 275 : archetype === 'glaive' ? 355 : 425;
+      const swarmPlayerY = 425;
       p.x = WORLD_W * 0.5 + Math.sin(elapsed * 0.9) * 105;
       p.y = swarmPlayerY + Math.cos(elapsed * 0.7) * 18;
     }

@@ -265,11 +265,120 @@ function spawnCryoSplinters(
   }
 }
 
+export const FREEZE_BASE_DURATIONS = {
+  regular: 1.2,
+  elite: 0.72,
+  miniboss: 0.42,
+} as const;
+export const FREEZE_DR_MULTS = [1, 0.5, 0.25] as const;
+export const FREEZE_DR_WINDOW_SEC = 10.0;
+export const FROSTBOUND_DURATION_SEC = 1.5;
+export const FROSTBOUND_IMMUNITY_SEC = 6.0;
+export const SHATTER_HP_THRESHOLD = 0.12;
+export const CHARGE_MAX_STACKS = 3;
+export const CHARGE_DURATION_SEC = 4.0;
+export const DISCHARGE_RADIUS_PX = 180;
+export const DISCHARGE_DAMAGE_MULT = 0.35;
+
 /**
- * Cryo Rime & Shatter status handler.
- * IMPORTANT: Shatter NEVER pops on "blast" or generic AoE.
- * It triggers strictly at 5 Rime stacks, on a Critical Hit against a Rimed enemy,
- * or via an explicit forced Shatter (Glacial Pincers focal clap).
+ * Lightning Charge status: stacks up to 3 (4s decay).
+ * Any crit from any source on a Charged enemy triggers Discharge (crit spread).
+ */
+export function applyChargeStatus(
+  world: EngineWorldState,
+  enemy: EnemyUnit,
+  stacksToAdd: number
+): void {
+  if (stacksToAdd <= 0 || enemy.hp <= 0) return;
+  const prev = enemy.chargeStacks ?? 0;
+  enemy.chargeStacks = Math.min(CHARGE_MAX_STACKS, prev + stacksToAdd);
+  enemy.chargeTimer = CHARGE_DURATION_SEC;
+  world.metrics.statusAppsTotal += 1;
+}
+
+/**
+ * Lightning Discharge: triggered on any non-secondary crit against a Charged enemy.
+ * Arcs to up to `chargeStacks` nearby living enemies within 180px for 35% of the crit damage each,
+ * then consumes all Charge stacks. Secondary damage (ORD-R12): never crits, never applies Charge,
+ * never fires triggers.
+ */
+export function triggerChargeDischarge(
+  world: EngineWorldState,
+  sourceEnemy: EnemyUnit,
+  critDamage: number,
+  sourceArchetype: ProjectileArchetype,
+  depth: number,
+  overcharged: boolean,
+  onEnemyDeath?: (e: EnemyUnit) => void
+): number {
+  const stacks = sourceEnemy.chargeStacks ?? 0;
+  if (stacks <= 0 || (sourceEnemy.chargeTimer ?? 0) <= 0 || critDamage <= 0) return 0;
+
+  sourceEnemy.chargeStacks = 0;
+  sourceEnemy.chargeTimer = 0;
+
+  const maxTargets = Math.min(CHARGE_MAX_STACKS, stacks);
+  const candidates: Array<{ enemy: EnemyUnit; dist2: number }> = [];
+  for (let i = 0; i < world.enemies.length; i += 1) {
+    const other = world.enemies[i];
+    if (!other || other.id === sourceEnemy.id || other.hp <= 0) continue;
+    const dx = other.x - sourceEnemy.x;
+    const dy = other.y - sourceEnemy.y;
+    const r = DISCHARGE_RADIUS_PX + other.radius * 0.5;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= r * r) {
+      candidates.push({ enemy: other, dist2: d2 });
+    }
+  }
+  if (candidates.length === 0) return 0;
+
+  candidates.sort((a, b) => a.dist2 - b.dist2);
+  const dischargeDmg = Math.max(2, Math.round(critDamage * DISCHARGE_DAMAGE_MULT));
+  let hitCount = 0;
+
+  for (let i = 0; i < candidates.length && hitCount < maxTargets; i += 1) {
+    const target = candidates[i].enemy;
+    if (target.hp <= 0) continue;
+    hitCount += 1;
+    dealEnemyDamage(world, target, dischargeDmg, sourceArchetype, depth, 'secondary', false);
+    target.hitFlash = Math.max(target.hitFlash, 0.1);
+    spawnArcBolt(
+      world,
+      sourceEnemy.x,
+      sourceEnemy.y,
+      target.x,
+      target.y,
+      overcharged ? '#6EE7B7' : '#38BDF8',
+      0.18
+    );
+    spawnExplosionParticles(world, target.x, target.y, '#7DD3FC', 4);
+    if (target.hp <= 0 && onEnemyDeath) {
+      onEnemyDeath(target);
+    }
+  }
+
+  if (hitCount > 0) {
+    spawnBlastRing(
+      world,
+      sourceEnemy.x,
+      sourceEnemy.y,
+      Math.max(28, sourceEnemy.radius + 14),
+      overcharged ? '#6EE7B7' : '#38BDF8',
+      true
+    );
+  }
+  return hitCount;
+}
+
+/**
+ * Cryo Chill, Freeze (with DR), Boss Frostbound, and Frozen-Only Shatter handler.
+ * - Chill (rimeStacks, max 5, 5s decay): -8% move speed and -8% fire rate per stack.
+ * - At 5 Chill stacks (or 3+ on Glacial Pincer focal clap):
+ *   - Non-bosses Freeze (1.2s regular / 0.72s elite / 0.42s miniboss) with DR [1, 0.5, 0.25, immune] over 10s.
+ *   - Bosses never Freeze; they become Frostbound (1.5s of 25% slower bullet emission, then 6s immunity).
+ * - Shatter triggers ONLY on an already-Frozen enemy via a Crit, a heavy hit (>= 12% maxHp),
+ *   or Glacial Pincer focal clap. Ends freeze early, bursts stored Chill power (secondary, ORD-R12),
+ *   and immediately sets Freeze DR to immune (level 3, 10s) so shatter-refreeze loops cannot happen.
  */
 export function applyRimeAndShatter(
   world: EngineWorldState,
@@ -285,44 +394,34 @@ export function applyRimeAndShatter(
   depth: number,
   triggers: TriggerBinding[],
   aimAngle: number,
-  onEnemyDeath?: (e: EnemyUnit) => void
+  onEnemyDeath?: (e: EnemyUnit) => void,
+  rootShotId = 0
 ): boolean {
-  const prevStacks = enemy.rimeStacks ?? 0;
+  const wasFrozen = (enemy.frozenTimer ?? 0) > 0;
+  const heavyHit = enemy.maxHp > 0 && baseDmg >= enemy.maxHp * SHATTER_HP_THRESHOLD;
 
-  // Apply fresh Rime stacks if enemy is alive
-  if (rimeStacksToAdd > 0 && enemy.hp > 0) {
-    const nextStacks = Math.min(5, prevStacks + rimeStacksToAdd);
-    const added = Math.max(0, nextStacks - prevStacks);
-    enemy.rimeStacks = nextStacks;
-    enemy.rimeTimer = 5.0;
-    if (added > 0) {
-      enemy.rimeStoredPower = (enemy.rimeStoredPower ?? 0) + baseDmg * added;
-    } else {
-      enemy.rimeStoredPower = Math.max(
-        enemy.rimeStoredPower ?? 0,
-        Math.round(baseDmg * 4.5)
-      );
-    }
-  }
-
-  const stacksNow = enemy.rimeStacks ?? 0;
-  const reachedFive = stacksNow >= 5;
-  const critShatter = isCrit && prevStacks > 0 && (rimeStacksToAdd <= 0 || stacksNow >= 2);
-  // Glacial Pincers Clap force-Shatters any already-Rimed target (or 2+ stacks), preventing fake 1-stack resets on back-to-back claps
-  const forcedShatter = forceShatter && (prevStacks > 0 || stacksNow >= 2);
-
-  if (enemy.hp > 0 && (reachedFive || critShatter || forcedShatter)) {
+  // 1. Shatter: ONLY against an already-Frozen enemy on Crit, heavy hit (>=12% maxHp), or Glacial Pincer clap
+  if (wasFrozen && enemy.hp > 0 && (isCrit || heavyHit || forceShatter)) {
     const stored = Math.min(
       Math.max(10, baseDmg * 5.2),
-      Math.max(baseDmg * 0.55 * stacksNow, enemy.rimeStoredPower ?? 0)
+      Math.max(baseDmg * 1.4, enemy.rimeStoredPower ?? 0)
     );
     const potency = Math.max(0.5, shatterPotencyMult || 1);
     const mult = (0.34 + Math.max(0, shatterBonusMult)) * potency;
     const shatterDmg = Math.max(5, Math.round(stored * mult));
 
+    enemy.frozenTimer = 0;
     enemy.rimeStacks = 0;
     enemy.rimeStoredPower = 0;
     enemy.rimeTimer = 0;
+    // Shatter immediately puts enemy into Freeze DR immunity so shatter-refreeze loops cannot happen
+    enemy.freezeDrLevel = 3;
+    enemy.freezeDrTimer = FREEZE_DR_WINDOW_SEC;
+    // Thaw safety: never fire sooner than 0.4s after leaving freeze, and restart interrupted telegraphs
+    enemy.fireCooldown = Math.max(enemy.fireCooldown, 0.4);
+    if (enemy.telegraphTimer > 0) {
+      enemy.telegraphTimer = 0;
+    }
 
     dealEnemyDamage(world, enemy, shatterDmg, archetype, depth, 'secondary', false);
     enemy.hitFlash = 0.14;
@@ -361,13 +460,22 @@ export function applyRimeAndShatter(
     );
     soundEngine.playCryoShatter();
 
-    // Fire On-Shatter triggers (e.g. On Shatter support module) — pass ignoreEnemyId = -1 so payloads can strike the shattered boss!
+    // Fire On-Shatter triggers (pass ignoreEnemyId = -1 so payloads can strike the shattered target)
     if (triggers.length > 0 && shouldFireTriggerOnEnemy(world, enemy)) {
       const nextT = findNearestEnemy(world, enemy.x, enemy.y, enemy.id);
       const triggerAim = nextT ? Math.atan2(nextT.y - enemy.y, nextT.x - enemy.x) : aimAngle;
       for (const trig of triggers) {
         if (trig.event === 'onShatter') {
-          fireTriggerPayload(world, trig, enemy.x, enemy.y, triggerAim, -1, onEnemyDeath ?? (() => {}));
+          fireTriggerPayload(
+            world,
+            trig,
+            enemy.x,
+            enemy.y,
+            triggerAim,
+            -1,
+            onEnemyDeath ?? (() => {}),
+            rootShotId
+          );
         }
       }
     }
@@ -376,6 +484,99 @@ export function applyRimeAndShatter(
       onEnemyDeath(enemy);
     }
     return true;
+  }
+
+  // 2. Apply fresh Chill stacks if not currently Frozen
+  if (rimeStacksToAdd > 0 && enemy.hp > 0 && !wasFrozen) {
+    const prevStacks = enemy.rimeStacks ?? 0;
+    const nextStacks = Math.min(5, prevStacks + rimeStacksToAdd);
+    const added = Math.max(0, nextStacks - prevStacks);
+    enemy.rimeStacks = nextStacks;
+    enemy.rimeTimer = 5.0;
+    world.metrics.statusAppsTotal += 1;
+    if (added > 0) {
+      enemy.rimeStoredPower = (enemy.rimeStoredPower ?? 0) + baseDmg * added;
+    } else {
+      enemy.rimeStoredPower = Math.max(
+        enemy.rimeStoredPower ?? 0,
+        Math.round(baseDmg * 4.5)
+      );
+    }
+  }
+
+  // 3. Freeze (non-boss) or Frostbound (boss) at 5 Chill stacks (or 3+ on Glacial Pincers clap)
+  const stacksNow = enemy.rimeStacks ?? 0;
+  const shouldTriggerFreeze =
+    !wasFrozen && enemy.hp > 0 && (stacksNow >= 5 || (forceShatter && stacksNow >= 3));
+
+  if (shouldTriggerFreeze) {
+    if (isBossKind(enemy.kind)) {
+      // Bosses never Freeze — apply Frostbound (1.5s of 25% slower bullet emission, then 6s immunity)
+      if ((enemy.frostboundTimer ?? 0) <= 0 && (enemy.frostboundImmunityTimer ?? 0) <= 0) {
+        enemy.frostboundTimer = FROSTBOUND_DURATION_SEC;
+        spawnBlastRing(
+          world,
+          enemy.x,
+          enemy.y,
+          Math.max(46, enemy.radius + 18),
+          '#7DD3FC',
+          true,
+          'hex'
+        );
+        spawnFloatingText(
+          world,
+          enemy.x,
+          enemy.y - enemy.radius - 14,
+          'FROSTBOUND',
+          '#7DD3FC',
+          0.96
+        );
+      }
+      enemy.rimeStacks = 0;
+      enemy.rimeTimer = 0;
+      enemy.rimeStoredPower = 0;
+    } else {
+      const drLevel = (enemy.freezeDrTimer ?? 0) > 0 ? (enemy.freezeDrLevel ?? 0) : 0;
+      if (drLevel < 3) {
+        const baseDur = enemy.isMiniboss
+          ? FREEZE_BASE_DURATIONS.miniboss
+          : enemy.isElite
+            ? FREEZE_BASE_DURATIONS.elite
+            : FREEZE_BASE_DURATIONS.regular;
+        const dur = baseDur * FREEZE_DR_MULTS[drLevel];
+        enemy.frozenTimer = dur;
+        enemy.freezeDrLevel = drLevel + 1;
+        enemy.freezeDrTimer = FREEZE_DR_WINDOW_SEC;
+        enemy.rimeStacks = 0;
+        enemy.rimeTimer = 0;
+        if (enemy.telegraphTimer > 0) {
+          enemy.telegraphTimer = 0;
+        }
+        spawnBlastRing(
+          world,
+          enemy.x,
+          enemy.y,
+          Math.max(30, enemy.radius + 14),
+          '#38BDF8',
+          true,
+          'hex'
+        );
+        spawnCryoShatterParticles(world, enemy.x, enemy.y, 7);
+        spawnFloatingText(
+          world,
+          enemy.x,
+          enemy.y - enemy.radius - 12,
+          'FROZEN',
+          '#38BDF8',
+          0.92
+        );
+      } else {
+        // Immune under Freeze DR: clear stacks without freezing
+        enemy.rimeStacks = 0;
+        enemy.rimeTimer = 0;
+        enemy.rimeStoredPower = 0;
+      }
+    }
   }
 
   return false;
@@ -407,6 +608,7 @@ export function applyCorrosiveStatus(
   enemy.corrodedStacks = nextStacks;
   enemy.corrodedTimer = 4.5;
   enemy.corrodedContagionDone = false;
+  world.metrics.statusAppsTotal += 1;
 
   const alkahestDpsLift = boilMult > 0 ? 1 + Math.min(0.35, boilMult * 0.25) : 1;
   const baseDps = Math.max(4, hitDmg * Math.max(0.22, dpsMult || 0.3) * alkahestDpsLift);
@@ -843,6 +1045,7 @@ export interface EmitCastOptions {
   isGhost?: boolean;
   singleShotOnly?: boolean;
   skipRippleQueue?: boolean;
+  rootShotId?: number;
 }
 
 /**
@@ -1025,6 +1228,18 @@ export function emitCastNode(
 ): void {
   if (node.depth > MAX_CHAIN_DEPTH) return;
 
+  let resolvedRootShotId = options?.rootShotId ?? 0;
+  if (node.depth === 0 && !resolvedRootShotId && !options?.isGhost && !options?.skipRippleQueue) {
+    resolvedRootShotId = world.nextRootShotId++;
+    world.metrics.rootShotsFired += 1;
+    world.metrics.childVolleysByRootShot.set(resolvedRootShotId, 0);
+  } else if (node.depth > 0 && resolvedRootShotId > 0) {
+    world.metrics.childVolleysByRootShot.set(
+      resolvedRootShotId,
+      (world.metrics.childVolleysByRootShot.get(resolvedRootShotId) ?? 0) + 1
+    );
+  }
+
   // Resolve Anchor Brace (scales with stillness).
   const anchorDmgAdd =
     node.anchorDamageBonus > 0
@@ -1204,7 +1419,16 @@ export function emitCastNode(
               const reflAim = reflTarget
                 ? Math.atan2(reflTarget.y - curY, reflTarget.x - curX)
                 : Math.atan2(dy, dx);
-              fireTriggerPayload(world, trig, curX, curY, reflAim, -1, onEnemyDeath);
+              fireTriggerPayload(
+                world,
+                trig,
+                curX,
+                curY,
+                reflAim,
+                -1,
+                onEnemyDeath,
+                resolvedRootShotId
+              );
             }
           }
         } else {
@@ -1319,6 +1543,22 @@ export function emitCastNode(
             const dotThermalMult = node.burningBonusMult > 0 ? 1 + node.burningBonusMult * 0.65 : 1;
             e.igniteDps = Math.max(e.igniteDps, hitDmg * node.igniteDpsMult * dotThermalMult);
             e.igniteTimer = Math.max(e.igniteTimer, node.igniteDuration);
+            world.metrics.statusAppsTotal += 1;
+          }
+
+          if (node.chargeOnHit > 0 && e.hp > 0) {
+            applyChargeStatus(world, e, node.chargeOnHit);
+          }
+          if (isCrit && e.hp > 0) {
+            triggerChargeDischarge(
+              world,
+              e,
+              hitDmg,
+              'beam',
+              node.depth,
+              compressionMult > 1.01,
+              onEnemyDeath
+            );
           }
 
           const beamSegAim = Math.atan2(sy2 - sy1, sx2 - sx1);
@@ -1336,7 +1576,8 @@ export function emitCastNode(
             node.depth,
             effectiveTriggers,
             beamSegAim,
-            onEnemyDeath
+            onEnemyDeath,
+            resolvedRootShotId
           );
           if (node.corrosiveStacksOnHit > 0 && e.hp > 0) {
             applyCorrosiveStatus(
@@ -1493,6 +1734,7 @@ export function emitCastNode(
       sd.staticChainJumps = node.staticChainJumps;
       sd.staticChainRange = node.staticChainRange;
       sd.staticChainDamageMult = node.staticChainDamageMult;
+      sd.chargeOnHit = node.chargeOnHit;
       sd.rimeStacksOnHit = node.rimeStacksOnHit;
       sd.shatterBonusMult = node.shatterBonusMult;
       sd.shatterSplintersAdd = node.shatterSplintersAdd;
@@ -1505,6 +1747,7 @@ export function emitCastNode(
         world.apexCapacitorSurgeTimer = 1.5;
       }
       sd.depth = node.depth;
+      sd.rootShotId = resolvedRootShotId;
       sd.sourceArchetype = 'siren';
       sd.triggers = effectiveTriggers;
       sd.angle = baseAngle;
@@ -1516,6 +1759,7 @@ export function emitCastNode(
   const isGlacialPincer = node.projectileType === 'glacial_pincer';
   const isBlightWasp = node.projectileType === 'blight_wasp';
   const isCryoSpireCast = node.projectileType === 'cryo_spire';
+  const isBallLightningCast = node.projectileType === 'ball_lightning';
   const subPerCast = isGlacialPincer
     ? 2
     : isBlightWasp
@@ -1529,7 +1773,9 @@ export function emitCastNode(
     ? 9
     : isCryoSpireCast
       ? MAX_ACTIVE_SPIRES
-      : effectiveRequested;
+      : isBallLightningCast
+        ? 1
+        : effectiveRequested;
   let maxEmittable = Math.min(effectiveRequested, perCastCap, remainingBudget, remainingPool);
   if (isGlacialPincer && maxEmittable >= 2) {
     maxEmittable = Math.floor(maxEmittable / 2) * 2;
@@ -1560,9 +1806,11 @@ export function emitCastNode(
 
   const compressed = maxEmittable < effectiveRequested;
   const compressionRatio = compressed
-    ? (effectiveRequested / maxEmittable) * (1 + overchargeBonus)
+    ? isBallLightningCast
+      ? Math.min(2.6, 1 + (effectiveRequested - 1) * 0.55)
+      : (effectiveRequested / maxEmittable) * (1 + overchargeBonus)
     : 1;
-  if (compressed) {
+  if (compressed && !isBallLightningCast) {
     world.overchargeEvents += 1;
     if (world.castPlan?.weaponMythicAspectId === 'apex_capacitor') {
       world.apexCapacitorSurgeTimer = 1.5;
@@ -1730,6 +1978,25 @@ export function emitCastNode(
       }
     }
 
+    // Ball Lightning hard active cap (default 3): extras despawn the oldest orb cleanly
+    if (node.projectileType === 'ball_lightning') {
+      const ballCap = Math.max(1, node.ballMaxActive || 3);
+      let liveBalls = 0;
+      let oldestBall: PlayerBullet | null = null;
+      for (let bi = 0; bi < PLAYER_BULLET_CAP; bi += 1) {
+        const cand = world.playerBullets[bi];
+        if (cand.active && cand.projectileType === 'ball_lightning') {
+          liveBalls += 1;
+          if (!oldestBall || cand.age > oldestBall.age) {
+            oldestBall = cand;
+          }
+        }
+      }
+      if (liveBalls >= ballCap && oldestBall) {
+        oldestBall.age = oldestBall.lifetime;
+      }
+    }
+
     const slot = acquirePlayerBullet(world);
     if (!slot) break;
 
@@ -1844,6 +2111,20 @@ export function emitCastNode(
     slot.staticChainJumps = node.staticChainJumps;
     slot.staticChainRange = node.staticChainRange;
     slot.staticChainDamageMult = node.staticChainDamageMult;
+    slot.chargeOnHit = node.chargeOnHit;
+    slot.rootShotId = resolvedRootShotId;
+    if (node.projectileType === 'ball_lightning') {
+      slot.ballZapInterval = node.ballZapInterval || 0.3;
+      slot.ballZapRange = node.ballZapRange || 120;
+      const multicastExtraTargets = Math.max(0, Math.min(2, requested - 1));
+      slot.ballZapTargets = Math.min(6, Math.max(1, (node.ballZapTargets || 2) + multicastExtraTargets));
+      slot.ballZapDamageMult = node.ballZapDamageMult || 0.45;
+      slot.ballZapTimer = slot.ballZapInterval * 0.5;
+      // ORD-R10: Bounce modifier converts into expiry re-aims; orb ignores walls & has infinite pierce
+      slot.ballReaimBounces = slot.bounces;
+      slot.bounces = 0;
+      slot.pierce = 999;
+    }
 
     // Cryo & Corrosive experimental runtime fields
     slot.rimeStacksOnHit = node.rimeStacksOnHit;
@@ -1966,9 +2247,20 @@ function fireTriggerPayload(
   y: number,
   angle: number,
   ignoreEnemyId: number,
-  onEnemyDeath: ((e: EnemyUnit) => void) | undefined
+  onEnemyDeath: ((e: EnemyUnit) => void) | undefined,
+  rootShotId = 0
 ): void {
-  emitCastNode(world, trig.payload, x, y, angle, 1.0, ignoreEnemyId, onEnemyDeath);
+  emitCastNode(
+    world,
+    trig.payload,
+    x,
+    y,
+    angle,
+    1.0,
+    ignoreEnemyId,
+    onEnemyDeath,
+    rootShotId > 0 ? { rootShotId } : undefined
+  );
   soundEngine.playTriggerCascade(trig.payload.depth);
 }
 
@@ -1983,7 +2275,7 @@ function fireExpireTriggers(
   b.expireFired = true;
   for (const trig of b.triggers) {
     if (trig.event === 'onExpire') {
-      fireTriggerPayload(world, trig, b.x, b.y, angle, ignoreEnemyId, onEnemyDeath);
+      fireTriggerPayload(world, trig, b.x, b.y, angle, ignoreEnemyId, onEnemyDeath, b.rootShotId);
     }
   }
 }
@@ -2039,7 +2331,7 @@ function fireBounceTriggers(
     const resolvedAim = target
       ? Math.atan2(target.y - b.y, target.x - b.x)
       : aimAngle;
-    fireTriggerPayload(world, trig, b.x, b.y, resolvedAim, -1, onEnemyDeath);
+    fireTriggerPayload(world, trig, b.x, b.y, resolvedAim, -1, onEnemyDeath, b.rootShotId);
     spawnExplosionParticles(world, b.x, b.y, '#F43F5E', 6);
   }
   if (firedAny) {
@@ -2190,8 +2482,8 @@ function triggerBulletOnKill(
         ? Math.atan2(secondaryTarget.y - victim.y, secondaryTarget.x - victim.x)
         : primaryAim + 0.24;
 
-    fireTriggerPayload(world, trig, victim.x, victim.y, primaryAim, victim.id, onEnemyDeath);
-    fireTriggerPayload(world, trig, victim.x, victim.y, secondaryAim, victim.id, onEnemyDeath);
+    fireTriggerPayload(world, trig, victim.x, victim.y, primaryAim, victim.id, onEnemyDeath, b.rootShotId);
+    fireTriggerPayload(world, trig, victim.x, victim.y, secondaryAim, victim.id, onEnemyDeath, b.rootShotId);
     spawnExplosionParticles(world, victim.x, victim.y, '#F5B041', 6);
   }
 }
@@ -3205,24 +3497,44 @@ function applyBulletHit(
     const igniteDps = hitDamage * b.igniteDpsMult * dotThermalMult;
     e.igniteDps = Math.max(e.igniteDps, igniteDps);
     e.igniteTimer = Math.max(e.igniteTimer, b.igniteDuration);
+    world.metrics.statusAppsTotal += 1;
   }
   if (!b.isShrapnel && b.scorchedDuration > 0 && b.scorchedBonusMult > 0 && e.hp > 0) {
     e.scorchedTimer = Math.max(e.scorchedTimer, b.scorchedDuration);
     e.scorchedBonus = Math.max(e.scorchedBonus, b.scorchedBonusMult);
+    world.metrics.statusAppsTotal += 1;
   }
   if (!b.isShrapnel && b.sunderDuration > 0 && b.sunderBonusMult > 0 && e.hp > 0) {
     e.sunderTimer = Math.max(e.sunderTimer, b.sunderDuration);
     e.sunderBonus = Math.max(e.sunderBonus, b.sunderBonusMult);
+    world.metrics.statusAppsTotal += 1;
   }
   if (!b.isShrapnel && b.fractureDuration > 0 && b.fractureBonusMult > 0 && e.hp > 0) {
     e.fractureTimer = Math.max(e.fractureTimer ?? 0, b.fractureDuration);
     e.fractureBonus = Math.max(e.fractureBonus ?? 0, b.fractureBonusMult);
+    world.metrics.statusAppsTotal += 1;
   }
 
   const handleBulletKill = (victim: EnemyUnit): void => {
     triggerBulletOnKill(world, b, victim, onEnemyDeath);
     onEnemyDeath(victim);
   };
+
+  // 3b. Lightning Charge application & Crit Discharge (secondary spread, ORD-R12)
+  if (!b.isShrapnel && b.chargeOnHit > 0 && e.hp > 0) {
+    applyChargeStatus(world, e, b.chargeOnHit);
+  }
+  if (!b.isShrapnel && isCrit && e.hp > 0) {
+    triggerChargeDischarge(
+      world,
+      e,
+      hitDamage,
+      b.sourceArchetype,
+      b.depth,
+      b.overchargeLevel > 0,
+      handleBulletKill
+    );
+  }
 
   // 4. Arc Spark: True Chain Lightning Jumps (or +15% Static Overload vs lone target)
   if (!b.isShrapnel && b.chainJumps > 0 && b.chainRange > 0) {
@@ -3242,7 +3554,7 @@ function applyBulletHit(
     }
   }
 
-  // 4b. Static Coil experimental modifier: non-triggering static jumps from direct hits
+  // 4b. Conductive Coil modifier: non-triggering static jumps from direct hits
   if (!b.isShrapnel && b.staticChainJumps > 0 && b.staticChainRange > 0) {
     triggerStaticCoilArcs(
       world,
@@ -3258,7 +3570,7 @@ function applyBulletHit(
     );
   }
 
-  // 4c. Cryo Rime & Shatter (NEVER pops on blast — only at 5 Rime stacks, on Crit, or explicit Glacial Clap!)
+  // 4c. Cryo Chill, Freeze (DR), Frostbound & Frozen-only Shatter
   if (!b.isShrapnel) {
     const rimeAdd =
       b.rimeStacksOnHit > 0
@@ -3266,7 +3578,8 @@ function applyBulletHit(
           ? b.rimeStacksOnHit + 1
           : b.rimeStacksOnHit
         : 0;
-    const preRime = e.rimeStacks ?? 0;
+    const wasFrozen = (e.frozenTimer ?? 0) > 0;
+    const wasFrostbound = (e.frostboundTimer ?? 0) > 0;
     const didShatter = applyRimeAndShatter(
       world,
       e,
@@ -3281,13 +3594,17 @@ function applyBulletHit(
       b.depth,
       b.triggers,
       b.angle,
-      handleBulletKill
+      handleBulletKill,
+      b.rootShotId
     );
-    // Hoarfrost Needle signature: hitting a target with 3+ Rime stacks (or triggering Shatter) fractures rear-cone ice splinters!
+    const didFreezeOrFrostbind =
+      (!wasFrozen && (e.frozenTimer ?? 0) > 0) ||
+      (!wasFrostbound && (e.frostboundTimer ?? 0) > 0);
+    // Hoarfrost Needle signature: fracturing rear-cone ice splinters trigger on Freeze or Shatter
     if (
       b.rimeFractureCount > 0 &&
       b.rimeFractureDmgMult > 0 &&
-      (preRime >= 2 || (e.rimeStacks ?? 0) >= 3 || didShatter)
+      (didShatter || didFreezeOrFrostbind)
     ) {
       spawnCryoSplinters(
         world,
@@ -3436,10 +3753,10 @@ function applyBulletHit(
     let firedAnyHitTrig = false;
     for (const trig of b.triggers) {
       if (trig.event === 'onHit') {
-        fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1, onEnemyDeath);
+        fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1, onEnemyDeath, b.rootShotId);
         firedAnyHitTrig = true;
       } else if (trig.event === 'onCrit' && isCrit) {
-        fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1, onEnemyDeath);
+        fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1, onEnemyDeath, b.rootShotId);
         firedAnyHitTrig = true;
       }
     }
@@ -3510,7 +3827,14 @@ export function updateSirenDrops(
         e.igniteTimer = Math.max(e.igniteTimer, sd.igniteDuration);
       }
 
-      // Cryo Rime & Corrosive support application on Dive-Siren Shell (never pops Shatter on blast!)
+      if (sd.chargeOnHit > 0 && e.hp > 0) {
+        applyChargeStatus(world, e, sd.chargeOnHit);
+      }
+      if (isCrit && e.hp > 0) {
+        triggerChargeDischarge(world, e, hitDmg, 'siren', sd.depth, sd.overcharged, onEnemyDeath);
+      }
+
+      // Cryo Chill & Corrosive support application on Dive-Siren Shell
       applyRimeAndShatter(
         world,
         e,
@@ -3525,7 +3849,8 @@ export function updateSirenDrops(
         sd.depth,
         sd.triggers,
         sd.angle,
-        onEnemyDeath
+        onEnemyDeath,
+        sd.rootShotId
       );
       if (sd.corrosiveStacksOnHit > 0 && e.hp > 0) {
         applyCorrosiveStatus(
@@ -3562,9 +3887,9 @@ export function updateSirenDrops(
         const aimA = Math.atan2(e.y - sd.targetY, e.x - sd.targetX) || sd.angle;
         for (const trig of sd.triggers) {
           if (trig.event === 'onHit') {
-            fireTriggerPayload(world, trig, sd.targetX, sd.targetY, aimA, -1, onEnemyDeath);
+            fireTriggerPayload(world, trig, sd.targetX, sd.targetY, aimA, -1, onEnemyDeath, sd.rootShotId);
           } else if (trig.event === 'onCrit' && isCrit) {
-            fireTriggerPayload(world, trig, sd.targetX, sd.targetY, aimA, -1, onEnemyDeath);
+            fireTriggerPayload(world, trig, sd.targetX, sd.targetY, aimA, -1, onEnemyDeath, sd.rootShotId);
           }
         }
       }
@@ -3576,7 +3901,7 @@ export function updateSirenDrops(
             if (trig.event === 'onKill') {
               const nextT = findNearestEnemy(world, e.x, e.y, e.id);
               const killAim = nextT ? Math.atan2(nextT.y - e.y, nextT.x - e.x) : sd.angle;
-              fireTriggerPayload(world, trig, e.x, e.y, killAim, e.id, onEnemyDeath);
+              fireTriggerPayload(world, trig, e.x, e.y, killAim, e.id, onEnemyDeath, sd.rootShotId);
             }
           }
         }
@@ -3587,7 +3912,7 @@ export function updateSirenDrops(
     if (sd.triggers.length > 0) {
       for (const trig of sd.triggers) {
         if (trig.event === 'onExpire') {
-          fireTriggerPayload(world, trig, sd.targetX, sd.targetY, sd.angle, -1, onEnemyDeath);
+          fireTriggerPayload(world, trig, sd.targetX, sd.targetY, sd.angle, -1, onEnemyDeath, sd.rootShotId);
         }
       }
     }
@@ -3735,7 +4060,7 @@ function tickBulletPulseTriggers(
     const aimA = target ? Math.atan2(target.y - b.y, target.x - b.x) : b.angle;
     for (const trig of b.triggers) {
       if (trig.event === 'onTimer') {
-        fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath);
+        fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath, b.rootShotId);
       }
     }
     spawnBlastRing(world, b.x, b.y, ringRadius, '#F5B041', true);
@@ -3801,8 +4126,24 @@ function triggerCryoSpirePulse(
       b.depth,
       b.triggers,
       Math.atan2(e.y - b.y, e.x - b.x),
-      handleSpireKill
+      handleSpireKill,
+      b.rootShotId
     );
+
+    if (b.chargeOnHit > 0 && e.hp > 0) {
+      applyChargeStatus(world, e, b.chargeOnHit);
+    }
+    if (isCrit && e.hp > 0) {
+      triggerChargeDischarge(
+        world,
+        e,
+        dmg,
+        b.sourceArchetype,
+        b.depth,
+        b.overchargeLevel > 0,
+        handleSpireKill
+      );
+    }
 
     if (b.corrosiveStacksOnHit > 0 && e.hp > 0) {
       applyCorrosiveStatus(
@@ -3839,9 +4180,9 @@ function triggerCryoSpirePulse(
       const aimA = Math.atan2(e.y - b.y, e.x - b.x);
       for (const trig of b.triggers) {
         if (trig.event === 'onHit') {
-          fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath);
+          fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath, b.rootShotId);
         } else if (trig.event === 'onCrit' && isCrit) {
-          fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath);
+          fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath, b.rootShotId);
         }
       }
     }
@@ -3899,7 +4240,7 @@ function detonateGlacialPincerClap(
     dealEnemyDamage(world, e, dmg, b.sourceArchetype, b.depth, 'direct', true, armorBonusMult);
     e.hitFlash = 0.13;
 
-    // Focal Glacial Clap explicitly triggers enhanced Shatter on any Rimed target!
+    // Focal Glacial Clap Freezes a target with >=3 Chill stacks, or Shatters an already-Frozen target!
     applyRimeAndShatter(
       world,
       e,
@@ -3914,8 +4255,23 @@ function detonateGlacialPincerClap(
       b.depth,
       b.triggers,
       b.pincerPairAngle,
-      handleClapKill
+      handleClapKill,
+      b.rootShotId
     );
+    if (b.chargeOnHit > 0 && e.hp > 0) {
+      applyChargeStatus(world, e, b.chargeOnHit);
+    }
+    if (isCrit && e.hp > 0) {
+      triggerChargeDischarge(
+        world,
+        e,
+        dmg,
+        b.sourceArchetype,
+        b.depth,
+        b.overchargeLevel > 0,
+        handleClapKill
+      );
+    }
 
     if (b.corrosiveStacksOnHit > 0 && e.hp > 0) {
       applyCorrosiveStatus(
@@ -3937,9 +4293,9 @@ function detonateGlacialPincerClap(
       const aimA = b.pincerPairAngle;
       for (const trig of b.triggers) {
         if (trig.event === 'onHit') {
-          fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath);
+          fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath, b.rootShotId);
         } else if (trig.event === 'onCrit' && isCrit) {
-          fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath);
+          fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath, b.rootShotId);
         }
       }
     }
@@ -3979,6 +4335,22 @@ export function updatePlayerBullets(
       b.bounceTriggerIcd = Math.max(0, b.bounceTriggerIcd - dt);
     }
     if (b.age >= b.lifetime) {
+      // ORD-R10: Bounce modifier on Ball Lightning re-aims the orb at expiry instead of wall-bouncing
+      if (b.projectileType === 'ball_lightning' && b.ballReaimBounces > 0) {
+        b.ballReaimBounces -= 1;
+        const reaimTarget = findNearestEnemy(world, b.x, b.y, -1);
+        const reaimAngle = reaimTarget
+          ? Math.atan2(reaimTarget.y - b.y, reaimTarget.x - b.x)
+          : Math.atan2(WORLD_H * 0.5 - b.y, WORLD_W * 0.5 - b.x);
+        b.angle = reaimAngle;
+        b.vx = Math.cos(reaimAngle) * b.speed;
+        b.vy = Math.sin(reaimAngle) * b.speed;
+        b.age = Math.max(0, b.lifetime - 1.2);
+        b.homingTurnUsedRad = 0;
+        spawnExplosionParticles(world, b.x, b.y, '#7DD3FC', 6);
+        fireBounceTriggers(world, b, reaimAngle, onEnemyDeath);
+        continue;
+      }
       const handleDetKill = (victim: EnemyUnit): void => {
         triggerBulletOnKill(world, b, victim, onEnemyDeath);
         onEnemyDeath(victim);
@@ -4001,6 +4373,7 @@ export function updatePlayerBullets(
     const isOrbiting = b.projectileType === 'orbital' && !b.orbitDetached;
     const isGlacialPincer = b.pincerSide !== 0;
     const isCryoSpire = b.spireRadius > 0;
+    const isBallLightning = b.projectileType === 'ball_lightning';
     if (isOrbiting) {
       b.orbitAngle += b.orbitAngularSpeed * dt;
       b.x = world.player.x + Math.cos(b.orbitAngle) * b.orbitRadius;
@@ -4470,13 +4843,178 @@ export function updatePlayerBullets(
       }
     }
 
-    // Arena wall bounce, outbound Gyro-Glaive wall-apex reversal, or cull (skip while orbiting Barnaby or sweeping Glacial Pincers)
+    // Ball Lightning periodic zap pulse (every 0.30s -> up to ballZapTargets within ballZapRange for 0.45x; can crit & apply Charge)
+    if (isBallLightning && b.ballZapInterval > 0) {
+      b.ballZapTimer += dt;
+      if (b.ballZapTimer >= b.ballZapInterval) {
+        b.ballZapTimer -= b.ballZapInterval;
+        const zapRange = b.ballZapRange || 120;
+        const maxTargets = Math.max(1, b.ballZapTargets || 2);
+        const candidates: Array<{ enemy: EnemyUnit; dist2: number }> = [];
+        for (let ei = 0; ei < world.enemies.length; ei += 1) {
+          const cand = world.enemies[ei];
+          if (!cand || cand.hp <= 0) continue;
+          const dx = cand.x - b.x;
+          const dy = cand.y - b.y;
+          const r = zapRange + cand.radius * 0.5;
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= r * r) {
+            candidates.push({ enemy: cand, dist2: d2 });
+          }
+        }
+        candidates.sort((a, c) => a.dist2 - c.dist2);
+
+        const handleZapKill = (victim: EnemyUnit): void => {
+          triggerBulletOnKill(world, b, victim, onEnemyDeath);
+          onEnemyDeath(victim);
+        };
+        let zapTriggerFired = false;
+        const limit = Math.min(maxTargets, candidates.length);
+        for (let zi = 0; zi < limit; zi += 1) {
+          const target = candidates[zi].enemy;
+          if (target.hp <= 0) continue;
+          let zapDmg = Math.max(2, Math.round(b.damage * (b.ballZapDamageMult || 0.45)));
+          let isCrit = false;
+          if (b.critChance > 0 && Math.random() < b.critChance) {
+            isCrit = true;
+            zapDmg = Math.round(zapDmg * b.critMult);
+            soundEngine.playCritPing();
+          }
+          if (b.burningBonusMult > 0 && (target.igniteTimer > 0 || target.scorchedTimer > 0)) {
+            zapDmg = Math.round(zapDmg * (1 + b.burningBonusMult));
+          }
+          if (target.sunderTimer > 0 && target.sunderBonus > 0) {
+            zapDmg = Math.round(zapDmg * (1 + target.sunderBonus));
+          }
+          zapDmg = applyConcussiveVulnBonus(target, zapDmg, b.concussiveVulnBonus);
+          const armorBonusMult = b.armorShredMult > 0 ? 1 + b.armorShredMult : 1;
+
+          dealEnemyDamage(world, target, zapDmg, 'ball_lightning', b.depth, 'direct', true, armorBonusMult);
+          target.hitFlash = Math.max(target.hitFlash, isCrit ? 0.1 : 0.06);
+          spawnArcBolt(
+            world,
+            b.x,
+            b.y,
+            target.x,
+            target.y,
+            b.overchargeLevel > 0 ? '#6EE7B7' : '#38BDF8',
+            0.16
+          );
+
+          applyChargeStatus(world, target, Math.max(1, b.chargeOnHit));
+          if (isCrit && target.hp > 0) {
+            triggerChargeDischarge(
+              world,
+              target,
+              zapDmg,
+              'ball_lightning',
+              b.depth,
+              b.overchargeLevel > 0,
+              handleZapKill
+            );
+          }
+          if (b.igniteDpsMult > 0 && b.igniteDuration > 0 && target.hp > 0) {
+            const dotThermalMult = b.burningBonusMult > 0 ? 1 + b.burningBonusMult * 0.65 : 1;
+            target.igniteDps = Math.max(target.igniteDps, zapDmg * b.igniteDpsMult * dotThermalMult);
+            target.igniteTimer = Math.max(target.igniteTimer, b.igniteDuration);
+            world.metrics.statusAppsTotal += 1;
+          }
+          if (b.rimeStacksOnHit > 0 && target.hp > 0) {
+            applyRimeAndShatter(
+              world,
+              target,
+              zapDmg,
+              isCrit,
+              b.rimeStacksOnHit,
+              b.shatterBonusMult,
+              b.shatterSplintersAdd,
+              false,
+              1,
+              'ball_lightning',
+              b.depth,
+              b.triggers,
+              Math.atan2(target.y - b.y, target.x - b.x),
+              handleZapKill,
+              b.rootShotId
+            );
+          }
+          if (b.corrosiveStacksOnHit > 0 && target.hp > 0) {
+            applyCorrosiveStatus(
+              world,
+              target,
+              zapDmg,
+              b.corrosiveStacksOnHit,
+              b.corrosiveDpsMult,
+              b.corrosiveTickSpeedMult,
+              b.corrosiveBoilMult,
+              'ball_lightning',
+              b.depth,
+              handleZapKill
+            );
+          }
+          if (b.staticChainJumps > 0 && target.hp > 0) {
+            triggerStaticCoilArcs(
+              world,
+              target,
+              zapDmg,
+              b.staticChainJumps,
+              b.staticChainRange,
+              b.staticChainDamageMult,
+              'ball_lightning',
+              b.depth,
+              b.overchargeLevel > 0,
+              handleZapKill
+            );
+          }
+          if (!zapTriggerFired && b.triggers.length > 0 && shouldFireTriggerOnEnemy(world, target)) {
+            zapTriggerFired = true;
+            const aimA = Math.atan2(target.y - b.y, target.x - b.x);
+            for (const trig of b.triggers) {
+              if (trig.event === 'onHit') {
+                fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath, b.rootShotId);
+              } else if (trig.event === 'onCrit' && isCrit) {
+                fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath, b.rootShotId);
+              }
+            }
+          }
+          if (target.hp <= 0) {
+            handleZapKill(target);
+          }
+        }
+      }
+      if (Math.random() < dt * 14) {
+        spawnParticle(
+          world,
+          b.x + (Math.random() - 0.5) * 14,
+          b.y + (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 60,
+          (Math.random() - 0.5) * 60,
+          2.0,
+          0.16,
+          b.overchargeLevel > 0 ? '#6EE7B7' : '#7DD3FC',
+          0.9
+        );
+      }
+    }
+
+    // Arena wall bounce, outbound Gyro-Glaive wall-apex reversal, or cull (skip while orbiting Barnaby, sweeping Glacial Pincers, or wall-passing Ball Lightning)
     let bounced = false;
     let wallTriggeredApex = false;
     const ab = world.arenaBounds;
     if (isCryoSpire) {
       b.x = Math.max(ab.minX + 26, Math.min(ab.maxX - 26, b.x));
       b.y = Math.max(ab.minY + 26, Math.min(ab.maxY - 26, b.y));
+    } else if (isBallLightning) {
+      // Ball Lightning ignores arena walls; only cull if it drifts far outside the extended margin
+      if (
+        b.x < ab.minX - 240 ||
+        b.x > ab.maxX + 240 ||
+        b.y < ab.minY - 240 ||
+        b.y > ab.maxY + 240
+      ) {
+        releasePlayerBullet(world, b);
+        continue;
+      }
     } else if (!isOrbiting && !isGlacialPincer) {
       if (b.x < ab.minX + 4 || b.x > ab.maxX - 4) {
         if (b.bounces > 0) {
@@ -4619,7 +5157,7 @@ export function updatePlayerBullets(
           }
         }
       }
-    } else if (!isCryoSpire || !b.spireAnchored) {
+    } else if (!isBallLightning && (!isCryoSpire || !b.spireAnchored)) {
       // Spatial hash collision lookup (O(1) cell lookup!)
       const col = Math.max(0, Math.min(GRID_COLS - 1, Math.floor(b.x / CELL_SIZE)));
       const row = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(b.y / CELL_SIZE)));
@@ -5154,6 +5692,59 @@ export function updateFireZonesAndStatus(
       if (e.rimeTimer <= 0) {
         e.rimeStacks = 0;
         e.rimeStoredPower = 0;
+      }
+    }
+    // Ice Freeze, Freeze DR, Boss Frostbound & Lightning Charge timers
+    const isRegularEnemy = !isBossKind(e.kind) && !e.isMiniboss;
+    if (isRegularEnemy) {
+      world.metrics.regularEnemySec += dt;
+    }
+    if ((e.frozenTimer ?? 0) > 0) {
+      if (isRegularEnemy) {
+        world.metrics.regularFrozenSec += dt;
+      }
+      e.frozenTimer = Math.max(0, (e.frozenTimer ?? 0) - dt);
+      if (Math.random() < dt * 4.0) {
+        spawnParticle(
+          world,
+          e.x + (Math.random() - 0.5) * e.radius * 1.2,
+          e.y + (Math.random() - 0.5) * e.radius * 1.1,
+          (Math.random() - 0.5) * 12,
+          8 + Math.random() * 10,
+          2.2,
+          0.24,
+          '#67E8F9',
+          0.92,
+          'ice_crystal'
+        );
+      }
+      if (e.frozenTimer <= 0) {
+        // Thaw fairness guard: enemy never fires sooner than 0.4s after thawing, and interrupted telegraphs restart
+        e.fireCooldown = Math.max(e.fireCooldown, 0.4);
+        if (e.telegraphTimer > 0) {
+          e.telegraphTimer = 0;
+        }
+        e.rimeStoredPower = 0;
+      }
+    }
+    if ((e.freezeDrTimer ?? 0) > 0) {
+      e.freezeDrTimer = Math.max(0, (e.freezeDrTimer ?? 0) - dt);
+      if (e.freezeDrTimer <= 0) {
+        e.freezeDrLevel = 0;
+      }
+    }
+    if ((e.frostboundTimer ?? 0) > 0) {
+      e.frostboundTimer = Math.max(0, (e.frostboundTimer ?? 0) - dt);
+      if (e.frostboundTimer <= 0) {
+        e.frostboundImmunityTimer = FROSTBOUND_IMMUNITY_SEC;
+      }
+    } else if ((e.frostboundImmunityTimer ?? 0) > 0) {
+      e.frostboundImmunityTimer = Math.max(0, (e.frostboundImmunityTimer ?? 0) - dt);
+    }
+    if ((e.chargeTimer ?? 0) > 0) {
+      e.chargeTimer = Math.max(0, (e.chargeTimer ?? 0) - dt);
+      if (e.chargeTimer <= 0) {
+        e.chargeStacks = 0;
       }
     }
     if ((e.corrodedBoilIcd ?? 0) > 0) {

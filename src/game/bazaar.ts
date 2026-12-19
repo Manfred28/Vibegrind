@@ -291,7 +291,6 @@ export interface BazaarSession {
   rerollsUsed: number;
   maxRerolls: number;
   offers: BazaarOffer[];
-  includeExperimental?: boolean;
   /** Present ONLY in The Endless Dark (areaLevel >= 41) as a Brass Scrip sink. */
   warrantOffer?: BazaarWarrantOffer;
 }
@@ -365,7 +364,6 @@ function createSingleOffer(params: {
   actMin: number;
   actMax: number;
   isSpecialDeal: boolean;
-  includeExperimental: boolean;
   usedModuleArchs: Set<string>;
   usedCubeTypes: Set<PowerCubeType>;
 }): BazaarOffer {
@@ -378,7 +376,6 @@ function createSingleOffer(params: {
     actMin,
     actMax,
     isSpecialDeal,
-    includeExperimental,
     usedModuleArchs,
     usedCubeTypes,
   } = params;
@@ -389,7 +386,7 @@ function createSingleOffer(params: {
   if (slotKind === 'weapon') {
     const wpnMin = Math.max(actMin, areaLevel - 1);
     const wpnLevel = randomInt(wpnMin, areaLevel);
-    const allowedModules = getUnlockedModuleIdsForAct(actNumber, includeExperimental);
+    const allowedModules = getUnlockedModuleIdsForAct(actNumber);
     const wpnPool =
       wpnLevel >= 11
         ? STANDARD_WEAPON_ARCHETYPES
@@ -446,9 +443,9 @@ function createSingleOffer(params: {
   }
 
   // Projectile or Support module
-  const curUnlocked = getUnlockedModuleIdsForAct(actNumber, includeExperimental);
+  const curUnlocked = getUnlockedModuleIdsForAct(actNumber);
   const nextUnlocked = isSpecialDeal
-    ? getUnlockedModuleIdsForAct(actNumber + 1, includeExperimental)
+    ? getUnlockedModuleIdsForAct(actNumber + 1)
     : curUnlocked;
   const curSet = new Set(curUnlocked);
 
@@ -500,7 +497,6 @@ export function generateBazaarSession(
   actNumber: number,
   stageIndex: 1 | 2 | 3 | 4,
   areaLevel: number,
-  includeExperimental = false,
   mawBonuses?: CompiledMawBonuses,
   firstWarrantFree = false
 ): BazaarSession {
@@ -534,7 +530,6 @@ export function generateBazaarSession(
       actMin,
       actMax,
       isSpecialDeal: idx === specialDealSlotIdx,
-      includeExperimental,
       usedModuleArchs,
       usedCubeTypes,
     })
@@ -560,7 +555,6 @@ export function generateBazaarSession(
     rerollsUsed: 0,
     maxRerolls: BAZAAR_MAX_REROLLS,
     offers,
-    includeExperimental,
     warrantOffer,
   };
 }
@@ -611,7 +605,6 @@ export function rerollBazaarSession(session: BazaarSession): BazaarSession {
       actMin,
       actMax,
       isSpecialDeal: idx === specialDealSlotIdx,
-      includeExperimental: Boolean(session.includeExperimental),
       usedModuleArchs,
       usedCubeTypes,
     });

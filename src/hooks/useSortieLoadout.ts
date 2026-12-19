@@ -28,7 +28,6 @@ import {
   createMythicWeaponItem,
   createStarterKit,
   createWeaponItem,
-  EXPERIMENTAL_MODULE_ARCHETYPES,
 } from '../game/catalog';
 import { compileCastPlan } from '../game/chainCompiler';
 import {
@@ -2317,18 +2316,6 @@ export function useSortieLoadout() {
     setHasSavedCampaign(true);
   }, []);
 
-  const grantExperimentalOrdnanceKit = useCallback(() => {
-    const targetLevel = Math.max(1, equippedWeapon.itemLevel);
-    const targetRarity: Rarity =
-      equippedWeapon.rarity === 'standard' ? 'brass' : equippedWeapon.rarity;
-    const granted = EXPERIMENTAL_MODULE_ARCHETYPES.map((archId) =>
-      createModuleItem(archId, targetRarity, true, targetLevel)
-    );
-    setCargo((prev) => [...granted, ...prev]);
-    setHasSavedCampaign(true);
-    soundEngine.playLootPickup('ace', false);
-  }, [equippedWeapon.itemLevel, equippedWeapon.rarity]);
-
   const grantMythicPrototypeKit = useCallback(() => {
     const targetLevel = Math.max(105, equippedWeapon.itemLevel);
     const mythicMods = ALL_MYTHIC_MODULE_ASPECT_IDS.map((aspectId) =>
@@ -2798,7 +2785,6 @@ export function useSortieLoadout() {
     addCraftOrb,
     grantTestCraftOrbs,
     grantDevForgeKit,
-    grantExperimentalOrdnanceKit,
     grantMythicPrototypeKit,
     markFirstBountyOrbAwarded,
     markFreeBountyGranted,

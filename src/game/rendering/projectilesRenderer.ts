@@ -434,6 +434,90 @@ export function renderPlayerBullets(
       continue;
     }
 
+    if (b.projectileType === 'ball_lightning') {
+      const r = Math.max(11, b.radius);
+      const zapRange = b.ballZapRange ?? 120;
+      const pulse = 0.86 + 0.14 * Math.sin(world.totalTime * 18 + b.vfxSeed);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+
+      // Faint translucent zap-reach perimeter shimmer so players feel the storm orb's aura
+      if (fullDetail) {
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(110, 231, 183, 0.16)'
+          : 'rgba(56, 189, 248, 0.16)';
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, zapRange, world.totalTime * 0.9 + b.vfxSeed, world.totalTime * 0.9 + b.vfxSeed + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (world.projectileOutlines) {
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Outer plasma halo
+      const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.95 * pulse);
+      halo.addColorStop(0, 'rgba(240, 249, 255, 0.92)');
+      halo.addColorStop(0.42, isOvercharged ? 'rgba(52, 211, 153, 0.55)' : 'rgba(56, 189, 248, 0.58)');
+      halo.addColorStop(1, 'rgba(14, 165, 233, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.95 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Core plasma sphere
+      const core = ctx.createRadialGradient(-r * 0.2, -r * 0.2, 1.5, 0, 0, r);
+      core.addColorStop(0, '#FFFFFF');
+      core.addColorStop(0.45, isOvercharged ? '#A7F3D0' : '#BAE6FD');
+      core.addColorStop(0.85, isOvercharged ? '#059669' : '#0284C7');
+      core.addColorStop(1, '#1E3A8A');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating brass Tesla gyro ring
+      ctx.save();
+      ctx.rotate(world.totalTime * 2.4 + b.vfxSeed);
+      ctx.strokeStyle = '#E5B75C';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.12, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Crackling electric corona arcs around the orb
+      const arcCount = fullDetail ? 4 : 2;
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 1.35;
+      for (let ai = 0; ai < arcCount; ai += 1) {
+        const baseA = (ai / arcCount) * Math.PI * 2 + world.totalTime * 6.5 + b.vfxSeed;
+        const midA = baseA + 0.35;
+        const endA = baseA + 0.78;
+        const r1 = r * 0.85;
+        const rMid = r * (1.28 + 0.22 * Math.sin(world.totalTime * 28 + ai * 2.1 + b.vfxSeed));
+        const r2 = r * 0.92;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(baseA) * r1, Math.sin(baseA) * r1);
+        ctx.lineTo(Math.cos(midA) * rMid, Math.sin(midA) * rMid);
+        ctx.lineTo(Math.cos(endA) * r2, Math.sin(endA) * r2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      if (isOvercharged) {
+        ctx.globalAlpha = prevAlpha;
+      }
+      continue;
+    }
+
     if (b.projectileType === 'chaff') {
       // Sculpted aerodynamic propwash crescent bow-wave carrying tumbling brass & silver chaff foil ribbons
       const r = Math.max(18, b.radius);

@@ -439,15 +439,9 @@ function main(): void {
     );
   }
 
-  // 11. On-Shatter fires strictly when Rime shatters (Crit vs Rimed / 5 Rime stacks), NOT on non-crit 2-stack hit
+  // 11. On-Shatter fires strictly when a Frozen enemy Shatters (Phase 1 §5.1), NOT on unfrozen Chilled hits
   {
     const noShatter = runTriggerScenario({
-      moduleIds: ['hoarfrost_needle', 'on_shatter_trigger', 'arc_spark'],
-      enemies: [makeDummyEnemy(1, WORLD_W * 0.5, WORLD_H * 0.6 - 120, 5000)],
-      forceCritChance: 0,
-      durationSec: 1.5,
-    });
-    const critShatter = runTriggerScenario({
       moduleIds: ['hoarfrost_needle', 'on_shatter_trigger', 'arc_spark'],
       enemies: [
         {
@@ -457,12 +451,25 @@ function main(): void {
         },
       ],
       forceCritChance: 1,
-      durationSec: 1.5,
+      durationSec: 0.45,
+    });
+    const critShatter = runTriggerScenario({
+      moduleIds: ['hoarfrost_needle', 'on_shatter_trigger', 'arc_spark'],
+      enemies: [
+        {
+          ...makeDummyEnemy(1, WORLD_W * 0.5, WORLD_H * 0.6 - 120, 5000),
+          rimeStacks: 0,
+          rimeTimer: 0,
+          frozenTimer: 1.2,
+        },
+      ],
+      forceCritChance: 1,
+      durationSec: 1.2,
     });
     const shatterTriggered =
       critShatter.childBulletsSpawned >= 1 || critShatter.childDamageDealt > 0;
     record(
-      'On-Shatter fires on Cryo Shatter (Crit vs Rimed) and stays silent on un-shattered 2-stack hit',
+      'On-Shatter fires on Frozen Shatter (Crit vs Frozen) and stays silent on unfrozen Chilled hit',
       noShatter.childBulletsSpawned === 0 && shatterTriggered && !critShatter.sawNaN,
       `noShatterSpawns=${noShatter.childBulletsSpawned}, shatterSpawns=${critShatter.childBulletsSpawned}, shatterDmg=${critShatter.childDamageDealt}`
     );

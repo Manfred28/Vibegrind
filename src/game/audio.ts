@@ -289,6 +289,14 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.13, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
       this.playNoiseBurst(now, 0.11, 0.13, 'bandpass', 1600, 620, 0.9);
+    } else if (type === 'ball_lightning') {
+      // Resonant high-voltage storm orb hum + crackling ozone discharge
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(290, now);
+      osc.frequency.exponentialRampToValueAtTime(145, now + 0.11);
+      gain.gain.setValueAtTime(0.115, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      this.playNoiseBurst(now, 0.09, 0.095, 'highpass', 3200, 1900, 2.2);
     } else {
       // Whirling steel sawblade / glaive launch + metallic zip
       osc.type = 'square';

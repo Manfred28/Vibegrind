@@ -18,6 +18,7 @@
     "combo-audit": "tsx scripts/comboAudit.ts",
     "elemental-audit": "tsx scripts/elementalBalanceAudit.ts",
     "wave-audit": "tsx scripts/waveAudit.ts",
+    "scenario-audit": "tsx scripts/scenarioAudit.ts",
     "playtest": "tsx scripts/playtest.ts",
     "playtest:parity": "tsx scripts/playtest.ts --mode=parity",
     "playtest:deep": "tsx scripts/playtest.ts --mode=deep",

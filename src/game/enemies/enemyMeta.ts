@@ -7,6 +7,7 @@
  * handler, and the registry test (`enemyMeta.test.ts`) keeps the two in sync.
  */
 import type { EnemyKind } from '../engineState';
+import type { ScenarioId } from '../moduleRoles';
 
 export const BOSS_KINDS = [
   'boss_zeppelin',
@@ -49,3 +50,54 @@ export const VOID_TOUCHED_PREFIX_BOSSES: ReadonlySet<BossKind> = new Set<BossKin
   'boss_ignis',
   'boss_purrdition',
 ]);
+
+/**
+ * Default encounter-axis threat tags per enemy archetype (ORDNANCE_EXPANSION_PLAN §2.4).
+ * Consumed by `getStageThreatProfile(stage)` to surface incoming stage questions.
+ */
+export const ENEMY_THREAT_TAGS: Record<EnemyKind, readonly ScenarioId[]> = {
+  // Act 1 — Twilight Airspace
+  tabby_scout: ['pack_front'],
+  calico_bomber: ['pack_front', 'bullet_hell'],
+  siamese_sniper: ['snipers'],
+  // Act 2 — Cinder Caverns
+  spider_skitter: ['divers'],
+  spider_weaver: ['pack_front', 'ring_360'],
+  spider_fang: ['divers', 'snipers'],
+  // Act 3 — Molten Core
+  magma_lynx: ['divers', 'armored'],
+  magma_tortie: ['armored', 'pack_front'],
+  magma_caracal: ['snipers', 'armored'],
+  // Act 4 — Ashen Sanctum
+  hell_imp: ['ring_360', 'pack_front'],
+  hell_gargoyle: ['divers', 'armored'],
+  hell_warlock: ['snipers', 'bullet_hell'],
+  // Endless Dark
+  void_sphynx: ['ring_360', 'divers'],
+  void_maine_coon: ['armored', 'bullet_hell'],
+  void_tuxedo: ['ring_360', 'snipers'],
+  eldritch_mawcat: ['divers', 'pack_front'],
+  eldritch_ocular: ['snipers', 'bullet_hell'],
+  void_mite: ['divers', 'ring_360'],
+  void_locust: ['ring_360', 'pack_front'],
+  // Eternal Light
+  light_seraph_ragdoll: ['bullet_hell', 'snipers'],
+  light_bastion_shorthair: ['armored', 'pack_front'],
+  light_oracle_birman: ['bullet_hell', 'ring_360'],
+  // Special / Loot
+  treasure_cat: ['boss'],
+  // Bosses
+  boss_zeppelin: ['boss', 'bullet_hell'],
+  boss_arachne: ['boss', 'boss_adds'],
+  boss_ignis: ['boss', 'armored'],
+  boss_purrdition: ['boss', 'bullet_hell'],
+  boss_nyx_void: ['boss', 'boss_adds', 'bullet_hell'],
+  boss_maw_leviathan: ['boss', 'boss_adds', 'armored'],
+  boss_solarius_light: ['boss', 'bullet_hell'],
+  boss_vault_king: ['boss', 'armored'],
+  boss_rook: ['boss', 'divers'],
+};
+
+export function getEnemyThreatTags(kind: EnemyKind): readonly ScenarioId[] {
+  return ENEMY_THREAT_TAGS[kind];
+}

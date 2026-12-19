@@ -119,18 +119,11 @@ function simulatePlan60Hz(
     world.castPlan = plan;
     const p = world.player;
     const rootBlock = plan.blocks[0];
-    const archetype = rootBlock?.projectileType ?? 'rivet';
     const projSpeed = Math.max(180, rootBlock?.speed ?? 520);
 
     const bossBaseY = 128;
-    const playerBaseY =
-      archetype === 'mine'
-        ? 230
-        : archetype === 'flak'
-          ? 305
-          : archetype === 'glaive'
-            ? 320
-            : 388;
+    // Module-agnostic standoff (ORD-R9)
+    const playerBaseY = 388;
     p.x = WORLD_W * 0.5;
     p.y = playerBaseY;
     p.aimAngle = -Math.PI / 2;
@@ -210,7 +203,7 @@ function simulatePlan60Hz(
         b.vy = (nextY - b.y) / dt;
         b.x = nextX;
         b.y = nextY;
-        const trackGain = archetype === 'mine' ? 0.92 : archetype === 'glaive' ? 0.8 : 0.68;
+        const trackGain = 0.68;
         p.x = WORLD_W * 0.5 + (b.x - WORLD_W * 0.5) * trackGain + Math.sin(elapsed * 1.3) * 26;
         p.y = playerBaseY + Math.cos(elapsed * 0.75) * 16;
       } else {
@@ -223,14 +216,7 @@ function simulatePlan60Hz(
           e.x = Math.max(40, Math.min(WORLD_W - 40, e.x + e.vx * dt));
           e.y = Math.max(60, Math.min(WORLD_H * 0.65, e.y + e.vy * dt));
         }
-        const swarmPlayerY =
-          archetype === 'mine'
-            ? 275
-            : archetype === 'flak'
-              ? 330
-              : archetype === 'glaive'
-                ? 355
-                : 410;
+        const swarmPlayerY = 410;
         p.x = WORLD_W * 0.5 + Math.sin(elapsed * 0.9) * 105;
         p.y = swarmPlayerY + Math.cos(elapsed * 0.7) * 18;
       }
@@ -409,19 +395,26 @@ function runPairwiseMatrix(): {
       const trigBp = MODULE_BLUEPRINTS[trigId];
       const seed = 4100 + pIdx * 37 + tIdx * 7;
 
-      // For On-Crit liveness, add Deadeye Lens so 0%-base-crit projectiles actually crit in live sim
+      const isZeroBounceDead =
+        trigBp.triggerEvent === 'onBounce' && (projBp.baseBounces ?? 0) <= 0;
+      const isNonCryoShatterDead =
+        trigBp.triggerEvent === 'onShatter' && (projBp.rimeStacksOnHit ?? 0) <= 0;
+      const isDeadPair = isZeroBounceDead || isNonCryoShatterDead;
+
+      // For On-Crit liveness (and Cryo On-Shatter), add Deadeye Lens so crits trigger reliably
       const comboIds =
-        trigBp.triggerEvent === 'onCrit'
+        trigBp.triggerEvent === 'onCrit' ||
+        (trigBp.triggerEvent === 'onShatter' && !isNonCryoShatterDead)
           ? ['deadeye_lens', projId, trigId, payloadId]
           : [projId, trigId, payloadId];
       const plan = compileCastPlan(weapon, buildSlots(comboIds, rarity, itemLevel));
       const stat = evaluateCastPlan(plan, weapon);
 
       const boss = simulatePlan60Hz(plan, 'boss', 4.5, seed, 600);
-      const swarm = simulatePlan60Hz(plan, 'swarm', 4.5, seed + 1, 240);
+      // Give Cryo On-Shatter swarm targets enough HP to survive 5 Chill stacks -> Freeze -> Crit Shatter
+      const swarmHpForPair = trigBp.triggerEvent === 'onShatter' ? 1100 : 240;
+      const swarm = simulatePlan60Hz(plan, 'swarm', 4.5, seed + 1, swarmHpForPair);
 
-      const isZeroBounceDead =
-        trigBp.triggerEvent === 'onBounce' && (projBp.baseBounces ?? 0) <= 0;
       const isShortFlightPulse =
         trigBp.triggerEvent === 'onTimer' &&
         (projBp.zoneDuration ?? 0) <= 0 &&
@@ -440,17 +433,17 @@ function runPairwiseMatrix(): {
         hardFailures.push(
           `Pairwise ${projId} + ${trigId}: sustained bullet-cap saturation (boss=${boss.capHitFrames}f, swarm=${swarm.capHitFrames}f)`
         );
-      } else if (isZeroBounceDead) {
-        // Dead 0-bounce pairing must neither misfire in live physics nor gain phantom DPS in static model
+      } else if (isDeadPair) {
+        // Dead 0-bounce or non-Cryo onShatter pairing must neither misfire in live physics nor gain phantom DPS in static model
         if (boss.childBulletsSpawned > 0 || swarm.childBulletsSpawned > 0) {
           issue = 'DEAD_PAIR_LIVE_MISFIRE';
           hardFailures.push(
-            `Pairwise ${projId} (0 bounces) + ${trigId}: misfired in live sim (boss=${boss.childBulletsSpawned}, swarm=${swarm.childBulletsSpawned})`
+            `Pairwise ${projId} (dead pair) + ${trigId}: misfired in live sim (boss=${boss.childBulletsSpawned}, swarm=${swarm.childBulletsSpawned})`
           );
         } else if (stat.singleTargetDps > bareStatic.singleTargetDps) {
           issue = 'DEAD_PAIR_PHANTOM_STATIC';
           hardFailures.push(
-            `Pairwise ${projId} (0 bounces) + ${trigId}: static model awarded phantom DPS (${stat.singleTargetDps} > bare ${bareStatic.singleTargetDps})`
+            `Pairwise ${projId} (dead pair) + ${trigId}: static model awarded phantom DPS (${stat.singleTargetDps} > bare ${bareStatic.singleTargetDps})`
           );
         }
       } else if (isShortFlightPulse) {
@@ -495,7 +488,7 @@ function runPairwiseMatrix(): {
         swarmDrift: sDrift,
         childSpawnsBoss: boss.childBulletsSpawned,
         childSpawnsSwarm: swarm.childBulletsSpawned,
-        deadPairExpected: isZeroBounceDead,
+        deadPairExpected: isDeadPair,
         issue,
       });
     }
@@ -780,17 +773,18 @@ function getExperimentalBenchmarkSpecs(): ExperimentalBenchmarkSpec[] {
     { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'STD: Arc Spark (ARC)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'arc_spark'] },
     { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'STD: Flak Canister (FLK)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'flak_canister'] },
     { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'STD: Soul-Shard Lance (SOL)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'soul_lance'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Cable-Cutter Bolas (BOL)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'cable_bolas'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Clockwork Escort (ORB)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'clockwork_orbital'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Hoarfrost Needle (ICE)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'hoarfrost_needle'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Cryo-Spire Pylon (SPR)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'cryo_spire'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Glacial Pincers (PNC)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'glacial_pincer'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Vitriol Ampoule (VTR)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'vitriol_ampoule'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Caustic Bellows (CST)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'caustic_bellows'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Blight-Wasp Hive (WSP)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'blight_wasp'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Dive-Siren Shell (SRN)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Carbon-Arc Searchlight (RAY)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'carbon_beam'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Propwash Chaff Wave (CHF)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'propwash_chaff'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'P1: Ball Lightning (BLT)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'ball_lightning'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'GRAD: Cable-Cutter Bolas (BOL)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'cable_bolas'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'GRAD: Clockwork Escort (ORB)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'clockwork_orbital'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'P1: Hoarfrost Needle (ICE)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'hoarfrost_needle'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'P1: Cryo-Spire Pylon (SPR)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'cryo_spire'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'P1: Glacial Pincers (PNC)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'glacial_pincer'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'GRAD: Vitriol Ampoule (VTR)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'vitriol_ampoule'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'GRAD: Caustic Bellows (CST)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'caustic_bellows'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'GRAD: Blight-Wasp Hive (WSP)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'blight_wasp'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'GRAD: Dive-Siren Shell (SRN)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'GRAD: Carbon-Arc Searchlight (RAY)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'carbon_beam'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'GRAD: Propwash Chaff Wave (CHF)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'propwash_chaff'] },
 
     // C2: D0 Carrier Shootout (identical 7-slot trigger engine feeding 3x SRN)
     { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'STD: Rivet Bolt (RVT)', isExperimental: false, moduleIds: ['tri_fan', 'wingtip_pods', 'rivet_bolt', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
@@ -819,14 +813,16 @@ function getExperimentalBenchmarkSpecs(): ExperimentalBenchmarkSpec[] {
     { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Delayed Afterburner (AFB)', isExperimental: true, moduleIds: ['tri_fan', 'delayed_afterburner', 'dive_siren'] },
     { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Thermite Jacket (THM)', isExperimental: true, moduleIds: ['tri_fan', 'thermite_jacket', 'dive_siren'] },
     { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Concussive Rivet (CNV)', isExperimental: true, moduleIds: ['tri_fan', 'concussive_rivet', 'dive_siren'] },
-    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Static Coil (STC)', isExperimental: true, moduleIds: ['tri_fan', 'static_coil', 'dive_siren'] },
-    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Rime Primer (RIM)', isExperimental: true, moduleIds: ['tri_fan', 'brittle_primer', 'dive_siren'] },
-    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Vitriol Coating (VIT)', isExperimental: true, moduleIds: ['tri_fan', 'vitriol_coating', 'dive_siren'] },
-    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Alkahest Catalyst (ALK)', isExperimental: true, moduleIds: ['tri_fan', 'alkahest_catalyst', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'P1: Conductive Coil (STC)', isExperimental: true, moduleIds: ['tri_fan', 'static_coil', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'P1: Chill Primer (RIM)', isExperimental: true, moduleIds: ['tri_fan', 'brittle_primer', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'GRAD: Vitriol Coating (VIT)', isExperimental: true, moduleIds: ['tri_fan', 'vitriol_coating', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'GRAD: Alkahest Catalyst (ALK)', isExperimental: true, moduleIds: ['tri_fan', 'alkahest_catalyst', 'dive_siren'] },
 
-    // C5: Signature Builds (including Cryo On-Shatter & Corrosive Hive)
+    // C5: Signature Builds (including Phase 1 Ice CC Stress, Lightning Discharge & Corrosive Hive)
     { group: 'Playtest v1.16.0 Signature Builds', label: 'D-6: 3x+WTP+RVT->HIT->HVY+3x+SRN', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'tri_fan', 'dive_siren'] },
     { group: 'Playtest v1.16.0 Signature Builds', label: 'Cryo: 3x+RIM+ICE->SHT->3x+PNC', isExperimental: true, moduleIds: ['tri_fan', 'brittle_primer', 'hoarfrost_needle', 'on_shatter_trigger', 'tri_fan', 'glacial_pincer'] },
+    { group: 'Playtest v1.16.0 Signature Builds', label: 'Cryo Stress: 3x+2x+RIM+ICE (DR CC)', isExperimental: true, moduleIds: ['tri_fan', 'twin_barrel', 'brittle_primer', 'hoarfrost_needle'] },
+    { group: 'Playtest v1.16.0 Signature Builds', label: 'Volt: 3x+CRT+STC+BLT->HIT->ARC', isExperimental: true, moduleIds: ['tri_fan', 'deadeye_lens', 'static_coil', 'ball_lightning', 'on_hit_trigger', 'arc_spark'] },
     { group: 'Playtest v1.16.0 Signature Builds', label: 'Corr: 3x+VIT+VTR->HIT->ALK+3x+WSP', isExperimental: true, moduleIds: ['tri_fan', 'vitriol_coating', 'vitriol_ampoule', 'on_hit_trigger', 'alkahest_catalyst', 'tri_fan', 'blight_wasp'] },
     { group: 'Playtest v1.16.0 Signature Builds', label: 'D-12: 3x+WTP+CHF+HVY->HIT->3x+BOL', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'propwash_chaff', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'cable_bolas'] },
     { group: 'Playtest v1.16.0 Signature Builds', label: 'D-13: 3x+WTP+VTX+HVY->HIT->3x+RAY', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'magneto_snare', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'carbon_beam'] },
@@ -839,7 +835,7 @@ function runExperimentalPowerAudit(seed: number, itemLevel: number, rarity: Rari
   const failures: string[] = [];
   const groups = Array.from(new Set(specs.map((s) => s.group)));
 
-  console.log(`\n--- Suite C: Experimental vs Standard 60Hz Power Audit (Lv ${itemLevel} Ace) ---`);
+  console.log(`\n--- Suite C: Phase 1 & Graduated Module 60Hz Power Audit (Lv ${itemLevel} Ace) ---`);
   for (const group of groups) {
     const groupSpecs = specs.filter((s) => s.group === group);
     const results = groupSpecs.map((spec, idx) => {

@@ -118,6 +118,7 @@ const PROJECTILE_LABELS: Record<ProjectileArchetype, string> = {
   orbital: 'Clockwork Escort (ORB)',
   siren: 'Dive-Siren Shell (SRN)',
   chaff: 'Propwash Chaff Wave (CHF)',
+  ball_lightning: 'Ball Lightning (BLT)',
 };
 
 export function computeStageAnomalyFlags(

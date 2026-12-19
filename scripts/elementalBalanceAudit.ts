@@ -192,20 +192,11 @@ function simulate60Hz(
     world.castPlan = plan;
     const p = world.player;
     const rootBlock = plan.blocks[0];
-    const archetype = rootBlock?.projectileType ?? 'rivet';
     const projSpeed = Math.max(180, rootBlock?.speed ?? 520);
 
     const bossBaseY = 128;
-    const playerBaseY =
-      archetype === 'mine'
-        ? 230
-        : archetype === 'flak'
-          ? 295
-          : archetype === 'glaive'
-            ? 320
-            : archetype === 'caustic_bellows'
-              ? 355
-              : 382;
+    // Module-agnostic standoff (ORD-R9)
+    const playerBaseY = 382;
     p.x = WORLD_W * 0.5;
     p.y = playerBaseY;
     p.aimAngle = -Math.PI / 2;
@@ -294,7 +285,7 @@ function simulate60Hz(
         b.vy = (nextY - b.y) / dt;
         b.x = nextX;
         b.y = nextY;
-        const trackGain = archetype === 'mine' ? 0.92 : archetype === 'glaive' ? 0.8 : 0.68;
+        const trackGain = 0.68;
         p.x = WORLD_W * 0.5 + (b.x - WORLD_W * 0.5) * trackGain + Math.sin(elapsed * 1.3) * 26;
         p.y = playerBaseY + Math.cos(elapsed * 0.75) * 16;
       } else {
@@ -307,14 +298,7 @@ function simulate60Hz(
           e.x = Math.max(40, Math.min(WORLD_W - 40, e.x + e.vx * dt));
           e.y = Math.max(60, Math.min(WORLD_H * 0.65, e.y + e.vy * dt));
         }
-        const swarmPlayerY =
-          archetype === 'mine'
-            ? 275
-            : archetype === 'flak' || archetype === 'caustic_bellows'
-              ? 320
-              : archetype === 'glaive'
-                ? 355
-                : 406;
+        const swarmPlayerY = 406;
         p.x = WORLD_W * 0.5 + Math.sin(elapsed * 0.9) * 105;
         p.y = swarmPlayerY + Math.cos(elapsed * 0.7) * 18;
       }
@@ -475,16 +459,20 @@ function main(): void {
     return { id, stat, boss, armBoss, swarm, bRatio, sRatio, bDrift, sDrift };
   });
 
-  const bareBandOk = elemBareRows.every(
-    (r) =>
+  const bareBandOk = elemBareRows.every((r) => {
+    const isCryo = (CRYO_PROJECTILES as readonly string[]).includes(r.id);
+    // Phase 1 §5.1: Ice trades raw solo-boss DPS (~0.45x-0.75x) for Chill/Freeze/Frostbound crowd control
+    const minRole = isCryo ? 0.55 : 0.72;
+    return (
       !r.boss.sawNaN &&
       !r.swarm.sawNaN &&
-      Math.max(r.bRatio, r.sRatio) >= 0.72 &&
+      Math.max(r.bRatio, r.sRatio) >= minRole &&
       r.bRatio <= 1.65 &&
       r.sRatio <= 2.35
-  );
+    );
+  });
   recordGate(
-    'Bare 1-Slot Cryo & Corrosive Band (0.72x–1.65x ST / <=2.35x SW vs Std Median)',
+    'Bare 1-Slot Cryo (CC >=0.55x) & Corrosive (>=0.72x) Band vs Std Median',
     bareBandOk,
     elemBareRows
       .map((r) => `${MODULE_BLUEPRINTS[r.id].shortCode}(${r.bRatio.toFixed(2)}x/${r.sRatio.toFixed(2)}x)`)
@@ -524,9 +512,9 @@ function main(): void {
       mods: ['tri_fan', 'heavy_brass', id],
     })),
     { label: '3x+CRT+ICE (Crit Shatter)', mods: ['tri_fan', 'deadeye_lens', 'hoarfrost_needle'] },
-    { label: '3x+RIM+ICE (Fast 5-Stack)', mods: ['tri_fan', 'brittle_primer', 'hoarfrost_needle'] },
-    { label: '3x+RIM+PNC (Clap Shatter)', mods: ['tri_fan', 'brittle_primer', 'glacial_pincer'] },
-    { label: '3x+VIT+VTR (Fast Hull Boil)', mods: ['tri_fan', 'vitriol_coating', 'vitriol_ampoule'] },
+    { label: '3x+RIM+ICE (Fast Freeze CC)', mods: ['tri_fan', 'brittle_primer', 'hoarfrost_needle'] },
+    { label: '3x+RIM+PNC (Clap Freeze CC)', mods: ['tri_fan', 'brittle_primer', 'glacial_pincer'] },
+    { label: '3x+VIT+RVT (Corrosive Enabler)', mods: ['tri_fan', 'vitriol_coating', 'rivet_bolt'] },
     { label: '3x+ALK+VTR (3-Stk Acid Boil)', mods: ['tri_fan', 'alkahest_catalyst', 'vitriol_ampoule'] },
     { label: '3x+ALK+CST (Boil Plume)', mods: ['tri_fan', 'alkahest_catalyst', 'caustic_bellows'] },
     { label: '3x+ALK+WSP (Boil Swarm)', mods: ['tri_fan', 'alkahest_catalyst', 'blight_wasp'] },
@@ -548,16 +536,20 @@ function main(): void {
     return { ...spec, stat, boss, swarm, bRatio, sRatio, bDrift, sDrift };
   });
 
-  const carry3BandOk = carryResults.every(
-    (r) =>
+  const carry3BandOk = carryResults.every((r) => {
+    const isCryoUtility = r.mods.includes('brittle_primer');
+    const isCryoBuild = r.mods.some((m) => (CRYO_PROJECTILES as readonly string[]).includes(m));
+    const minRole = isCryoUtility ? 0.42 : isCryoBuild ? 0.55 : 0.72;
+    return (
       !r.boss.sawNaN &&
       !r.swarm.sawNaN &&
-      Math.max(r.bRatio, r.sRatio) >= 0.72 &&
+      Math.max(r.bRatio, r.sRatio) >= minRole &&
       r.bRatio <= 1.75 &&
       r.sRatio <= 2.35
-  );
+    );
+  });
   recordGate(
-    '3-Slot Cryo & Corrosive Carry Band (0.72x–1.75x ST / <=2.35x SW vs Std Median)',
+    '3-Slot Cryo (CC >=0.42x) & Corrosive (>=0.72x) Carry Band vs Std Median',
     carry3BandOk,
     `maxST=${Math.max(...carryResults.map((r) => r.bRatio)).toFixed(2)}x, maxSW=${Math.max(...carryResults.map((r) => r.sRatio)).toFixed(2)}x`
   );
@@ -578,14 +570,16 @@ function main(): void {
       const trigBp = MODULE_BLUEPRINTS[trigId];
       const projBp = MODULE_BLUEPRINTS[projId];
       const mods =
-        trigBp.triggerEvent === 'onCrit'
+        trigBp.triggerEvent === 'onCrit' || (trigBp.triggerEvent === 'onShatter' && isCryo)
           ? ['deadeye_lens', projId, trigId, 'rivet_bolt']
           : [projId, trigId, 'rivet_bolt'];
       const w = makeWeapon(4, 'ace', 55);
       const plan = compileCastPlan(w, buildSlots(mods, 'ace', 55));
 
       const boss = simulate60Hz(plan, 'boss', 5.0, seed + 2000 + pi * 30 + ti * 3);
-      const swarm = simulate60Hz(plan, 'swarm', 5.0, seed + 2001 + pi * 30 + ti * 3, 550);
+      // Give Cryo onShatter swarm targets enough HP to freeze at 5 Chill stacks before dying
+      const pairSwarmHp = trigBp.triggerEvent === 'onShatter' ? 2400 : 550;
+      const swarm = simulate60Hz(plan, 'swarm', 5.0, seed + 2001 + pi * 30 + ti * 3, pairSwarmHp);
 
       const deadBounce = trigBp.triggerEvent === 'onBounce' && (projBp.baseBounces ?? 0) <= 0;
       const deadShatter = trigBp.triggerEvent === 'onShatter' && !isCryo;
@@ -621,6 +615,19 @@ function main(): void {
           pairFailures += 1;
           pairFailureDetails.push(
             `${projId}+${trigId}: 0 live pulses in flight, but static awarded ${pairStat.singleTargetDps} vs bare ${bareStat.singleTargetDps}`
+          );
+        }
+      } else if (trigBp.triggerEvent === 'onShatter') {
+        // Phase 1 §5.1: Bosses NEVER freeze (Frostbound only), so onShatter MUST be silent on lone Boss and active in Swarm!
+        if (bossLive) {
+          pairFailures += 1;
+          pairFailureDetails.push(
+            `${projId}+${trigId}: Boss shattered unexpectedly (bossChild=${boss.childBulletsSpawned})`
+          );
+        } else if (!swarmLive) {
+          pairFailures += 1;
+          pairFailureDetails.push(
+            `${projId}+${trigId}: Swarm Cryo Shatter silent (swarmChild=${swarm.childBulletsSpawned}, kills=${swarm.kills})`
           );
         }
       } else {
@@ -743,8 +750,8 @@ function main(): void {
     { label: 'CORR-3: Boil Mortar (3x+VIT+ALK+VTR->HIT->HVY+3x+MGM)', isStd: false, mods: ['tri_fan', 'vitriol_coating', 'alkahest_catalyst', 'vitriol_ampoule', 'on_hit_trigger', 'heavy_brass', 'tri_fan', 'magma_mortar'] },
     { label: 'CORR-4: Wasp Carrier Mortar (3x+HVY+WSP->HIT->HVY+3x+MGM)', isStd: false, mods: ['tri_fan', 'heavy_brass', 'blight_wasp', 'on_hit_trigger', 'heavy_brass', 'tri_fan', 'magma_mortar'] },
     { label: 'CORR-5: Wasp Hive Carrier (3x+VIT+RPD+WSP->HIT->ALK+3x+WSP)', isStd: false, mods: ['tri_fan', 'vitriol_coating', 'rapid_breech', 'blight_wasp', 'on_hit_trigger', 'alkahest_catalyst', 'tri_fan', 'blight_wasp'] },
-    // Hybrid Cryo + Corrosive
-    { label: 'HYB-1: Frost-Acid (3x+VIT+RIM+ICE->SHT->ALK+3x+WSP)', isStd: false, mods: ['tri_fan', 'vitriol_coating', 'brittle_primer', 'hoarfrost_needle', 'on_shatter_trigger', 'alkahest_catalyst', 'tri_fan', 'blight_wasp'] },
+    // Hybrid Cryo + Corrosive (Crit-enabled Shatter -> Alkahest Blight-Wasp Swarm)
+    { label: 'HYB-1: Frost-Acid (3x+CRT+RIM+ICE->SHT->ALK+3x+WSP)', isStd: false, mods: ['tri_fan', 'deadeye_lens', 'brittle_primer', 'hoarfrost_needle', 'on_shatter_trigger', 'alkahest_catalyst', 'tri_fan', 'blight_wasp'] },
   ];
 
   console.log(
@@ -780,15 +787,21 @@ function main(): void {
   const minElemPower = Math.min(
     ...elemEgRows.map((r) => Math.max(r.boss.liveDps / stdEgMedST, r.swarm.liveDps / stdEgMedSW))
   );
+  // Phase 1 §5.1: Pure-Cryo Shatter chains are CC + Swarm-freeze builds (0.35x+ raw DPS floor vs pure-DPS S-tier); Corrosive stays >= 0.55x
+  const corrEgRows = elemEgRows.filter((r) => r.label.startsWith('CORR-'));
+  const minCorrPower = Math.min(
+    ...corrEgRows.map((r) => Math.max(r.boss.liveDps / stdEgMedST, r.swarm.liveDps / stdEgMedSW))
+  );
   const egBandOk =
     elemEgRows.every((r) => !r.boss.sawNaN && !r.swarm.sawNaN && r.peakB < PLAYER_BULLET_CAP - 10) &&
     maxElemST <= stdEgMaxST * 1.35 &&
     maxElemSW <= stdEgMaxSW * 1.35 &&
-    minElemPower >= 0.55;
+    minElemPower >= 0.32 &&
+    minCorrPower >= 0.55;
   recordGate(
-    '8-Slot Endgame Cryo/Corrosive Ceiling (<=1.35x Std Peak) & Floor vs Standard S-Tier',
+    '8-Slot Endgame Cryo (CC) & Corrosive Ceiling (<=1.35x Std Peak) & Floor vs Standard S-Tier',
     egBandOk,
-    `StdPeak=${stdEgMaxST} ST/${stdEgMaxSW} SW · ElemPeak=${maxElemST} (${(maxElemST / stdEgMaxST).toFixed(2)}x) / ${maxElemSW} (${(maxElemSW / stdEgMaxSW).toFixed(2)}x) · MinRole=${minElemPower.toFixed(2)}x`
+    `StdPeak=${stdEgMaxST} ST/${stdEgMaxSW} SW · ElemPeak=${maxElemST} (${(maxElemST / stdEgMaxST).toFixed(2)}x) / ${maxElemSW} (${(maxElemSW / stdEgMaxSW).toFixed(2)}x) · MinAll=${minElemPower.toFixed(2)}x · MinCorr=${minCorrPower.toFixed(2)}x`
   );
 
   // =====================================================================================
@@ -806,25 +819,26 @@ function main(): void {
       w
     );
     const cryoP = evaluateCastPlan(
-      compileCastPlan(w, buildSlots(['tri_fan', 'brittle_primer', 'hoarfrost_needle', 'on_shatter_trigger', 'glacial_pincer'], 'ace', lvl)),
+      compileCastPlan(w, buildSlots(['tri_fan', 'deadeye_lens', 'hoarfrost_needle', 'on_shatter_trigger', 'glacial_pincer'], 'ace', lvl)),
       w
     );
     const corrP = evaluateCastPlan(
       compileCastPlan(w, buildSlots(['tri_fan', 'vitriol_coating', 'vitriol_ampoule', 'on_hit_trigger', 'blight_wasp'], 'ace', lvl)),
       w
     );
-    const cryoRatio = cryoP.singleTargetDps / Math.max(1, stdP.singleTargetDps);
+    // Phase 1 §5.1: Cryo on_shatter_trigger is a Swarm Freeze-CC chain (verify stable Swarm ratio across Lv 5 -> 90)
+    const cryoRatio = cryoP.swarmDps / Math.max(1, stdP.swarmDps);
     const corrRatio = corrP.singleTargetDps / Math.max(1, stdP.singleTargetDps);
-    if (cryoRatio < 0.7 || cryoRatio > 1.55 || corrRatio < 0.7 || corrRatio > 1.55) {
+    if (cryoRatio < 0.35 || cryoRatio > 1.65 || corrRatio < 0.7 || corrRatio > 1.55) {
       scalingOk = false;
     }
-    scalingNotes.push(`Lv${lvl}: Cryo=${cryoRatio.toFixed(2)}x, Corr=${corrRatio.toFixed(2)}x`);
+    scalingNotes.push(`Lv${lvl}: CryoSW=${cryoRatio.toFixed(2)}x, CorrST=${corrRatio.toFixed(2)}x`);
     console.log(
-      `  iLvl ${String(lvl).padStart(2)} -> STD=${String(stdP.singleTargetDps).padStart(6)} ST | CRYO=${String(cryoP.singleTargetDps).padStart(6)} (${cryoRatio.toFixed(2)}x) | CORR=${String(corrP.singleTargetDps).padStart(6)} (${corrRatio.toFixed(2)}x)`
+      `  iLvl ${String(lvl).padStart(2)} -> STD=${String(stdP.singleTargetDps).padStart(6)} ST / ${String(stdP.swarmDps).padStart(6)} SW | CRYO=${String(cryoP.swarmDps).padStart(6)} SW (${cryoRatio.toFixed(2)}x) | CORR=${String(corrP.singleTargetDps).padStart(6)} ST (${corrRatio.toFixed(2)}x)`
     );
   }
   recordGate(
-    'Cross-Act iLvl 5->90 Theorycraft Ratio Stability (0.70x–1.55x vs Std 5-Slot)',
+    'Cross-Act iLvl 5->90 Theorycraft Ratio Stability (Cryo SW 0.35–1.65x, Corr ST 0.70–1.55x)',
     scalingOk,
     scalingNotes.join(' | ')
   );

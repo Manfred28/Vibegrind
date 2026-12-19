@@ -1,0 +1,35 @@
+{
+  "generatedAt": "2026-12-19T00:00:00.000Z",
+  "version": "1.17.0",
+  "multicastContact": {
+    "single": 1,
+    "fan": 0.82,
+    "ring": 0.28,
+    "wingtip": 0.93
+  },
+  "projectiles": {
+    "rivet": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "flak": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "flare": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "arc": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "sawtooth": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "napalm": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "glaive": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "mine": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "vortex": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "mortar": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "soul_lance": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "hoarfrost": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "cryo_spire": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "glacial_pincer": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "vitriol": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "caustic_bellows": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "blight_wasp": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "bolas": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "beam": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "orbital": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "siren": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "chaff": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 },
+    "ball_lightning": { "bossLiveToStatic": 1, "packFrontLiveToStatic": 1 }
+  }
+}

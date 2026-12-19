@@ -416,7 +416,6 @@ export class WinghoundEngine {
       activeBounty?: { contract: BountyContract; scaling: BountyRunScaling };
       isSandboxRun?: boolean;
       sandboxStartPhase?: 1 | 2 | 3;
-      includeExperimental?: boolean;
       experimentalMythics?: boolean;
       mawBonuses?: CompiledMawBonuses;
       unlockedSpecialties?: WeaponSpecialtyId[];
@@ -446,12 +445,11 @@ export class WinghoundEngine {
     this.biome = BIOME_ACT_REGISTRY[stage.biomeId] ?? DEFAULT_BIOME_ACT;
     w.activeStage = stage;
     w.activeStageAlreadyCleared = Boolean(options?.stageAlreadyCleared);
-    const incExp = Boolean(options?.includeExperimental);
     w.experimentalMythics = Boolean(options?.experimentalMythics);
     // Bounties unlock the full endgame module pool so Act 1-3 Bounty drops stay exciting
     w.allowedModuleIds = options?.activeBounty
-      ? getUnlockedModuleIdsForAct(5, incExp)
-      : getUnlockedModuleIdsForAct(stage.actNumber, incExp);
+      ? getUnlockedModuleIdsForAct(5)
+      : getUnlockedModuleIdsForAct(stage.actNumber);
     w.biomeRegularKinds = this.biome.regularEnemyKinds;
     w.totalStageWaves = stage.totalWaves;
     if (baronHistory) {
@@ -773,7 +771,6 @@ export class WinghoundEngine {
       priorBestDepth: number;
       priorVoidBreach: boolean;
       activeCatalysts?: MawCatalystId[];
-      includeExperimental?: boolean;
       experimentalMythics?: boolean;
       seenChatterIds?: ReadonlyArray<string>;
     }
@@ -781,7 +778,6 @@ export class WinghoundEngine {
     const safeDepth = Math.max(1, Math.floor(startDepth));
     const stage = buildFinalMawStageConfig(safeDepth);
     this.startStage(stage, plan, defenseProfile, ownedRelics, undefined, {
-      includeExperimental: mawContext.includeExperimental,
       experimentalMythics: mawContext.experimentalMythics,
       mawBonuses: mawContext.bonuses,
       unlockedSpecialties: mawContext.unlockedSpecialties,
@@ -3074,7 +3070,17 @@ export class WinghoundEngine {
         this.handleEnemyDeath(e);
         continue;
       }
-      e.stateTimer += dt;
+      const isFrozen = (e.frozenTimer ?? 0) > 0;
+      const chillStacks =
+        (e.rimeStacks ?? 0) > 0 && (e.rimeTimer ?? 0) > 0
+          ? Math.min(5, e.rimeStacks ?? 0)
+          : 0;
+      const chillMult = chillStacks > 0 ? Math.pow(0.92, chillStacks) : 1;
+      const effectiveDt = dt * chillMult;
+
+      if (!isFrozen) {
+        e.stateTimer += effectiveDt;
+      }
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.recoilTimer && e.recoilTimer > 0) {
         e.recoilTimer = Math.max(0, e.recoilTimer - dt);
@@ -3098,6 +3104,13 @@ export class WinghoundEngine {
         e.staggerTimer = Math.max(0, e.staggerTimer - dt);
       }
 
+      // Frozen non-boss enemies stop moving, do not fire, and pause their behavior timers
+      if (isFrozen) {
+        e.vx = 0;
+        e.vy = 0;
+        continue;
+      }
+
       const dxToP = p.x - e.x;
       const dyToP = p.y - e.y;
       const angleToP = Math.atan2(dyToP, dxToP);
@@ -3115,7 +3128,7 @@ export class WinghoundEngine {
 
       // Dedicated Mercenary Bounty Rival AI (bypasses siamese_sniper clamping so chasing crates & clean escape work smoothly)
       if (e.isBountyRival) {
-        e.rivalEscapeTimer = Math.max(0, (e.rivalEscapeTimer ?? 15) - dt);
+        e.rivalEscapeTimer = Math.max(0, (e.rivalEscapeTimer ?? 15) - effectiveDt);
         const abR = w.arenaBounds;
         const centerR = (abR.minX + abR.maxX) * 0.5;
         let targetX = centerR + Math.sin(w.totalTime * 1.9) * Math.min(310, (abR.maxX - abR.minX) * 0.34);
@@ -3170,8 +3183,8 @@ export class WinghoundEngine {
         if (distR > 4) {
           e.vx = (dxR / distR) * spd;
           e.vy = (dyR / distR) * spd;
-          e.x += e.vx * dt;
-          e.y += e.vy * dt;
+          e.x += e.vx * effectiveDt;
+          e.y += e.vy * effectiveDt;
         }
         e.angle = e.rivalEscapeTimer > 0 ? angleToP : Math.atan2(e.vy, e.vx);
 
@@ -3184,7 +3197,7 @@ export class WinghoundEngine {
           e.y > abR.minY + 24 &&
           e.y < abR.maxY - 24
         ) {
-          e.fireCooldown -= dt;
+          e.fireCooldown -= effectiveDt;
           if (e.fireCooldown <= 0) {
             e.fireCooldown = e.rivalRaid ? ROOK_RAID_TUNING.volleySec : 2.05;
             e.recoilTimer = 0.18;
@@ -3257,15 +3270,23 @@ export class WinghoundEngine {
         e.kind === 'treasure_cat' ? w.treasureTracker?.status : undefined;
       const prevFissuresLen = w.lavaFissures.length;
       const prevSealsLen = w.runeSeals.length;
+      // Bosses are never frozen, and Frostbound slows only boss bullet emission cooldowns by 25% (never telegraphs/hazards)
+      const handlerDt = handler.isBoss ? dt : effectiveDt;
+      const isFrostboundBoss = handler.isBoss && (e.frostboundTimer ?? 0) > 0;
+      const preFireCooldown = e.fireCooldown;
       w.activeEnemyUpdateKind = e.kind;
       const outcome = handler.update(
         e,
         this.enemyBehaviorCtx,
-        dt,
+        handlerDt,
         angleToP,
         canFire
       );
       w.activeEnemyUpdateKind = null;
+      if (isFrostboundBoss && w.activeEnemyBulletCount === prevActiveEnemyBullets && e.fireCooldown < preFireCooldown) {
+        // Restore 25% of fireCooldown decrement so Frostbound slows boss bullet emission by 25% without touching telegraphs/hazards
+        e.fireCooldown += (preFireCooldown - e.fireCooldown) * 0.25;
+      }
       for (let fi = prevFissuresLen; fi < w.lavaFissures.length; fi += 1) {
         if (!w.lavaFissures[fi].ownerKind) w.lavaFissures[fi].ownerKind = e.kind;
         if (w.activeBounty) {

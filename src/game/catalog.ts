@@ -115,6 +115,12 @@ interface ModuleBlueprint {
   waspCorrodedBonusPerStack?: number;
   corrosiveTickSpeedMult?: number;
   corrosiveBoilMult?: number;
+  chargeOnHit?: number;
+  ballZapInterval?: number;
+  ballZapRange?: number;
+  ballZapTargets?: number;
+  ballZapDamageMult?: number;
+  ballMaxActive?: number;
   maxBounceTriggers?: number;
   applyDirection?: ModuleItem['applyDirection'];
   damageMult?: number;
@@ -221,7 +227,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Arc Spark',
     shortCode: 'ARC',
-    summary: 'Crackling bolt that chains across 2 nearby foes; bonus vs lone targets',
+    summary: 'Crackling bolt · Chains to 2 foes · Applies Charge (crits Discharge nearby foes)',
     cooldownDelta: 0.18,
     attackSpeedMult: 1.2,
     projectileType: 'arc',
@@ -234,6 +240,33 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     chainRange: 145,
     chainFalloff: 0.8,
     loneBonusMult: 0.15,
+    chargeOnHit: 1,
+  },
+  ball_lightning: {
+    archetypeId: 'ball_lightning',
+    kind: 'projectile',
+    name: 'Ball Lightning',
+    shortCode: 'BAL',
+    summary:
+      'Slow storm orb (Max 3, ignores walls) · Zaps 2 foes in 120px every 0.30s · Applies Charge & crits Discharge',
+    cooldownDelta: 0.46,
+    attackSpeedMult: 0.58,
+    projectileType: 'ball_lightning',
+    baseDamage: 24,
+    baseSpeed: 140,
+    bulletRadius: 11,
+    lifetime: 3.0,
+    baseSpreadDeg: 4,
+    basePierce: 0,
+    baseBounces: 0,
+    critChance: 0.16,
+    critMult: 1.6,
+    chargeOnHit: 1,
+    ballZapInterval: 0.3,
+    ballZapRange: 120,
+    ballZapTargets: 2,
+    ballZapDamageMult: 0.45,
+    ballMaxActive: 3,
   },
   // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
   sawtooth_disc: {
@@ -597,11 +630,10 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     maxBounceTriggers: 2,
   },
 
-  // --- EXPERIMENTAL & GRADUATED SPECIALTY PROJECTILES ---
+  // --- SPECIALTY PROJECTILES ---
   cable_bolas: {
     archetypeId: 'cable_bolas',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Cable-Cutter Bolas',
     shortCode: 'BOL',
     summary: 'Spinning wire binds 2 foes (1.8s Tether: 28% shared dmg + Snap burst on kill)',
@@ -646,7 +678,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   clockwork_orbital: {
     archetypeId: 'clockwork_orbital',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Clockwork Escort',
     shortCode: 'ORB',
     summary: 'Orbits Barnaby 4.4s (Max 3) · Excess flings at target (+35%) · Pulse carrier',
@@ -714,14 +745,13 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     chaffDamagePerClear: 0.22,
   },
 
-  // --- EXPERIMENTAL CRYO PROJECTILES (3 · Rime -> Shatter on 5 Stacks or Crit) ---
+  // --- CRYO PROJECTILES (3 · Chill -> Freeze / Frostbound at 5 Stacks; Shatter on Frozen Crit/Heavy) ---
   hoarfrost_needle: {
     archetypeId: 'hoarfrost_needle',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Hoarfrost Needle',
     shortCode: 'ICE',
-    summary: 'Rapid glacial dart · Stacks Rime (+2 on Crit) · Fractures splinters off 3+ Rime',
+    summary: 'Rapid glacial dart · Stacks Chill (+2 on Crit) · Fractures splinters on Freeze or Shatter',
     cooldownDelta: 0.16,
     attackSpeedMult: 1.06,
     projectileType: 'hoarfrost',
@@ -741,10 +771,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   cryo_spire: {
     archetypeId: 'cryo_spire',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Cryo-Spire Beacon',
     shortCode: 'SPR',
-    summary: 'Hovering crystal pylon (Max 3) · Anchors at aim · 3 Hex frost rings + 6-shard nova',
+    summary: 'Hovering crystal pylon (Max 3) · Anchors at aim · 3 Hex Chill rings + 6-shard nova',
     cooldownDelta: 0.27,
     attackSpeedMult: 0.62,
     projectileType: 'cryo_spire',
@@ -766,10 +795,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   glacial_pincer: {
     archetypeId: 'glacial_pincer',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Glacial Pincers',
     shortCode: 'PNC',
-    summary: 'Twin curved ice-scythes snap shut at aim · Clap force-Shatters Rime (1.28×)',
+    summary: 'Twin curved ice-scythes snap shut at aim · Clap Freezes 3+ Chill or Shatters Frozen (1.28×)',
     cooldownDelta: 0.27,
     attackSpeedMult: 0.78,
     projectileType: 'glacial_pincer',
@@ -789,11 +817,10 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     pincerShatterPotency: 1.28,
   },
 
-  // --- EXPERIMENTAL CORROSIVE PROJECTILES (3 · Corroded +3%/stack Vuln, Contagion & Hull Boil) ---
+  // --- CORROSIVE PROJECTILES (3 · Corroded +3%/stack Vuln, Contagion & Hull Boil) ---
   vitriol_ampoule: {
     archetypeId: 'vitriol_ampoule',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Vitriol Ampoule',
     shortCode: 'VTR',
     summary: 'Acid vial (+2 Corroded: +3%/stack vuln & DoT) · Spreads on kill · Hull Boil at 5',
@@ -817,7 +844,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   caustic_bellows: {
     archetypeId: 'caustic_bellows',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Caustic Bellows',
     shortCode: 'CST',
     summary: 'Mid-range billowing acid plume (~300px) · Pierces packs w/ Corrosion & melts Armor',
@@ -841,7 +867,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   blight_wasp: {
     archetypeId: 'blight_wasp',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Blight-Wasp Swarm',
     shortCode: 'WSP',
     summary: '3 acid hornets · Hunt Corroded (+18%/stack) · Lead Alpha primes (≤2) & triggers',
@@ -863,7 +888,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     waspCorrodedBonusPerStack: 0.18,
   },
 
-  // --- EXPERIMENTAL MODIFIERS & ELEMENTAL SUPPORTS (Behind Dev Settings Flag) ---
+  // --- SPECIALTY MODIFIERS & ELEMENTAL SUPPORTS ---
   corkscrew_rifling: {
     archetypeId: 'corkscrew_rifling',
     kind: 'modifier',
@@ -881,7 +906,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   delayed_afterburner: {
     archetypeId: 'delayed_afterburner',
     kind: 'modifier',
-    isExperimental: true,
     name: 'Delayed Afterburner',
     shortCode: 'AFB',
     summary: 'Hovers 0.28s then ignites (1.85× Spd, +44% Dmg) · Banks volleys',
@@ -893,7 +917,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   thermite_jacket: {
     archetypeId: 'thermite_jacket',
     kind: 'modifier',
-    isExperimental: true,
     name: 'Thermite Jacket',
     shortCode: 'THM',
     summary: '+10% Dmg · Grants Ignite (32%/s) · Unlocks Thermal Overpressure',
@@ -905,7 +928,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   concussive_rivet: {
     archetypeId: 'concussive_rivet',
     kind: 'modifier',
-    isExperimental: true,
     name: 'Concussive Rivet',
     shortCode: 'CNV',
     summary: '+18% Dmg · +55% Armor Shred · +30% vs Armor-Broken, Sundered, or Staggered',
@@ -917,36 +939,34 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   static_coil: {
     archetypeId: 'static_coil',
     kind: 'modifier',
-    isExperimental: true,
-    name: 'Static Coil',
+    name: 'Conductive Coil',
     shortCode: 'STC',
-    summary: '+2 Static Arc jumps (Direct Hits & Napalm/Snare Zones) · +4% Dmg',
-    cooldownDelta: 0.01,
-    damageMult: 1.04,
-    staticChainJumps: 2,
-    staticChainRange: 130,
-    staticChainDamageMult: 0.28,
+    summary: 'Applies Charge (crits Discharge 35% to nearby foes) · +6% Crit · +1 Static Arc jump · +8% Dmg',
+    cooldownDelta: 0,
+    damageMult: 1.08,
+    critChanceAdd: 0.06,
+    chargeOnHit: 1,
+    staticChainJumps: 1,
+    staticChainRange: 135,
+    staticChainDamageMult: 0.32,
   },
   brittle_primer: {
     archetypeId: 'brittle_primer',
     kind: 'modifier',
-    isExperimental: true,
     name: 'Rime Primer',
     shortCode: 'RIM',
-    summary: 'Grants +1 Rime (Shatters at 5 stacks or Crit) · +26% Shatter Dmg · +2 Ice Shards',
+    summary: 'Grants +2 Chill per hit (5× Freezes; bosses Frostbound) · +2 Ice Shards on Shatter · +12% Dmg',
     cooldownDelta: 0,
-    damageMult: 1.06,
-    rimeStacksOnHit: 1,
-    shatterBonusMult: 0.26,
+    damageMult: 1.12,
+    rimeStacksOnHit: 2,
     shatterSplintersAdd: 2,
   },
   on_shatter_trigger: {
     archetypeId: 'on_shatter_trigger',
     kind: 'trigger',
-    isExperimental: true,
     name: 'On Shatter',
     shortCode: 'SHT→',
-    summary: 'Fires the next socket from any enemy whenever Rime Shatters (5 stacks or Crit)',
+    summary: 'Fires the next socket whenever a Frozen enemy Shatters (on Crit, heavy hit, or Pincer Clap)',
     cooldownDelta: 0.035,
     triggerEvent: 'onShatter',
     triggerDamageMult: 1.85,
@@ -954,28 +974,26 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   vitriol_coating: {
     archetypeId: 'vitriol_coating',
     kind: 'modifier',
-    isExperimental: true,
     name: 'Vitriol Coating',
     shortCode: 'VIT',
-    summary: '+18% Dmg · Grants +1 Corroded (+3%/stack vuln, Contagion & Hull Boil) · +30% Armor',
-    cooldownDelta: 0,
-    damageMult: 1.18,
-    armorShredMult: 0.3,
+    summary: '+6% Dmg · Grants +1 Corroded (+3%/stack vuln, Contagion & Hull Boil) · +20% Armor',
+    cooldownDelta: 0.015,
+    damageMult: 1.06,
+    armorShredMult: 0.2,
     corrosiveStacksOnHit: 1,
-    corrosiveDpsMult: 0.36,
+    corrosiveDpsMult: 0.3,
   },
   alkahest_catalyst: {
     archetypeId: 'alkahest_catalyst',
     kind: 'modifier',
-    isExperimental: true,
     name: 'Alkahest Catalyst',
     shortCode: 'ALK',
-    summary: '+14% Dmg · +25% Armor · Corroded ticks +55% faster & Acid Boils at 3+ stacks',
+    summary: '+10% Dmg · +45% Armor · Corroded ticks +70% faster & superheated Acid Boils at 3+ stacks',
     cooldownDelta: 0,
-    damageMult: 1.14,
-    armorShredMult: 0.25,
-    corrosiveTickSpeedMult: 0.55,
-    corrosiveBoilMult: 0.95,
+    damageMult: 1.1,
+    armorShredMult: 0.45,
+    corrosiveTickSpeedMult: 0.7,
+    corrosiveBoilMult: 1.25,
   },
 
   // --- GRADUATED MULTICASTS / FORMATIONS ---
@@ -996,25 +1014,20 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   },
 };
 
-export const EXPERIMENTAL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS).filter(
-  (id) => Boolean(MODULE_BLUEPRINTS[id].isExperimental)
-);
+/** All module blueprints (experimental flag retired in Phase 1; Decision Record 0011). */
+export const ALL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS);
 
-export const EXPERIMENTAL_MODULE_IDS: ReadonlySet<string> = new Set(
-  EXPERIMENTAL_MODULE_ARCHETYPES
-);
+/** @deprecated Alias kept for backward compatibility with older scripts. */
+export const ALL_MODULE_ARCHETYPES_WITH_EXPERIMENTAL = ALL_MODULE_ARCHETYPES;
 
-export function isExperimentalModule(archetypeId: string): boolean {
-  return EXPERIMENTAL_MODULE_IDS.has(archetypeId);
+/** @deprecated All experimental modules have graduated into the standard Act unlock ladder. */
+export const EXPERIMENTAL_MODULE_ARCHETYPES: string[] = [];
+
+export const EXPERIMENTAL_MODULE_IDS: ReadonlySet<string> = new Set();
+
+export function isExperimentalModule(_archetypeId: string): boolean {
+  return false;
 }
-
-/** Core non-experimental module pool (default campaign + baseline balance invariants). */
-export const ALL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS).filter(
-  (id) => !MODULE_BLUEPRINTS[id].isExperimental
-);
-
-/** Full pool including experimental ordnance when Dev Experimental Flag is enabled. */
-export const ALL_MODULE_ARCHETYPES_WITH_EXPERIMENTAL = Object.keys(MODULE_BLUEPRINTS);
 
 /** Chance for Brass+ modules to roll bonus extra-stat affixes (guaranteed on Brass+). */
 export const MODULE_AFFIX_CHANCE: Record<Rarity, number> = {
@@ -1560,6 +1573,14 @@ export function createModuleItem(
     corrosiveBoilMult: bp.corrosiveBoilMult
       ? Number(Math.min(0.95, bp.corrosiveBoilMult * (1 + (softScale - 1) * 0.32)).toFixed(4))
       : undefined,
+    chargeOnHit: bp.chargeOnHit,
+    ballZapInterval: bp.ballZapInterval,
+    ballZapRange: bp.ballZapRange
+      ? Math.min(150, Math.round(bp.ballZapRange * (1 + (softScale - 1) * 0.1)))
+      : undefined,
+    ballZapTargets: bp.ballZapTargets,
+    ballZapDamageMult: bp.ballZapDamageMult,
+    ballMaxActive: bp.ballMaxActive,
     maxBounceTriggers: bp.maxBounceTriggers,
     applyDirection: bp.applyDirection,
     damageMult: scaledDamageMult,
@@ -1612,7 +1633,7 @@ export function createModuleItem(
     afterburnerDelay: bp.afterburnerDelay,
     afterburnerSpeedMult: bp.afterburnerSpeedMult,
     afterburnerDamageBonus: bp.afterburnerDamageBonus
-      ? Number(Math.min(0.48, bp.afterburnerDamageBonus * (1 + (softScale - 1) * 0.45)).toFixed(4))
+      ? Number((0.74 - (0.74 - bp.afterburnerDamageBonus) / modScale).toFixed(4))
       : undefined,
     thermiteIgniteDpsMult: bp.thermiteIgniteDpsMult
       ? Number(Math.min(0.54, bp.thermiteIgniteDpsMult * (1 + (softScale - 1) * 0.45)).toFixed(4))
@@ -1892,7 +1913,7 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
     archetypeId: 'thermal_igniter',
     name: 'Furnace-Core Igniter',
     subtitle: 'Thermal Chassis',
-    damageMult: 1.38,
+    damageMult: 1.34,
     cadenceMult: 1.18,
     velocityMult: 1.06,
     spreadDeg: 3.0,
@@ -2306,7 +2327,7 @@ export function rollModuleDrop(
     'on_crit_trigger',
     'on_expire_trigger',
     'on_bounce_trigger',
-    ...(allowedSet ? ['on_shatter_trigger'] : []),
+    'on_shatter_trigger',
   ]);
   const multicasts = filterAllowed([
     'twin_barrel',
@@ -2326,23 +2347,20 @@ export function rollModuleDrop(
     'heavy_drift',
     'splitting_fork',
     'thermal_overpressure',
-    ...(allowedSet
-      ? [
-          'delayed_afterburner',
-          'thermite_jacket',
-          'concussive_rivet',
-          'static_coil',
-          'brittle_primer',
-          'vitriol_coating',
-          'alkahest_catalyst',
-        ]
-      : []),
+    'delayed_afterburner',
+    'thermite_jacket',
+    'concussive_rivet',
+    'static_coil',
+    'brittle_primer',
+    'vitriol_coating',
+    'alkahest_catalyst',
   ]);
   const projectiles = filterAllowed([
     'rivet_bolt',
     'flak_canister',
     'incendiary_flare',
     'arc_spark',
+    'ball_lightning',
     'sawtooth_disc',
     'napalm_canister',
     'gyro_glaive',
@@ -2353,18 +2371,14 @@ export function rollModuleDrop(
     'dive_siren',
     'carbon_beam',
     'propwash_chaff',
-    ...(allowedSet
-      ? [
-          'cable_bolas',
-          'clockwork_orbital',
-          'hoarfrost_needle',
-          'cryo_spire',
-          'glacial_pincer',
-          'vitriol_ampoule',
-          'caustic_bellows',
-          'blight_wasp',
-        ]
-      : []),
+    'cable_bolas',
+    'clockwork_orbital',
+    'hoarfrost_needle',
+    'cryo_spire',
+    'glacial_pincer',
+    'vitriol_ampoule',
+    'caustic_bellows',
+    'blight_wasp',
   ]);
 
   if (forceKind === 'trigger' && triggers.length > 0) {

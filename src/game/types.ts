@@ -26,7 +26,8 @@ export type ProjectileArchetype =
   | 'glacial_pincer'
   | 'vitriol'
   | 'caustic_bellows'
-  | 'blight_wasp';
+  | 'blight_wasp'
+  | 'ball_lightning';
 
 export type TriggerEvent =
   | 'onHit'
@@ -560,6 +561,13 @@ export interface ModuleItem {
   waspCorrodedBonusPerStack?: number; // Blight-Wasp Swarm: bonus dmg per Corroded stack on target
   corrosiveTickSpeedMult?: number; // Alkahest Catalyst: accelerates Corroded DoT tick rate
   corrosiveBoilMult?: number; // Alkahest Catalyst: early Acid Boil splash multiplier on 3+ Corroded foes
+  // Lightning Charge & Ball Lightning signature mechanics (Phase 1)
+  chargeOnHit?: number; // Lightning Charge stacks applied on hit (max 3, 4s decay; crits Discharge)
+  ballZapInterval?: number; // Ball Lightning: seconds between periodic zaps (0.30s)
+  ballZapRange?: number; // Ball Lightning: zap radius (120px)
+  ballZapTargets?: number; // Ball Lightning: max targets per zap (2 + Pierce)
+  ballZapDamageMult?: number; // Ball Lightning: zap damage multiplier (0.45x)
+  ballMaxActive?: number; // Ball Lightning: max active orbs (3)
   // Trigger per-shot cap (e.g. On Bounce max 2)
   maxBounceTriggers?: number;
   // Modifier stats
@@ -794,6 +802,12 @@ export interface CastNode {
   staticChainJumps: number;
   staticChainRange: number;
   staticChainDamageMult: number;
+  chargeOnHit: number;
+  ballZapInterval: number;
+  ballZapRange: number;
+  ballZapTargets: number;
+  ballZapDamageMult: number;
+  ballMaxActive: number;
   count: number;
   pattern: MulticastPattern;
   wingtipSpanPx: number;
@@ -1498,7 +1512,6 @@ export interface SavedProgress {
   bulletVisibilityTipDismissed: boolean;
   telemetryEnabled: boolean;
   radioChatterEnabled: boolean;
-  experimentalOrdnance: boolean;
   experimentalMythics: boolean;
   showExtraDetails: boolean;
   /** Unified player guidance switch gating farming/progression nudges and Hangar low wave-clear coaching. */

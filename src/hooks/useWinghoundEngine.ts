@@ -145,7 +145,6 @@ export interface UseWinghoundEngineParams {
   visualSettings: VisualSettings;
   autoAimEnabled: boolean;
   radioChatterEnabled: boolean;
-  experimentalOrdnance: boolean;
   experimentalMythics: boolean;
   castPlan: CastPlan;
   equippedWeapon: WeaponItem;
@@ -294,7 +293,6 @@ export function useWinghoundEngine({
   visualSettings,
   autoAimEnabled,
   radioChatterEnabled,
-  experimentalOrdnance,
   experimentalMythics,
   castPlan,
   equippedWeapon,
@@ -405,8 +403,6 @@ export function useWinghoundEngine({
   markChatterSeenRef.current = markChatterSeen;
   const equippedWeaponRef = useRef(equippedWeapon);
   equippedWeaponRef.current = equippedWeapon;
-  const experimentalOrdnanceRef = useRef(experimentalOrdnance);
-  experimentalOrdnanceRef.current = experimentalOrdnance;
   const experimentalMythicsRef = useRef(experimentalMythics);
   experimentalMythicsRef.current = experimentalMythics;
   const exceptionalDropQuippedRef = useRef(false);
@@ -1133,7 +1129,6 @@ export function useWinghoundEngine({
           actNumber,
           stageIndex,
           areaLevel,
-          experimentalOrdnanceRef.current,
           compiledMawBonusesRef.current,
           !freeBountyGrantedRef.current
         );
@@ -1388,7 +1383,6 @@ export function useWinghoundEngine({
           activeBounty: activeBountyOption,
           isSandboxRun: sandbox,
           sandboxStartPhase,
-          includeExperimental: experimentalOrdnanceRef.current,
           experimentalMythics: experimentalMythicsRef.current,
           mawBonuses: compiledMawBonusesRef.current,
           unlockedSpecialties: compiledMawBonusesRef.current.unlockedSpecialties,
@@ -1527,7 +1521,6 @@ export function useWinghoundEngine({
           priorBestDepth: maw.bestClearedDepth,
           priorVoidBreach: maw.eternalLightBreached,
           activeCatalysts,
-          includeExperimental: experimentalOrdnanceRef.current,
           experimentalMythics: experimentalMythicsRef.current,
           seenChatterIds: seenChatterIdsRef.current,
         }

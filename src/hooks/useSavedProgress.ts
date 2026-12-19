@@ -124,10 +124,6 @@ export function useSavedProgress() {
     () => toggleSetting('radioChatterEnabled'),
     [toggleSetting]
   );
-  const toggleExperimentalOrdnance = useCallback(
-    () => toggleSetting('experimentalOrdnance'),
-    [toggleSetting]
-  );
   const toggleExperimentalMythics = useCallback(
     () => toggleSetting('experimentalMythics'),
     [toggleSetting]
@@ -264,7 +260,6 @@ export function useSavedProgress() {
     dismissBulletVisibilityTip,
     toggleTelemetry,
     toggleRadioChatter,
-    toggleExperimentalOrdnance,
     toggleExperimentalMythics,
     toggleExtraDetails,
     togglePlayerGuidance,
