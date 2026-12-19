@@ -189,7 +189,7 @@ export function DescentLaunchBar({
               />
             )}
             <span className="text-rose-200/85 font-medium">
-              · Locked Loadout · Escrow Loot ·{' '}
+              · Locked Loadout · Strongbox ·{' '}
               {(() => {
                 const maxTries = Math.max(1, maxBountyAttempts);
                 const triesLeft = Math.max(

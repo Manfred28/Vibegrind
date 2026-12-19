@@ -166,7 +166,7 @@ export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
   bounty_rival: {
     id: 'bounty_rival',
     name: 'Rival Hunter Rook',
-    shortRule: 'Rook Calloway dives in to snatch uncollected Escrow drops · Shoot him down for double spoils',
+    shortRule: 'Rook Calloway dives in to snatch uncollected strongbox crates · Shoot him down for double spoils',
     accentHex: '#FBBF24',
     reusesSkyEvent: false,
   },

@@ -1468,7 +1468,7 @@ export class WinghoundEngine {
                 y: flagship.y + Math.sin(ang) * 75,
               },
               false,
-              `Escrow Cargo Pod ${pi + 1}`
+              `Strongbox Cargo Pod ${pi + 1}`
             );
             const pod = w.enemies[w.enemies.length - 1];
             if (pod) {

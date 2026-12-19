@@ -567,7 +567,7 @@ export function CampaignMap({
 
           const headline = isVictory
             ? bountyOutcome && bountyMeta
-              ? `${bountyMeta.title} Cleared · Escrow Released`
+              ? `${bountyMeta.title} Cleared · Strongbox Opened`
               : conqueredEndlessDark
                 ? 'The Endless Dark Conquered!'
                 : unlockedEndlessDark
@@ -577,8 +577,8 @@ export function CampaignMap({
                     : `${stage.isEndlessDark ? 'Depth' : 'Stage'} ${stage.code} Cleared`
             : bountyOutcome && bountyMeta
               ? bountyOutcome.contractPreserved
-                ? `${bountyMeta.title} Failed · ${bountyOutcome.attemptsRemaining ?? 1} Retry Left (Escrow Forfeited)`
-                : `${bountyMeta.title} Failed · Escrow Forfeited`
+                ? `${bountyMeta.title} Failed · ${bountyOutcome.attemptsRemaining ?? 1} Retry Left (Strongbox Forfeited)`
+                : `${bountyMeta.title} Failed · Strongbox Forfeited`
               : `Biplane Downed on ${stage.code} · Wave ${stats.waveReached}/${stage.totalWaves}`;
 
           return (

@@ -605,7 +605,7 @@ export function HudOverlay({
             >
               {hud.bountyInfo ? (
                 <span className="text-rose-200">
-                  Escrow{' '}
+                  Strongbox{' '}
                   <strong className="text-[#F4EFE6]">
                     {hud.bountyInfo.escrowItemCount + hud.bountyInfo.escrowOrbCount}
                   </strong>

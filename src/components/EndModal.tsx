@@ -932,8 +932,8 @@ export function EndModal({
           <div className="mb-4 px-3 py-2 rounded-lg bg-[#231219] border border-rose-500/55 text-xs text-rose-100 leading-snug">
             <strong className="text-rose-300">Active Bounty Contract:</strong>{' '}
             {bountyRetriesAfterRetreat > 0
-              ? `Retreating forfeits this pass's Escrow and spends 1 attempt (${bountyRetriesAfterRetreat} ${bountyRetriesAfterRetreat === 1 ? 'retry' : 'retries'} will remain on the chart).`
-              : 'Retreating consumes this Bounty contract and forfeits all Escrow loot collected so far.'}
+              ? `Retreating forfeits this pass's strongbox and spends 1 attempt (${bountyRetriesAfterRetreat} ${bountyRetriesAfterRetreat === 1 ? 'retry' : 'retries'} will remain on the chart).`
+              : 'Retreating consumes this Bounty contract and forfeits everything in the strongbox so far.'}
           </div>
         )}
 

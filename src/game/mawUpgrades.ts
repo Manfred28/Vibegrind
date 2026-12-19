@@ -543,7 +543,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     costGrowth: 1,
     shortTag: '+1 Bounty Try',
     description:
-      "Grants +1 additional attempt on every Bounty Contract (2 tries total). Failed sorties still forfeit that pass's Escrow, but the contract stays stamped on the chart.",
+      "Grants +1 additional attempt on every Bounty Contract (2 tries total). Failed sorties still forfeit that pass's strongbox, but the contract stays stamped on the chart.",
     formatRankEffect: (r) =>
       r >= 1 ? '2 Attempts per Bounty' : '1 Attempt per Bounty',
   },

@@ -436,7 +436,7 @@ const holdTheLineHandler: WaveModifierHandler = {
   getHudInfo(world) {
     const mod = this.spec;
     const hz = world.holdZone;
-    const lootSummary = world.activeBounty ? 'Bounty Escrow' : mod.lootSummary;
+    const lootSummary = world.activeBounty ? 'Bounty Strongbox' : mod.lootSummary;
     if (!hz) {
       return {
         id: mod.id,
