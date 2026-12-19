@@ -13,6 +13,7 @@ import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
   getContractSealTooltip,
+  getContractVariantLabel,
 } from '../game/bounties';
 import {
   ActConfig,
@@ -908,7 +909,7 @@ export function DescentMapCanvas({
                             <span>
                               {bounty.variant === 'standard'
                                 ? 'Bounty'
-                                : BOUNTY_VARIANT_LABELS[bounty.variant].badge}
+                                : getContractVariantLabel(bounty).badge}
                             </span>
                           </div>
                         )}

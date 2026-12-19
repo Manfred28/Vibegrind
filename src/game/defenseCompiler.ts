@@ -87,6 +87,8 @@ export type EnemyAttackKind =
   | 'boss_heavy'
   | 'boss_mega_ball'
   | 'vault_coin'
+  | 'rook_card'
+  | 'rook_strafe'
   | 'vault_bullion'
   | 'vault_seal'
   | 'maw_lantern_orb'
@@ -320,6 +322,20 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     baseDamage: 44,
     baseAccuracy: 375,
     isHeavy: true,
+    isBoss: true,
+  },
+  /** Rook Calloway: aimed card volleys and decoy-crate bursts. */
+  rook_card: {
+    baseDamage: 18,
+    baseAccuracy: 400,
+    isHeavy: false,
+    isBoss: true,
+  },
+  /** Rook Calloway: strafing-lane needles (short-lived, fill the telegraphed strip). */
+  rook_strafe: {
+    baseDamage: 24,
+    baseAccuracy: 420,
+    isHeavy: false,
     isBoss: true,
   },
   vault_coin: {

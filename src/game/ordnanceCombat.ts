@@ -5012,7 +5012,8 @@ export function updateFireZonesAndStatus(
             e.kind === 'boss_nyx_void' ||
             e.kind === 'boss_vault_king' ||
             e.kind === 'boss_maw_leviathan' ||
-            e.kind === 'boss_solarius_light';
+            e.kind === 'boss_solarius_light' ||
+            e.kind === 'boss_rook';
           const bossMult = isActBoss ? 1 + vz.bossBonusMult : 1;
           const d = vz.dps * bossMult;
           if (d >= top1) {
@@ -5037,7 +5038,8 @@ export function updateFireZonesAndStatus(
           e.kind === 'boss_nyx_void' ||
           e.kind === 'boss_vault_king' ||
           e.kind === 'boss_maw_leviathan' ||
-          e.kind === 'boss_solarius_light';
+          e.kind === 'boss_solarius_light' ||
+          e.kind === 'boss_rook';
         // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
         const overlapDps = isBossTarget
           ? Math.min(top1 * VORTEX_BOSS_OVERLAP_CAP, top1 + top2 * 0.15)

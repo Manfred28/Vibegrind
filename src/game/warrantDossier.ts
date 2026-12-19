@@ -7,10 +7,10 @@
  */
 import {
   BOUNTY_MUTATORS,
-  BOUNTY_VARIANT_LABELS,
   getContractFactionId,
   getBountyPillarForStageId,
   getContractPrimaryBossKind,
+  getContractVariantLabel,
 } from './bounties';
 import { getStageById } from './campaign';
 import {
@@ -25,6 +25,57 @@ import {
 import type { RadioSpeakerId } from './radioChatter';
 import { BIOME_BACKGROUND_URLS, getEndlessDarkBackdropUrl } from './sprites';
 import type { BountyContract } from './types';
+import { CASE_FILES, findCaseStep } from './caseFiles';
+
+/** `seenChatterIds` prefix: an authored launch dossier is shown once per step (§4.5). */
+export const CASE_DOSSIER_SEEN_PREFIX = 'case_dossier_';
+
+export function getCaseDossierSeenId(stepId: string): string {
+  return `${CASE_DOSSIER_SEEN_PREFIX}${stepId}`;
+}
+
+/**
+ * Authored launch dossier (Phase 5): shown when a Case File contract is launched, once per
+ * step, even with briefings off (it carries the plot). Returns `null` for random contracts.
+ */
+export function buildCaseDossier(contract: BountyContract): WarrantDossierSpec | null {
+  const found = findCaseStep(contract.caseStepId);
+  if (!found) return null;
+  const { file, step } = found;
+  const faction = FACTIONS[file.factionId];
+  const art = resolveStageArt(contract.stageId);
+  const total = file.steps.length;
+  return {
+    id: `case_${step.id}_${contract.id}`,
+    contractId: contract.id,
+    stageId: contract.stageId,
+    kind: 'case_file',
+    seenId: getCaseDossierSeenId(step.id),
+    factionId: file.factionId,
+    factionName: file.kind === 'rival' ? 'Winghound Post · Rival File' : faction.name,
+    issuerName: faction.issuerName,
+    issuerTitle: faction.issuerTitle,
+    crestId: file.crestId,
+    accentHex: file.kind === 'rival' ? '#F59E0B' : faction.accentHex,
+    markName: step.markName,
+    hullClass: step.rookArc ? 'black-lacquer racer' : getMarkHullClass(getContractPrimaryBossKind(contract)),
+    stageCode: art.code,
+    stageName: art.name,
+    variantTitle: getContractVariantLabel(contract).title,
+    mutatorName: contract.forcedSecondaryMutatorId
+      ? `${BOUNTY_MUTATORS[contract.mutatorId].name} + ${BOUNTY_MUTATORS[contract.forcedSecondaryMutatorId].name}`
+      : BOUNTY_MUTATORS[contract.mutatorId].name,
+    imageUrl: art.imageUrl,
+    fallbackGradient: art.fallbackGradient,
+    lines: step.dossierLaunch.map((l) => ({ speaker: l.speaker, text: l.text })),
+    ctaLabel: 'Launch sortie',
+    stampLabel: 'Case File',
+    caseFile: {
+      title: CASE_FILES[file.id].title,
+      stepLabel: total > 1 ? `Part ${step.index} of ${total} · ${step.title}` : step.title,
+    },
+  };
+}
 
 /** `seenChatterIds` entry for Odile's one-time "Winghound No. 7" dossier (§2.2). */
 export const FIRST_WARRANT_DOSSIER_ID = 'dossier_first_warrant';
@@ -39,7 +90,7 @@ export interface WarrantDossierSpec {
   id: string;
   contractId: string;
   stageId: string;
-  kind: 'contract' | 'first_warrant';
+  kind: 'contract' | 'first_warrant' | 'case_file';
   /** `seenChatterIds` entry to record when the dossier is dismissed, if any. */
   seenId?: string;
   factionId: FactionId;
@@ -58,6 +109,10 @@ export interface WarrantDossierSpec {
   fallbackGradient: string;
   lines: WarrantDossierLine[];
   ctaLabel: string;
+  /** Wax stamp text (default "Warrant"; authored dossiers read "Case File"). */
+  stampLabel?: string;
+  /** Authored Case File step: file title and "Part 2 of 3 · The Courier-Killer". */
+  caseFile?: { title: string; stepLabel: string };
 }
 
 /**
@@ -162,7 +217,7 @@ export function buildWarrantDossier(
     hullClass: getMarkHullClass(getContractPrimaryBossKind(contract)),
     stageCode: art.code,
     stageName: art.name,
-    variantTitle: BOUNTY_VARIANT_LABELS[contract.variant].title,
+    variantTitle: getContractVariantLabel(contract).title,
     mutatorName: BOUNTY_MUTATORS[contract.mutatorId].name,
     imageUrl: art.imageUrl,
     fallbackGradient: art.fallbackGradient,

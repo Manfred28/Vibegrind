@@ -35,7 +35,8 @@ export type EnemyArchetypeKind =
   | 'boss_nyx_void'
   | 'boss_maw_leviathan'
   | 'boss_solarius_light'
-  | 'boss_vault_king';
+  | 'boss_vault_king'
+  | 'boss_rook';
 
 export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'warden', 'mythic'];
 
@@ -301,6 +302,7 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   boss_maw_leviathan: 2740, // Leviathan-Cat Charybdis (Maw-exclusive apex boss, M-5/10/15/...)
   boss_solarius_light: 2880, // Arch-Seraph Solarius (Eternal Light Twin Endgame pinnacle boss, L-5 & L-10)
   boss_vault_king: 2680, // Grand Sovereign Bullion (D-45 / Bounty gilded vault dreadnought)
+  boss_rook: 1960, // Rook Calloway's Sable Lurcher ("Calloway's Ante" duel; a lean roaming racer, not a dreadnought)
 };
 
 /** Canonical trigger proc coefficient & global ICD throttling Noita trigger cascades on fragile swarm packs. */

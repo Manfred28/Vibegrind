@@ -57,6 +57,19 @@ import {
 import { trackForgeEvent, trackWarrantEvent } from '../game/telemetry';
 import type { FactionId } from '../game/factions';
 import {
+  acceptCaseStep,
+  applyCaseStepClear,
+  type CaseContext,
+  type CaseFileId,
+  devCompleteAllCaseFiles,
+  devJumpToCaseStep,
+  findCaseStep,
+  getCaseFileViews,
+  getCaseStepScripReward,
+  getPendingCaseFactionIds,
+  CAPSTONE_REACH_BEST_DEPTH,
+} from '../game/caseFiles';
+import {
   ALL_RELIC_IDS,
   awakenRelicItem,
   createEmptyDefenseState,
@@ -76,6 +89,7 @@ import type { CollectedLootPayload } from '../game/engine';
 import {
   createBountyContract,
   getBountyMaxAttempts,
+  resolveFailedBountyAttempt,
   getBountyPillarForStageId,
   getMaxActiveBounties,
 } from '../game/bounties';
@@ -127,9 +141,11 @@ import {
 } from '../game/craftOrbs';
 import {
   BountyContract,
+  BountyMutatorId,
   BountyPillar,
   BountyVariant,
   CampaignSaveState,
+  CaseFileDebriefSummary,
   CraftOrbId,
   CraftOrbInventory,
   CubeSynergyId,
@@ -1877,9 +1893,11 @@ export function useSortieLoadout() {
     (contractId: string): { preserved: boolean; attemptsRemaining: number } => {
       const maxAttempts = getBountyMaxAttempts(compiledMawBonuses);
       const target = activeBounties.find((b) => b.id === contractId);
-      const nextFailed = Math.max(0, Math.floor(target?.failedAttempts ?? 0)) + 1;
-      const preserved = Boolean(target) && nextFailed < maxAttempts;
-      const attemptsRemaining = preserved ? Math.max(0, maxAttempts - nextFailed) : 0;
+      // Authored Case File steps ignore the attempt limit (D5.3): story is never lost to one run.
+      const resolved = target
+        ? resolveFailedBountyAttempt(target, maxAttempts)
+        : { preserved: false, attemptsRemaining: 0, nextFailed: 1 };
+      const { preserved, attemptsRemaining, nextFailed } = resolved;
 
       setActiveBounties((prev) => {
         if (!preserved) {
@@ -1963,8 +1981,28 @@ export function useSortieLoadout() {
     return { maw: pools.maw, light: pools.light };
   }, [clearedStageIds, eternalLightProgress, eternalLightUnlocked, mawProgress]);
 
-  const unsealSealedWrit = useCallback((): { ok: boolean; message?: string } => {
-    const res = unsealWrit(warrantBoardRef.current, { clearedStageIds, activeBounties, pillarStageIds });
+  // --- CASE FILES (Phase 5, §5): posting is derived from progress + context ---
+  const caseContext = useMemo<CaseContext>(
+    () => ({ clearedStageIds, activeBounties, mawBestClearedDepth: mawProgress.bestClearedDepth }),
+    [activeBounties, clearedStageIds, mawProgress.bestClearedDepth]
+  );
+  const caseFileViews = useMemo(() => getCaseFileViews(warrantBoard, caseContext), [caseContext, warrantBoard]);
+  const pendingCaseFactionIds = useMemo(
+    () => getPendingCaseFactionIds(warrantBoard, caseContext),
+    [caseContext, warrantBoard]
+  );
+
+  const unsealSealedWrit = useCallback((): {
+    ok: boolean;
+    message?: string;
+    rookTip?: { factionId: FactionId; markName?: string };
+  } => {
+    const res = unsealWrit(warrantBoardRef.current, {
+      clearedStageIds,
+      activeBounties,
+      pillarStageIds,
+      excludeFactionIds: pendingCaseFactionIds,
+    });
     if (!res.ok) {
       return {
         ok: false,
@@ -1981,9 +2019,10 @@ export function useSortieLoadout() {
       pillars: res.writ.offers.map((o) => getBountyPillarForStageId(o.stageId)),
       contested: res.contested,
       offers: res.writ.offers.length,
+      rookTip: Boolean(res.rookTip),
     });
-    return { ok: true };
-  }, [activeBounties, clearedStageIds, commitWarrantBoard, pillarStageIds]);
+    return { ok: true, rookTip: res.rookTip };
+  }, [activeBounties, clearedStageIds, commitWarrantBoard, pendingCaseFactionIds, pillarStageIds]);
 
   const acceptWarrantOffer = useCallback(
     (
@@ -2030,7 +2069,8 @@ export function useSortieLoadout() {
     (contractId: string): { ok: boolean; refund: number } => {
       const target = activeBounties.find((b) => b.id === contractId);
       if (!target) return { ok: false, refund: 0 };
-      const refund = getBurnRefund(warrantFrontierLevel, compiledMawBonuses);
+      // Case File steps were posted free, so setting one aside refunds nothing (it re-posts).
+      const refund = target.caseStepId ? 0 : getBurnRefund(warrantFrontierLevel, compiledMawBonuses);
       setActiveBounties((prev) => prev.filter((b) => b.id !== contractId));
       setBrassScrip((prev) => prev + refund);
       setHasSavedCampaign(true);
@@ -2051,7 +2091,12 @@ export function useSortieLoadout() {
     (writId: string): { ok: boolean; message?: string } => {
       const cost = getRerouteCost(warrantFrontierLevel);
       if (brassScrip < cost) return { ok: false, message: 'Not enough Brass Scrip.' };
-      const res = rerouteWrit(warrantBoardRef.current, writId, { clearedStageIds, activeBounties, pillarStageIds });
+      const res = rerouteWrit(warrantBoardRef.current, writId, {
+        clearedStageIds,
+        activeBounties,
+        pillarStageIds,
+        excludeFactionIds: pendingCaseFactionIds,
+      });
       if (!res.ok) {
         return {
           ok: false,
@@ -2063,7 +2108,7 @@ export function useSortieLoadout() {
       soundEngine.playCoinClink();
       return { ok: true };
     },
-    [activeBounties, brassScrip, clearedStageIds, commitWarrantBoard, pillarStageIds, warrantFrontierLevel]
+    [activeBounties, brassScrip, clearedStageIds, commitWarrantBoard, pendingCaseFactionIds, pillarStageIds, warrantFrontierLevel]
   );
 
   /** Treasury R3 Requisition: spend the slip from the last Endless Dark Bazaar visit. */
@@ -2149,12 +2194,13 @@ export function useSortieLoadout() {
         activeBounties,
         forcedVariant: variant,
         pillarStageIds,
+        excludeFactionIds: pendingCaseFactionIds,
       });
       if (rolled.offers.length === 0) return false;
       commitWarrantBoard(addPendingWrit(warrantBoardRef.current, rolled.offers));
       return true;
     },
-    [activeBounties, clearedStageIds, commitWarrantBoard, grantWarrantWrits, pillarStageIds]
+    [activeBounties, clearedStageIds, commitWarrantBoard, grantWarrantWrits, pendingCaseFactionIds, pillarStageIds]
   );
 
   /**
@@ -2331,6 +2377,100 @@ export function useSortieLoadout() {
     markSaved: markCampaignSaved,
   });
   const { forgeContext } = forgeActions;
+  const recoverForgeNoteRef = useRef(forgeActions.recoverForgeNote);
+  recoverForgeNoteRef.current = forgeActions.recoverForgeNote;
+
+  /** Accepts a posted Case File step (free, takes an active slot). Capstone needs its 2nd condition. */
+  const acceptCaseFileStep = useCallback(
+    (stepId: string, secondaryMutatorId?: BountyMutatorId): { ok: boolean; message?: string; contract?: BountyContract } => {
+      const res = acceptCaseStep(warrantBoardRef.current, caseContext, {
+        stepId,
+        maxActiveBounties: getMaxActiveBounties(compiledMawBonuses),
+        secondaryMutatorId,
+      });
+      if (!res.ok) return { ok: false, message: res.message };
+      setActiveBounties((prev) => [...prev, res.contract]);
+      commitWarrantBoard({ ...warrantBoardRef.current, everHeld: true });
+      soundEngine.playWarrantStamp();
+      trackWarrantEvent('contract_accepted', {
+        faction: res.contract.factionId ?? 'post',
+        pillar: getBountyPillarForStageId(res.contract.stageId),
+        variant: res.contract.variant,
+        mutator: res.contract.mutatorId,
+        tools: res.contract.advertisedTools ?? [],
+        caseStep: stepId,
+        secondary: secondaryMutatorId ?? null,
+      });
+      return { ok: true, contract: res.contract };
+    },
+    [caseContext, commitWarrantBoard, compiledMawBonuses]
+  );
+
+  /**
+   * A cleared authored step: progress, first-clear Scrip, the Forge Note on a file's last step
+   * (and Rook's post-arc switch / the capstone flag). Tools are paid through the contract's
+   * advertised payout. Returns the debrief block, or `undefined` for non-authored contracts.
+   */
+  const recordCaseStepClear = useCallback(
+    (contract: BountyContract, frontierLevel: number): CaseFileDebriefSummary | undefined => {
+      if (!contract.caseStepId) return undefined;
+      const outcome = applyCaseStepClear(warrantBoardRef.current, contract.caseStepId);
+      if (!outcome) return undefined;
+      const { file, step } = outcome;
+      const base: CaseFileDebriefSummary = {
+        fileId: file.id,
+        fileTitle: file.title,
+        stepId: step.id,
+        stepIndex: step.index,
+        stepTitle: step.title,
+        lines: step.debriefClear.map((l) => ({ speaker: l.speaker, text: l.text })),
+        fileCompleted: outcome.fileCompleted,
+      };
+      if (outcome.alreadyCleared) return base;
+      commitWarrantBoard(outcome.board);
+      const scrip = getCaseStepScripReward(step, frontierLevel);
+      if (scrip > 0) setBrassScrip((prev) => prev + scrip);
+      if (outcome.forgeNoteId) recoverForgeNoteRef.current(outcome.forgeNoteId, 'case_file');
+      trackWarrantEvent('case_step_cleared', {
+        file: file.id,
+        step: step.id,
+        fileCompleted: outcome.fileCompleted,
+        note: outcome.forgeNoteId ?? null,
+      });
+      return {
+        ...base,
+        scrip,
+        forgeNoteId: outcome.forgeNoteId,
+        toolsGranted: [...step.firstClearReward.tools],
+      };
+    },
+    [commitWarrantBoard, setBrassScrip]
+  );
+
+  /** Dev: posts `fileId` step `stepIndex` (lifts rank / opens gates; never touches other files). */
+  const devJumpToCaseFileStep = useCallback(
+    (fileId: CaseFileId, stepIndex: number) => {
+      if (clearedStageIds.length === 0) setClearedStageIds(['act1-1']);
+      if (fileId === 'capstone_warrant_7' && mawProgress.bestClearedDepth < CAPSTONE_REACH_BEST_DEPTH) {
+        // Lets the capstone be served without a full descent (dev only).
+        setMawProgress((prev) => ({ ...prev, bestClearedDepth: Math.max(prev.bestClearedDepth, CAPSTONE_REACH_BEST_DEPTH) }));
+      }
+      // Drop any active contract on this file so the step re-posts cleanly.
+      setActiveBounties((prev) => prev.filter((b) => findCaseStep(b.caseStepId)?.file.id !== fileId));
+      commitWarrantBoard(devJumpToCaseStep(warrantBoardRef.current, fileId, stepIndex));
+    },
+    [clearedStageIds.length, commitWarrantBoard, mawProgress.bestClearedDepth, setActiveBounties, setClearedStageIds, setMawProgress]
+  );
+
+  /** Dev: closes the four issuer files + Rook's arc (and grants their notes) so the capstone can be tested. */
+  const devCompleteAllCaseFilesAction = useCallback(() => {
+    if (clearedStageIds.length === 0) setClearedStageIds(['act1-1']);
+    setActiveBounties((prev) => prev.filter((b) => !b.caseStepId || b.caseStepId === 'capstone_1'));
+    commitWarrantBoard(devCompleteAllCaseFiles(warrantBoardRef.current));
+    for (const note of ['rivet_reclaim', 'graftwork', 'infusion', 'swap_ledger'] as const) {
+      recoverForgeNoteRef.current(note, 'dev');
+    }
+  }, [clearedStageIds.length, commitWarrantBoard, setActiveBounties, setClearedStageIds]);
 
   const applyCraftOrbToWeapon = useCallback(
     (orbId: CraftOrbId, weaponId: string): { ok: boolean; message: string } => {
@@ -2590,6 +2730,13 @@ export function useSortieLoadout() {
     devAddStandingToAll,
     devGrantWarrantWrit,
     devEnsureWarrantBoardUsable,
+    // Case Files (Phase 5)
+    caseContext,
+    caseFileViews,
+    acceptCaseFileStep,
+    recordCaseStepClear,
+    devJumpToCaseFileStep,
+    devCompleteAllCaseFiles: devCompleteAllCaseFilesAction,
     // Bounties & Craft Orbs
     stampNewBounty,
     grantFreeStarterBounty,

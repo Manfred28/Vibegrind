@@ -1,3 +1,5 @@
+import { CaseFileDebriefNote } from './CaseFileDebriefNote';
+import type { CaseFileId } from '../game/caseFiles';
 import { StrongboxExtrasNote, WritStampNote } from './WritStampNote';
 import type { ForgeNoteId } from '../game/types';
 import {
@@ -18,6 +20,7 @@ import {
   BOUNTY_VARIANT_LABELS,
   getContractIssuer,
   getContractSealTooltip,
+  getContractVariantLabel,
 } from '../game/bounties';
 import { summarizeVoidDecay } from '../game/chainCompiler';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
@@ -135,6 +138,12 @@ interface CampaignMapProps {
   onDevSpawnBounty: (variant: BountyVariant) => void;
   onDevGrantWrit?: () => void;
   onDevAddStanding?: () => void;
+  /** Dev (Phase 5): post a Case File step (file + part). */
+  onDevJumpCaseStep?: (fileId: CaseFileId, stepIndex: number) => void;
+  /** Dev (Phase 5): close the four issuer files + Rook's arc (capstone testing). */
+  onDevCompleteCaseFiles?: () => void;
+  /** Dev (Phase 5): launch the accepted Case File contract straight at its finale wave. */
+  onDevServeCaseFinale?: () => void;
   /** Warrant Board header entry (progressive disclosure: null until a writ or contract was held). */
   warrantBoardEntry?: { sealedWrits: number; pendingWrits: number; onOpen: () => void } | null;
   onDevGrantTestOrbs: () => void;
@@ -207,6 +216,9 @@ export function CampaignMap({
   onDevSpawnBounty,
   onDevGrantWrit,
   onDevAddStanding,
+  onDevJumpCaseStep,
+  onDevCompleteCaseFiles,
+  onDevServeCaseFinale,
   warrantBoardEntry = null,
   onDevGrantTestOrbs,
   onDevGrantForgeNote,
@@ -651,6 +663,8 @@ export function CampaignMap({
                   );
                 })()}
 
+                {bountyOutcome?.caseFile && <CaseFileDebriefNote caseFile={bountyOutcome.caseFile} />}
+
                 {bountyOutcome?.cleared && typeof bountyOutcome.standingGain === 'number' && bountyOutcome.standingGain > 0 && (() => {
                   const issuer = getContractIssuer(bountyOutcome);
                   return (
@@ -871,7 +885,7 @@ export function CampaignMap({
             <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
               {activeBounties.map((bounty) => {
                 const stg = getStageById(bounty.stageId);
-                const variantMeta = BOUNTY_VARIANT_LABELS[bounty.variant];
+                const variantMeta = getContractVariantLabel(bounty);
                 const mutatorMeta = BOUNTY_MUTATORS[bounty.mutatorId];
                 const isSelectedBounty = selectedStage.id === bounty.stageId;
                 const maxTries = 1 + (mawProgress?.upgrades.bounty_second_wind ?? 0);
@@ -1025,6 +1039,9 @@ export function CampaignMap({
           onDevSpawnBounty={onDevSpawnBounty}
           onDevGrantWrit={onDevGrantWrit}
           onDevAddStanding={onDevAddStanding}
+          onDevJumpCaseStep={onDevJumpCaseStep}
+          onDevCompleteCaseFiles={onDevCompleteCaseFiles}
+          onDevServeCaseFinale={onDevServeCaseFinale}
           onDevGrantTestOrbs={onDevGrantTestOrbs}
           onDevGrantForgeNote={onDevGrantForgeNote}
           forgeNotesRecovered={forgeNotesRecovered}

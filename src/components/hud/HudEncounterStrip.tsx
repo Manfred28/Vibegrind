@@ -214,7 +214,7 @@ export function HudEncounterStrip({
               )}
               {hud.bountyInfo.variant === 'boss_rush' && (
                 <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-950/85 border border-amber-400/65 text-amber-200 shrink-0">
-                  RUSH {hud.bountyInfo.bossRushStage ?? 1}/3
+                  RUSH {hud.bountyInfo.bossRushStage ?? 1}/{hud.bountyInfo.bossRushRounds ?? 3}
                 </span>
               )}
               {hud.bountyInfo.variant === 'convoy_intercept' && (

@@ -1,5 +1,10 @@
 import { Stamp, Swords } from 'lucide-react';
-import { BOUNTY_MUTATORS, BOUNTY_VARIANT_LABELS, getBountyPillarForStageId } from '../../game/bounties';
+import {
+  BOUNTY_MUTATORS,
+  BOUNTY_VARIANT_LABELS,
+  getBountyPillarForStageId,
+  getContractVariantLabel,
+} from '../../game/bounties';
 import { BOUNTY_PILLAR_META, getContractStrongboxExtras } from '../../game/bountyPillars';
 import { getStageById } from '../../game/campaign';
 import { FACTIONS } from '../../game/factions';
@@ -76,7 +81,7 @@ export function StampedContractsStrip({
                 <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10.5px]">
                   <span className="inline-flex items-center gap-1" style={{ color: BOUNTY_VARIANT_LABELS[c.variant].accentHex }}>
                     <BountySealIcon variant={c.variant} className="w-3 h-3" />
-                    {BOUNTY_VARIANT_LABELS[c.variant].title}
+                    {getContractVariantLabel(c).title}
                   </span>
                   <span style={{ color: BOUNTY_MUTATORS[c.mutatorId].accentHex }} title={BOUNTY_MUTATORS[c.mutatorId].shortRule}>
                     {BOUNTY_MUTATORS[c.mutatorId].name}

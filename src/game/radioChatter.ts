@@ -321,6 +321,7 @@ const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
   boss_maw_leviathan: 'charybdis',
   boss_solarius_light: 'solarius',
   boss_vault_king: 'vault_king',
+  boss_rook: 'rook_calloway',
 };
 
 export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
@@ -1101,6 +1102,55 @@ const BOSS_SCRIPTS: Record<ActBossKind, BossChatterScript> = {
       },
     ],
   },
+  // Rook Calloway's Sable Lurcher: the "Calloway's Ante" duel (and his Stalker Hunt turn).
+  boss_rook: {
+    introStoryId: 'boss_rook_intro',
+    defeatStoryId: 'boss_rook_defeat',
+    firstIntro: [
+      {
+        speaker: 'rook_calloway',
+        text: 'No crates this time, Barnaby. Just you, me and the table.',
+      },
+      {
+        speaker: 'barnaby',
+        text: "He's coming in off the edges. Watch the flanks.",
+      },
+    ],
+    repeatIntros: [
+      {
+        speaker: 'rook_calloway',
+        text: 'Deal me in, Barnaby. House rules, no refunds.',
+      },
+    ],
+    phase2: [
+      {
+        speaker: 'rook_calloway',
+        text: "Raising the stakes. Let's see you read this hand.",
+      },
+    ],
+    phase3: [
+      {
+        speaker: 'rook_calloway',
+        text: 'Last ante. Everything I have goes on the table.',
+      },
+    ],
+    firstDefeat: [
+      {
+        speaker: 'rook_calloway',
+        text: 'I fold. Straight hand, Barnaby. Straighter than Buster.',
+      },
+      {
+        speaker: 'barnaby',
+        text: 'Pot is ours. Somebody owes Odile a long story.',
+      },
+    ],
+    repeatDefeats: [
+      {
+        speaker: 'rook_calloway',
+        text: 'Fold. Same as last time.',
+      },
+    ],
+  },
 };
 
 const ROMAN_FORMS = ['', 'I', 'II', 'III', 'IV', 'V'] as const;
@@ -1774,6 +1824,38 @@ export const ROOK_PILLAR_ARRIVAL_LINES: Record<
     ],
   },
 };
+
+/**
+ * Rook's Tips (§5.3a, Phase 5): after his arc, every 5th writ gets an extra offer that Rook
+ * points Barnaby to over the radio. Calm-space lines (Warrant Board), so they may run a little
+ * longer than in-flight callouts. `{faction}` = issuer short name, `{mark}` = bare hull name.
+ */
+export const ROOK_TIP_LINES: readonly string[] = [
+  "Heard {faction} is paying well for the {mark}. Don't say I never folded for you.",
+  'A tip, Barnaby. {faction} has a writ out on the {mark}. You owe me a fuel.',
+  'Word at the tables: {faction} wants the {mark} brought down. Consider us square.',
+  'Pinned a little something to your board. The {mark}, courtesy of {faction}.',
+];
+
+export function getRookTipChatter(
+  factionShortName: string,
+  markName: string | undefined,
+  rng: () => number = Math.random
+): RadioTransmission {
+  const raw = ROOK_TIP_LINES[Math.min(ROOK_TIP_LINES.length - 1, Math.floor(rng() * ROOK_TIP_LINES.length))];
+  const text = raw
+    .split('{faction}')
+    .join(factionShortName)
+    .split('{mark}')
+    .join(markName ?? 'hull')
+    .replace(/^the /, 'The ')
+    .replace(/\. the /g, '. The ');
+  return {
+    id: `rook_tip_${Date.now()}`,
+    priority: 'event',
+    lines: [rookLine(text, 'smug')],
+  };
+}
 
 /** First-ever sighting: Rook introduces himself, Barnaby reads the threat. */
 export const ROOK_FIRST_SIGHTING_LINES: readonly RadioLine[] = [

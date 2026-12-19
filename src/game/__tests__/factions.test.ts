@@ -27,7 +27,10 @@ import {
   ROOK_FIRST_SIGHTING_LINES,
   ROOK_LINES,
   ROOK_PILLAR_ARRIVAL_LINES,
+  ROOK_TIP_LINES,
+  getRookTipChatter,
 } from '../radioChatter';
+import { CASE_FILE_ORDER, CASE_FILES, getAllCaseFileLines } from '../caseFiles';
 import type { BountyBossKind } from '../types';
 import {
   buildWarrantDossier,
@@ -247,6 +250,36 @@ describe('Factions (Bounty Phase 1)', () => {
       problems.push(...lintLine(line));
     }
     expect(problems).toEqual([]);
+  });
+
+  it('lints every Case File dossier/debrief line, Rook tip and duel callout (Phase 5)', () => {
+    const problems: string[] = [];
+    const caseLines = getAllCaseFileLines();
+    expect(caseLines.length).toBeGreaterThan(80);
+    for (const line of caseLines) {
+      problems.push(...lintLine(line.text));
+      expect(RADIO_SPEAKERS[line.speaker], line.text).toBeDefined();
+      // Calm-space lines: still short enough to read in one breath.
+      if (wordCount(line.text) > 42) problems.push(`too long for a dossier: "${line.text}"`);
+    }
+    for (const id of CASE_FILE_ORDER) {
+      problems.push(...lintLine(CASE_FILES[id].teaser), ...lintLine(CASE_FILES[id].revealSummary));
+    }
+    for (const raw of ROOK_TIP_LINES) {
+      problems.push(...lintLine(raw));
+      if (wordCount(raw) > 18) problems.push(`tip too long: "${raw}"`);
+    }
+    const tip = getRookTipChatter('the Treasury', 'Remittance', () => 0.4).lines[0].text;
+    expect(tip).not.toContain('{');
+    expect(lintLine(tip)).toEqual([]);
+    expect(problems).toEqual([]);
+    // Odile calls him "No. 7" until the capstone, where she reads Buster's note and says Barnaby.
+    const capDebrief = CASE_FILES.capstone_warrant_7.steps[0].debriefClear.map((l) => l.text).join(' ');
+    expect(capDebrief).toContain('Barnaby');
+    expect(capDebrief).toContain('bottom of the dark');
+    expect(CASE_FILES.post_dead_letters.steps[2].debriefClear.map((l) => l.text).join(' ')).toContain(
+      'serve at the bottom of the dark'
+    );
   });
 
   it('keeps in-flight Rook and warrant callouts to 12 words or fewer', () => {

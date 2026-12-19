@@ -4,6 +4,7 @@ import {
   BOUNTY_VARIANT_LABELS,
   getContractIssuer,
   getContractSealTooltip,
+  getContractVariantLabel,
 } from '../../game/bounties';
 import { FACTIONS } from '../../game/factions';
 import { ActConfig, isStageUnlocked, StageConfig } from '../../game/campaign';
@@ -72,7 +73,7 @@ export function DescentLaunchBar({
   const chaseMin = Math.min(chaseCap, selectedStage.areaLevel + selectedStage.finaleChaseBonusMin);
   const chaseMax = Math.min(chaseCap, selectedStage.areaLevel + selectedStage.finaleChaseBonusMax);
   const bountyMeta = activeBounty
-    ? BOUNTY_VARIANT_LABELS[activeBounty.variant]
+    ? getContractVariantLabel(activeBounty)
     : null;
   const bountyIssuer = activeBounty ? getContractIssuer(activeBounty) : null;
   const voidDecay = summarizeVoidDecay(castPlan.slotCalibrationLag);
@@ -569,7 +570,7 @@ export function DescentMobileStageGrid({
                       >
                         {bounty.variant === 'standard'
                           ? 'BOUNTY'
-                          : BOUNTY_VARIANT_LABELS[bounty.variant].badge}
+                          : getContractVariantLabel(bounty).badge}
                       </span>
                     ) : isFrontier ? (
                       <span className="font-display text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-[#FDE047] text-[#140C03] leading-none shadow-[0_0_12px_rgba(250,204,21,0.55)]">

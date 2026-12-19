@@ -240,14 +240,22 @@ export function isIncompatibleMutatorPair(
   return false;
 }
 
+/**
+ * Second-mutator candidates for `primary`: crisp combat mutators only (never arena geometry,
+ * which would shrink/zoom the arena mid-fight) that pair cleanly with it.
+ */
+export function getCompatibleSecondaryMutators(primary: BountyMutatorId): BountyMutatorId[] {
+  return ALL_BOUNTY_MUTATOR_IDS.filter(
+    (m) => !GEOMETRY_MUTATORS.has(m) && !isIncompatibleMutatorPair(primary, m)
+  );
+}
+
 export function pickCompatibleSecondaryMutator(
   primary: BountyMutatorId,
   rng: () => number = Math.random
 ): BountyMutatorId {
   // Prefer crisp combat mutators for mid-stage Heist activation (never suddenly shrink/zoom arena geometry mid-fight)
-  const candidates = ALL_BOUNTY_MUTATOR_IDS.filter(
-    (m) => !GEOMETRY_MUTATORS.has(m) && !isIncompatibleMutatorPair(primary, m)
-  );
+  const candidates = getCompatibleSecondaryMutators(primary);
   return candidates[Math.floor(rng() * candidates.length)] ?? 'overcharged_munitions';
 }
 
@@ -329,6 +337,22 @@ export function getMaxActiveBounties(mawBonuses?: CompiledMawBonuses): number {
 
 export function getBountyMaxAttempts(mawBonuses?: CompiledMawBonuses): number {
   return 1 + Math.max(0, mawBonuses?.extraBountyAttempts ?? 0);
+}
+
+/**
+ * Outcome of a failed/retreated sortie on `contract`: kept (with one more failed attempt) or
+ * removed. Authored Case File steps are always kept and never count attempts (D5.3).
+ */
+export function resolveFailedBountyAttempt(
+  contract: Pick<BountyContract, 'failedAttempts' | 'caseStepId'>,
+  maxAttempts: number
+): { preserved: boolean; attemptsRemaining: number; nextFailed: number } {
+  if (contract.caseStepId) {
+    return { preserved: true, attemptsRemaining: maxAttempts, nextFailed: Math.max(0, Math.floor(contract.failedAttempts ?? 0)) };
+  }
+  const nextFailed = Math.max(0, Math.floor(contract.failedAttempts ?? 0)) + 1;
+  const preserved = nextFailed < maxAttempts;
+  return { preserved, attemptsRemaining: preserved ? Math.max(0, maxAttempts - nextFailed) : 0, nextFailed };
 }
 
 export function getBountyAttemptsRemaining(
@@ -946,6 +970,13 @@ export function sanitizeBountyContracts(
       | 'contested'
       | 'slightedFactionId'
       | 'winback'
+      | 'rookTip'
+      | 'bossEvolutionTiers'
+      | 'bossHpScales'
+      | 'forcedSecondaryMutatorId'
+      | 'finaleBossKind'
+      | 'heistPreDoubled'
+      | 'rookArc'
     > & {
       variant?: string;
       source?: string;
@@ -959,6 +990,13 @@ export function sanitizeBountyContracts(
       contested?: unknown;
       slightedFactionId?: unknown;
       winback?: unknown;
+      rookTip?: unknown;
+      bossEvolutionTiers?: unknown;
+      bossHpScales?: unknown;
+      forcedSecondaryMutatorId?: unknown;
+      finaleBossKind?: unknown;
+      heistPreDoubled?: unknown;
+      rookArc?: unknown;
     };
     if (typeof c.stageId !== 'string' || seenStages.has(c.stageId)) continue;
     // Phase 4: drop contracts on stages that can never carry one (e.g. a pre-Phase-4 offer on
@@ -1001,9 +1039,10 @@ export function sanitizeBountyContracts(
       variant,
       mutatorId,
       companionBossKind,
+      // Phase 5: authored rushes may run 2 rounds (capstone Nyx -> Charybdis); random ones run 3.
       bossRushKinds:
-        bossRushKinds && bossRushKinds.length >= 3
-          ? bossRushKinds.slice(0, 3)
+        bossRushKinds && bossRushKinds.length >= MIN_BOSS_RUSH_ROUNDS
+          ? bossRushKinds.slice(0, MAX_BOSS_RUSH_ROUNDS)
           : variant === 'boss_rush'
             ? pickBossRushLineup(getPrimaryBossKindForStage(c.stageId))
             : undefined,
@@ -1021,6 +1060,7 @@ export function sanitizeBountyContracts(
       factionId,
       markName,
       ...sanitizeContractV2Fields(c, factionId),
+      ...sanitizeAuthoredContractFields(c, mutatorId, c.stageId, variant, validBossKinds),
     });
     if (out.length >= maxActiveBounties) break;
   }
@@ -1077,11 +1117,122 @@ function sanitizeContractV2Fields(
   return out;
 }
 
+/**
+ * Authored contract options (Phase 5 Case Files). Every field is optional and dropped when
+ * invalid: evolution tiers 1–5 per known boss, HP scales clamped to 0.3–1.5, a forced
+ * secondary mutator only when it pairs with the primary and the stage's pillar, a finale boss
+ * from the Bounty pool (never Charybdis outside the Maw), a pre-doubled flag only on a Heist,
+ * and a known Rook arc role.
+ */
+function sanitizeAuthoredContractFields(
+  c: {
+    rookTip?: unknown;
+    bossEvolutionTiers?: unknown;
+    bossHpScales?: unknown;
+    forcedSecondaryMutatorId?: unknown;
+    finaleBossKind?: unknown;
+    heistPreDoubled?: unknown;
+    rookArc?: unknown;
+  },
+  mutatorId: BountyMutatorId,
+  stageId: string,
+  variant: BountyVariant,
+  validBossKinds: ReadonlySet<string>
+): Partial<BountyContract> {
+  const out: Partial<BountyContract> = {};
+  if (c.rookTip === true) out.rookTip = true;
+  const isRecord = (v: unknown): v is Record<string, unknown> =>
+    Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  if (isRecord(c.bossEvolutionTiers)) {
+    const tiers: Partial<Record<BountyBossKind, 1 | 2 | 3 | 4 | 5>> = {};
+    for (const [k, v] of Object.entries(c.bossEvolutionTiers)) {
+      if (!validBossKinds.has(k) || typeof v !== 'number' || !Number.isFinite(v)) continue;
+      tiers[k as BountyBossKind] = Math.max(1, Math.min(5, Math.round(v))) as 1 | 2 | 3 | 4 | 5;
+    }
+    if (Object.keys(tiers).length > 0) out.bossEvolutionTiers = tiers;
+  }
+  if (isRecord(c.bossHpScales)) {
+    const scales: Partial<Record<BountyBossKind, number>> = {};
+    for (const [k, v] of Object.entries(c.bossHpScales)) {
+      if (!validBossKinds.has(k) || typeof v !== 'number' || !Number.isFinite(v)) continue;
+      scales[k as BountyBossKind] = Math.max(0.3, Math.min(1.5, v));
+    }
+    if (Object.keys(scales).length > 0) out.bossHpScales = scales;
+  }
+  const pillar = getBountyPillarForStageId(stageId);
+  if (
+    typeof c.forcedSecondaryMutatorId === 'string' &&
+    (ALL_BOUNTY_MUTATOR_IDS as readonly string[]).includes(c.forcedSecondaryMutatorId)
+  ) {
+    const sec = c.forcedSecondaryMutatorId as BountyMutatorId;
+    if (!isIncompatibleMutatorPair(mutatorId, sec) && !isIncompatiblePillarMutator(pillar, sec)) {
+      out.forcedSecondaryMutatorId = sec;
+    }
+  }
+  if (
+    typeof c.finaleBossKind === 'string' &&
+    validBossKinds.has(c.finaleBossKind) &&
+    (c.finaleBossKind !== 'boss_maw_leviathan' || pillar === 'maw')
+  ) {
+    out.finaleBossKind = c.finaleBossKind as BountyBossKind;
+  }
+  if (c.heistPreDoubled === true && variant === 'black_market_heist') out.heistPreDoubled = true;
+  if (c.rookArc === 'stalker' || c.rookArc === 'raid' || c.rookArc === 'duel') out.rookArc = c.rookArc;
+  return out;
+}
+
+/**
+ * Authored second mutator (Phase 5 capstone): applied from wave 1 only when it pairs with the
+ * primary and isn't excluded on the contract stage's pillar. Returns `null` when absent/invalid.
+ */
+export function resolveForcedSecondaryMutator(
+  contract: Pick<BountyContract, 'mutatorId' | 'forcedSecondaryMutatorId' | 'stageId'>
+): BountyMutatorId | null {
+  const sec = contract.forcedSecondaryMutatorId;
+  if (!sec) return null;
+  if (isIncompatibleMutatorPair(contract.mutatorId, sec)) return null;
+  if (isIncompatiblePillarMutator(getBountyPillarForStageId(contract.stageId), sec)) return null;
+  return sec;
+}
+
+/** Boss Rush rounds: authored lineups may run 2 (capstone); random lineups always run 3. */
+export const MIN_BOSS_RUSH_ROUNDS = 2;
+export const MAX_BOSS_RUSH_ROUNDS = 3;
+const BOSS_RUSH_ROUND_HP_SCALES: readonly number[] = [0.55, 0.65, 0.8];
+
+/** Number of Boss Rush rounds for a contract (its lineup length, 2..3; default 3). */
+export function getBossRushRoundCount(contract: Pick<BountyContract, 'bossRushKinds'>): number {
+  const n = contract.bossRushKinds?.length ?? MAX_BOSS_RUSH_ROUNDS;
+  return Math.max(MIN_BOSS_RUSH_ROUNDS, Math.min(MAX_BOSS_RUSH_ROUNDS, n));
+}
+
+/**
+ * HP scale of Boss Rush round `round` (1-based) out of `totalRounds`. A 3-round rush keeps
+ * 0.55 / 0.65 / 0.8; a 2-round rush uses the last two (0.65 / 0.8) so the pair still ramps.
+ */
+export function getBossRushRoundHpScale(round: number, totalRounds: number): number {
+  const total = Math.max(MIN_BOSS_RUSH_ROUNDS, Math.min(MAX_BOSS_RUSH_ROUNDS, Math.floor(totalRounds)));
+  const offset = BOSS_RUSH_ROUND_HP_SCALES.length - total;
+  const idx = Math.max(0, Math.min(total - 1, Math.floor(round) - 1)) + offset;
+  return BOSS_RUSH_ROUND_HP_SCALES[idx];
+}
+
+/** Variant labels for a specific contract: a 2-round authored Boss Rush reads "Twin-Ace". */
+export function getContractVariantLabel(
+  contract: Pick<BountyContract, 'variant' | 'bossRushKinds'>
+): (typeof BOUNTY_VARIANT_LABELS)[BountyVariant] {
+  const base = BOUNTY_VARIANT_LABELS[contract.variant];
+  if (contract.variant === 'boss_rush' && getBossRushRoundCount(contract) === 2) {
+    return { ...base, title: 'Twin-Ace Warrant', badge: 'BOUNTY · 2× BOSS RUSH' };
+  }
+  return base;
+}
+
 /** Hover text for a contract seal: issuer, faction and Mark. */
 export function getContractSealTooltip(
-  contract: Pick<BountyContract, 'factionId' | 'variant' | 'markName'>
+  contract: Pick<BountyContract, 'factionId' | 'variant' | 'markName' | 'bossRushKinds'>
 ): string {
   const issuer = getContractIssuer(contract);
   const wanted = contract.markName ? ` · Wanted: the ${contract.markName}` : '';
-  return `${BOUNTY_VARIANT_LABELS[contract.variant].title} · Issued by ${issuer.issuerName}, ${issuer.factionName}${wanted}`;
+  return `${getContractVariantLabel(contract).title} · Issued by ${issuer.issuerName}, ${issuer.factionName}${wanted}`;
 }

@@ -30,6 +30,35 @@ import {
   updateWebSlowZones,
 } from '../src/game/engine/hazardsSystem';
 import { getCanonicalEnemyHp } from '../src/game/progression';
+import { ROOK_LANE_HALF_WIDTH, ROOK_LANE_SPACING } from '../src/game/enemies/rookDuelBoss';
+import { buildDevBTierKitForEndgameLevel, buildFinalMawStageConfig } from '../src/game/campaign';
+import { CASE_FILES, getCapstoneSecondaryChoices } from '../src/game/caseFiles';
+import { compileCastPlan } from '../src/game/chainCompiler';
+import { compileDefenseProfile, evaluateDefenseMetrics, getScaledEnemyAttack } from '../src/game/defenseCompiler';
+import { evaluateBuildForAct } from '../src/game/balanceAnalyzer';
+import {
+  computeBountyScalingForFrontier,
+  getBossRushRoundHpScale,
+  getContractScalingFrontier,
+} from '../src/game/bounties';
+
+/**
+ * Roaming (non-top-anchored) bosses. Being low in the arena is their normal state, so the
+ * top-anchored "body dive-slam" detector (boss.y >= 320) doesn't apply; their edge dives are
+ * fingerprinted separately (`usesEdgeChevronDives`) from their telegraphs.
+ */
+const ROAMING_BOSS_KINDS = new Set<EnemyKind>(['boss_rook']);
+
+/** Closest point on segment AB to P. */
+function closestOnSegment(ax: number, ay: number, bx: number, by: number, px: number, py: number): { x: number; y: number; d: number } {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const len2 = vx * vx + vy * vy || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / len2));
+  const x = ax + vx * t;
+  const y = ay + vy * t;
+  return { x, y, d: Math.hypot(px - x, py - y) };
+}
 import type { EnemyArchetypeHandler, EnemyBehaviorContext } from '../src/game/enemies/types';
 
 // ==================== DETERMINISTIC SEEDED PRNG ====================
@@ -75,6 +104,7 @@ interface BossFeatureVector {
   usesPrismTripwires: boolean;
   usesHaloMines: boolean;
   usesSolarSundials: boolean;
+  usesEdgeChevronDives: boolean;
   spawnsAdds: boolean;
 }
 
@@ -108,6 +138,7 @@ interface SimulationStats {
   sawPrismTripwires: boolean;
   sawHaloMines: boolean;
   sawSolarSundials: boolean;
+  sawEdgeChevronDives: boolean;
   spawnedAddsCount: number;
 }
 
@@ -223,13 +254,14 @@ function runBossScenario(
   durationSec: number,
   seed: number,
   evolutionTier?: 1 | 2 | 3 | 4 | 5,
-  setupWorld?: (world: EngineWorldState) => void
+  setupWorld?: (world: EngineWorldState) => void,
+  levelOverride?: number
 ): SimulationStats {
   const restore = installSeededRandom(seed);
   try {
     const world = createInitialWorldState();
     setupWorld?.(world);
-    const level = getBossAreaLevel(handler.kind);
+    const level = levelOverride ?? getBossAreaLevel(handler.kind);
     const boss = spawnBossIntoWorld(world, handler, level);
     if (evolutionTier) {
       boss.bossEvolutionTier = evolutionTier;
@@ -280,8 +312,10 @@ function runBossScenario(
       sawPrismTripwires: false,
       sawHaloMines: false,
       sawSolarSundials: false,
+      sawEdgeChevronDives: false,
       spawnedAddsCount: 0,
     };
+    let lastRookTell = boss.rook?.tellSerial ?? 0;
 
     const ctx = makeBehaviorCtx(world, level, () => {
       stats.spawnedAddsCount += 1;
@@ -396,8 +430,26 @@ function runBossScenario(
         stats.maxIntraPhaseLull = Math.max(stats.maxIntraPhaseLull, boss.bossLullTimer ?? 0);
       }
 
+      // Roaming bosses (Rook): each new dive line / lane set is the signature special.
+      if (boss.rook && boss.rook.tellSerial !== lastRookTell) {
+        lastRookTell = boss.rook.tellSerial;
+        const segs = boss.rook.dive
+          ? [{ ax: boss.rook.dive.ax, ay: boss.rook.dive.ay, bx: boss.rook.dive.bx, by: boss.rook.dive.by }]
+          : boss.rook.lanes;
+        let best: { x: number; y: number; d: number } | null = null;
+        for (const sg of segs) {
+          const c = closestOnSegment(sg.ax, sg.ay, sg.bx, sg.by, playerPos.x, playerPos.y);
+          if (!best || c.d < best.d) best = c;
+        }
+        if (best) {
+          stats.sawEdgeChevronDives = true;
+          stats.specialThreatXs.push(best.x);
+          stats.specialMinDistToPlayer = Math.min(stats.specialMinDistToPlayer, best.d);
+        }
+      }
+
       // Detect boss physical dive-slam (boss dives below upper arena into player airspace)
-      if (boss.y >= 320) {
+      if (boss.y >= 320 && !ROAMING_BOSS_KINDS.has(boss.kind)) {
         stats.sawBodyDiveSlam = true;
         if (prevDiveY < 320) {
           stats.specialThreatXs.push(boss.x);
@@ -408,7 +460,7 @@ function runBossScenario(
       prevDiveY = boss.y;
 
       // Body collision damage check (same as engine.ts)
-      if (handler.dealsBodyCollisionDamage && world.player.invulnTimer <= 0) {
+      if (handler.dealsBodyCollisionDamage && !boss.rook?.intangible && world.player.invulnTimer <= 0) {
         const dx = world.player.x - boss.x;
         const dy = world.player.y - boss.y;
         const hitR = boss.radius * 0.85 + PLAYER_BODY_CONTACT_RADIUS;
@@ -1121,6 +1173,260 @@ function testCharybdisBountyArenas(handler: EnemyArchetypeHandler): BossAuditChe
   });
 }
 
+/**
+ * Rook duel fairness (Phase 5, BOUNTY_FORGE_WORKSHOP.md §0.3): the first roaming boss.
+ *  - Zero unavoidable overlaps: for every dive line and lane set, a point outside every danger
+ *    strip (and inside the arena) is reachable from Barnaby's position within the telegraph
+ *    (306 px/s after a 0.25s reaction).
+ *  - One pattern at a time: no dive and lane are ever live together; no card volley is fired
+ *    while a dive or strafe is telegraphed or in flight.
+ *  - Safe entries: every dive enters >= 220px from Barnaby (spawn-director rule) and lanes leave
+ *    gaps >= 2 × (Barnaby's contact radius + margin).
+ *  - Arena presence: he spends most of the fight inside the arena (prowl ring), not off-screen.
+ */
+function testRookDuelFairness(handler: EnemyArchetypeHandler): BossAuditCheck[] {
+  const spots = [
+    { x: WORLD_W * 0.5, y: 360 },
+    { x: 220, y: 560 },
+    { x: WORLD_W - 220, y: 180 },
+    { x: 130, y: 120 },
+    { x: WORLD_W - 140, y: 620 },
+  ];
+  const playerSpeed = 306;
+  const reaction = 0.25;
+  const dangerHalf = 34 * 0.84 + PLAYER_BODY_CONTACT_RADIUS;
+  let tells = 0;
+  let unavoidable = 0;
+  let overlaps = 0;
+  let volleysDuringThreat = 0;
+  let unsafeEntries = 0;
+  let minEntryDist = Number.POSITIVE_INFINITY;
+  let insideTicks = 0;
+  let totalTicks = 0;
+  const restore = installSeededRandom(777);
+  try {
+    for (const phase of [1, 2, 3] as const) {
+      for (const spot of spots) {
+        const world = createInitialWorldState();
+        const level = 85;
+        const boss = spawnBossIntoWorld(world, handler, level);
+        boss.hp = Math.round(boss.maxHp * (phase === 1 ? 0.95 : phase === 2 ? 0.55 : 0.22));
+        boss.phase = phase;
+        world.player.x = spot.x;
+        world.player.y = spot.y;
+        const ctx = makeBehaviorCtx(world, level);
+        const ab = world.arenaBounds;
+        let lastTell = 0;
+        const dt = 1 / 60;
+        for (let s = 0; s < Math.round(30 / dt); s += 1) {
+          world.totalTime += dt;
+          world.player.x = spot.x;
+          world.player.y = spot.y;
+          const bulletsBefore = world.activeEnemyBulletCount;
+          const modeBefore = boss.rook?.mode;
+          handler.update(boss, ctx, dt, Math.atan2(spot.y - boss.y, spot.x - boss.x), true);
+          updateEnemyBullets(world, dt, () => {});
+          const st = boss.rook;
+          if (!st) continue;
+          totalTicks += 1;
+          if (boss.x >= ab.minX && boss.x <= ab.maxX && boss.y >= ab.minY && boss.y <= ab.maxY) insideTicks += 1;
+          const threatMode = (m?: string) => m === 'dive_tell' || m === 'dive' || m === 'lane_tell' || m === 'strafe';
+          if (threatMode(modeBefore) && threatMode(st.mode) && st.mode !== 'strafe' && st.mode !== 'dive') {
+            // Telegraph ticks: no card volleys may be fired (lane needles only spawn in 'strafe').
+            if (world.activeEnemyBulletCount > bulletsBefore + 0 && st.decoys.length === 0) volleysDuringThreat += 1;
+          }
+          if (st.dive && st.lanes.length > 0) overlaps += 1;
+          if (st.tellSerial !== lastTell) {
+            lastTell = st.tellSerial;
+            tells += 1;
+            const strips: Array<{ ax: number; ay: number; bx: number; by: number; half: number }> = st.dive
+              ? [{ ax: st.dive.ax, ay: st.dive.ay, bx: st.dive.bx, by: st.dive.by, half: dangerHalf }]
+              : st.lanes.map((l) => ({ ...l, half: Math.max(l.halfWidth, dangerHalf) }));
+            if (st.dive) {
+              const entryD = Math.hypot(st.dive.ax - spot.x, st.dive.ay - spot.y);
+              minEntryDist = Math.min(minEntryDist, entryD);
+              if (entryD < 220) unsafeEntries += 1;
+            } else if (st.lanes.length >= 2) {
+              const gap = ROOK_LANE_SPACING - ROOK_LANE_HALF_WIDTH * 2;
+              if (gap < 2 * (PLAYER_BODY_CONTACT_RADIUS + 24)) unsafeEntries += 1;
+            }
+            const reach = playerSpeed * Math.max(0, st.modeMax - reaction);
+            let safe = false;
+            for (let a = 0; a < 32 && !safe; a += 1) {
+              for (let r = 0; r <= reach && !safe; r += 8) {
+                const qx = spot.x + Math.cos((a / 32) * Math.PI * 2) * r;
+                const qy = spot.y + Math.sin((a / 32) * Math.PI * 2) * r;
+                if (qx < ab.minX + 24 || qx > ab.maxX - 24 || qy < ab.minY + 24 || qy > ab.maxY - 24) continue;
+                safe = strips.every((sg) => closestOnSegment(sg.ax, sg.ay, sg.bx, sg.by, qx, qy).d > sg.half + 2);
+              }
+            }
+            if (!safe) unavoidable += 1;
+          }
+        }
+      }
+    }
+  } finally {
+    restore();
+  }
+  const insidePct = totalTicks > 0 ? insideTicks / totalTicks : 0;
+  return [
+    {
+      id: 'rook_no_unavoidable_overlap',
+      bossKind: handler.kind,
+      passed: tells > 0 && unavoidable === 0 && overlaps === 0,
+      summary: 'Rook Duel: every dive/lane telegraph leaves a reachable safe point; no dive+lane overlap',
+      detail: `tells=${tells}, unavoidable=${unavoidable}, diveLaneOverlapTicks=${overlaps}`,
+    },
+    {
+      id: 'rook_one_pattern_at_a_time',
+      bossKind: handler.kind,
+      passed: volleysDuringThreat === 0,
+      summary: 'Rook Duel: no card volleys while a dive or strafe is telegraphed',
+      detail: `volleyTicksDuringTells=${volleysDuringThreat}`,
+    },
+    {
+      id: 'rook_safe_entries',
+      bossKind: handler.kind,
+      passed: unsafeEntries === 0 && minEntryDist >= 220,
+      summary: 'Rook Duel: dive entries >= 220px from Barnaby; lane gaps fit Barnaby with margin',
+      detail: `minEntryDist=${Math.round(minEntryDist)}px, laneGap=${ROOK_LANE_SPACING - ROOK_LANE_HALF_WIDTH * 2}px, violations=${unsafeEntries}`,
+    },
+    {
+      id: 'rook_arena_presence',
+      bossKind: handler.kind,
+      passed: insidePct >= 0.6,
+      summary: 'Rook Duel: roams inside the arena most of the fight (>= 60% of ticks)',
+      detail: `inside=${Math.round(insidePct * 100)}%`,
+    },
+  ];
+}
+
+/**
+ * Capstone pacing (Phase 5, §5.4): Warrant No. 7 is a 2-round Boss Rush at M-5, Nyx Form V
+ * (round scale 0.65) then Charybdis at 85% HP, under Overcharged Munitions + the pilot's second
+ * condition. Checks (a) both bosses keep zero AFK safe spots under contract conditions, and
+ * (b) an ES/Hull carry-over model across the pair: the endgame dev kit at the contract's own
+ * scaling, an A-grade pilot dodging 85% of stationary-probe hits, the engine's between-round
+ * breather (+25% max hull, full shield). The pair must be survivable with a margin, round 2 must
+ * start from the carried-over hull (no full reset), and the pair must last 45–240s.
+ */
+function testCapstoneRushPacing(): BossAuditCheck[] {
+  const step = CASE_FILES.capstone_warrant_7.steps[0];
+  const stage = buildFinalMawStageConfig(5);
+  const frontier = getContractScalingFrontier(stage.id, 50);
+  const kit = buildDevBTierKitForEndgameLevel(frontier.frontierLevel);
+  const weapon = kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
+  const castPlan = compileCastPlan(weapon, kit.openSlots);
+  const relics = kit.equippedRelics.filter((r) => r !== null);
+  const defense = compileDefenseProfile(kit.defenseGrid, relics);
+  const evalRes = evaluateBuildForAct(castPlan, weapon, 4, undefined, {
+    areaLevelOverride: frontier.frontierLevel,
+    isEndlessDark: true,
+  });
+  const defEval = evaluateDefenseMetrics(defense, frontier.frontierLevel);
+  const scaling = computeBountyScalingForFrontier(frontier, evalRes.tier, evalRes.ratioToActTarget, defEval.overallTier);
+  const secondary = getCapstoneSecondaryChoices(step)[0];
+  const setup = (world: EngineWorldState) => {
+    world.activeBounty = {
+      contract: {
+        id: 'capstone_audit',
+        stageId: stage.id,
+        variant: 'boss_rush',
+        mutatorId: step.mutatorIds[0],
+        forcedSecondaryMutatorId: secondary,
+        bossRushKinds: [...(step.bossRushKinds ?? [])],
+        createdAt: 0,
+        source: 'dev',
+      },
+      scaling,
+      escrowItemCount: 0,
+      escrowOrbCount: 0,
+      escrowScrip: 0,
+      secondaryMutatorId: secondary,
+    };
+  };
+  const spots = [
+    { x: WORLD_W * 0.5, y: 560 },
+    { x: WORLD_W * 0.5, y: 650 },
+    { x: 260, y: 560 },
+    { x: WORLD_W - 260, y: 560 },
+  ];
+  const rounds = (step.bossRushKinds ?? []).map((kind, i) => ({
+    kind,
+    handler: ENEMY_ARCHETYPES[kind],
+    tier: step.bossEvolutionTiers?.[kind],
+    hpScale: step.bossHpScales?.[kind] ?? getBossRushRoundHpScale(i + 1, step.bossRushKinds?.length ?? 2),
+  }));
+  const deadSpots: string[] = [];
+  const rates: number[] = [];
+  for (const [ri, r] of rounds.entries()) {
+    let hits = 0;
+    let windows = 0;
+    for (const phase of [1, 2, 3] as const) {
+      for (const [si, spot] of spots.entries()) {
+        const res = runBossScenario(r.handler, phase, spot, 14, 900 + ri * 50 + phase * 7 + si, r.tier, setup, scaling.enemyAttackLevel);
+        hits += res.totalHits;
+        windows += 1;
+        if (res.totalHits === 0) deadSpots.push(`${r.kind}:P${phase}@${si}`);
+      }
+    }
+    rates.push(hits / (windows * 14));
+  }
+  // ES/Hull carry-over model. Two pilots: an A-grade one (dodges 85% of the stationary-probe
+  // hits, 55% of sheet DPS lands) and a scrappy one (dodges 70%, 45% of sheet DPS lands).
+  const atk = getScaledEnemyAttack('boss_spread', scaling.enemyAttackLevel);
+  const hitDmg = atk.damage * 1.14; // Overcharged Munitions
+  const maxHull = defense.maxHull;
+  const maxShield = defense.maxShield;
+  const simulatePair = (dodge: number, dpsEff: number) => {
+    let hull = maxHull;
+    let shield = maxShield;
+    let pairSec = 0;
+    let hullAtRound2Start = maxHull;
+    const timeline: string[] = [];
+    for (const [ri, r] of rounds.entries()) {
+      const bossHp =
+        getCanonicalEnemyHp(r.kind, scaling.enemyLevel, false, false, r.kind !== 'boss_nyx_void') * r.hpScale;
+      const sec = bossHp / Math.max(1, evalRes.singleTargetDps * dpsEff);
+      pairSec += sec;
+      if (ri > 0) {
+        // Engine breather between rounds: +25% max hull, shield refilled.
+        hull = Math.min(maxHull, hull + maxHull * 0.25);
+        shield = maxShield;
+        hullAtRound2Start = hull;
+      }
+      // Shield regenerates between volleys; approximate with one refill per 8s of fight.
+      let shieldBudget = shield + maxShield * Math.floor(sec / 8) * 0.5;
+      let dmg = rates[ri] * sec * (1 - dodge) * hitDmg;
+      const absorbed = Math.min(shieldBudget, dmg);
+      shieldBudget -= absorbed;
+      shield = Math.min(maxShield, shieldBudget);
+      dmg -= absorbed;
+      hull = Math.max(0, hull - dmg);
+      timeline.push(`${r.kind.replace('boss_', '')}(x${r.hpScale}) ${sec.toFixed(0)}s→${Math.round((hull / maxHull) * 100)}%`);
+    }
+    return { endPct: hull / maxHull, pairSec, r2Start: hullAtRound2Start / maxHull, timeline };
+  };
+  const aGrade = simulatePair(0.85, 0.55);
+  const scrappy = simulatePair(0.7, 0.45);
+  return [
+    {
+      id: 'capstone_no_safe_spots',
+      bossKind: 'capstone_rush',
+      passed: deadSpots.length === 0,
+      summary: 'Capstone (M-5 Nyx V → Charybdis): no AFK safe spots under Overcharged + chosen condition',
+      detail: `secondary=${secondary}, hitRate=${rates.map((x) => (x * 14).toFixed(1)).join('/')} per 14s, dead=[${deadSpots.join(', ')}]`,
+    },
+    {
+      id: 'capstone_carry_over_pacing',
+      bossKind: 'capstone_rush',
+      passed: aGrade.endPct >= 0.25 && scrappy.endPct > 0 && aGrade.pairSec >= 45 && aGrade.pairSec <= 240,
+      summary: 'Capstone pacing: ES/Hull carry-over across both rounds stays survivable (A-grade ≥25% hull, scrappy > 0) in 45–240s',
+      detail: `kit ${evalRes.tier}/${defEval.overallTier} sheetDps=${Math.round(evalRes.singleTargetDps)} hull=${Math.round(maxHull)} es=${Math.round(maxShield)} · enemy Lv ${scaling.enemyLevel}/${scaling.enemyAttackLevel} · A: ${aGrade.timeline.join(' · ')} (r2 start ${Math.round(aGrade.r2Start * 100)}%, ${aGrade.pairSec.toFixed(0)}s) · scrappy: ${scrappy.timeline.join(' · ')} (r2 start ${Math.round(scrappy.r2Start * 100)}%, ${scrappy.pairSec.toFixed(0)}s)`,
+    },
+  ];
+}
+
 function main(): void {
   const bosses = Object.values(ENEMY_ARCHETYPES).filter((h) => h.isBoss);
   if (bosses.length === 0) {
@@ -1160,6 +1466,7 @@ function main(): void {
       usesPrismTripwires: false,
       usesHaloMines: false,
       usesSolarSundials: false,
+      usesEdgeChevronDives: false,
       spawnsAdds: false,
     };
 
@@ -1228,6 +1535,7 @@ function main(): void {
         vector.usesPrismTripwires ||= res.sawPrismTripwires;
         vector.usesHaloMines ||= res.sawHaloMines;
         vector.usesSolarSundials ||= res.sawSolarSundials;
+        vector.usesEdgeChevronDives ||= res.sawEdgeChevronDives;
         vector.spawnsAdds ||= res.spawnedAddsCount > 0;
       }
     }
@@ -1362,7 +1670,12 @@ function main(): void {
     if (boss.kind === 'boss_solarius_light') {
       checks.push(testSolariusPrismAndHaloMechanics(boss));
     }
+    if (boss.kind === 'boss_rook') {
+      checks.push(...testRookDuelFairness(boss));
+    }
   }
+
+  checks.push(...testCapstoneRushPacing());
 
   // 7. Cross-Boss Mechanic Uniqueness (Anti-Clone Gate!)
   const exclusiveSpecials: Array<{
@@ -1379,6 +1692,7 @@ function main(): void {
     { key: 'usesPrismTripwires', label: 'Delayed Prism Tripwire Lattice' },
     { key: 'usesHaloMines', label: 'Expanding Notched Solar Halo-Mines' },
     { key: 'usesSolarSundials', label: 'Solar Astrolabe Sundial Spokes' },
+    { key: 'usesEdgeChevronDives', label: 'Edge-Chevron Cross-Arena Dives & Strafing Lanes' },
   ];
 
   const duplicateSpecials: string[] = [];
@@ -1406,6 +1720,7 @@ function main(): void {
     'usesPrismTripwires',
     'usesHaloMines',
     'usesSolarSundials',
+    'usesEdgeChevronDives',
     'spawnsAdds',
   ];
   const highOverlapPairs: string[] = [];

@@ -86,7 +86,7 @@ export function WarrantDossierModal({ dossier, onStamp, onClose }: WarrantDossie
             className="absolute top-3.5 right-14 z-10 rotate-[6deg] px-2.5 py-1 rounded-sm border-2 font-display font-black text-sm tracking-[0.28em] uppercase bg-[#2A0D0D]/70"
             style={{ borderColor: '#E25A4A', color: '#F59A8A' }}
           >
-            Warrant
+            {dossier.stampLabel ?? 'Warrant'}
           </div>
 
           <div className="absolute inset-x-0 bottom-0 z-10 px-5 pb-3 pt-8 flex items-end gap-3">
@@ -111,6 +111,11 @@ export function WarrantDossierModal({ dossier, onStamp, onClose }: WarrantDossie
               <div className="text-xs text-[#D8C7A6] leading-snug">
                 <Term id="mark">Mark</Term>: {dossier.hullClass} over {dossier.stageName}
               </div>
+              {dossier.caseFile && (
+                <div className="text-[11px] font-mono-tabular uppercase tracking-[0.12em] text-[#FDE68A] mt-0.5">
+                  <Term id="case_file">Case File</Term>: {dossier.caseFile.title} · {dossier.caseFile.stepLabel}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -178,7 +183,7 @@ export function WarrantDossierModal({ dossier, onStamp, onClose }: WarrantDossie
 
             <div className="pt-3 border-t border-[#5B4326]/55 flex flex-wrap items-center justify-between gap-3">
               <span className="font-mono-tabular text-[11px] text-[#9E9484]">
-                Space / Enter to stamp · Esc to close
+                Space / Enter to {dossier.kind === 'case_file' ? 'launch' : 'stamp'} · Esc to close
               </span>
               <div className="flex items-center gap-2 ml-auto">
                 <button

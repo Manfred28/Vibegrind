@@ -210,7 +210,12 @@ export function EndModal({
             }`}
           >
             {bountyOutcome ? (
-              bountyOutcome.contractPreserved ? (
+              bountyOutcome.caseFileStep ? (
+                <span>
+                  The strongbox was forfeited, but this <strong className="text-[#FDE047]">Case File</strong> step stays on
+                  your board. Story steps never expire: refit in the Hangar and serve it again.
+                </span>
+              ) : bountyOutcome.contractPreserved ? (
                 <span>
                   Bounty escrow loot was forfeited, but the contract stays active with{' '}
                   <strong className="text-[#FDE047]">

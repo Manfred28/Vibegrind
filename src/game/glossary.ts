@@ -26,7 +26,8 @@ export type GlossaryTermId =
   | 'standing'
   | 'strongbox'
   | 'forge_tool'
-  | 'masterwork';
+  | 'masterwork'
+  | 'case_file';
 
 export interface GlossaryEntry {
   /** Short heading shown in bold at the top of the popover. */
@@ -107,6 +108,10 @@ export const HANGAR_GLOSSARY: Record<GlossaryTermId, GlossaryEntry> = {
   masterwork: {
     title: 'Masterwork',
     body: "Buster's Winghound Seal stamped into a finished Sky Warden piece: one chosen affix (or weapon base stat) is strengthened for good. One per item.",
+  },
+  case_file: {
+    title: 'Case File',
+    body: "An issuer's personal story, posted free on the Warrant Board as you earn Standing. Three authored contracts; the last one recovers a page of Buster's Forge Notes. Failing one never loses it.",
   },
 };
 

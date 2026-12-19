@@ -1,3 +1,4 @@
+import { CASE_FILE_ORDER, CASE_FILES, type CaseFileId } from '../game/caseFiles';
 import { FORGE_NOTE_META, FORGE_NOTE_ORDER } from '../game/forgeNotes';
 import type { ForgeNoteId } from '../game/types';
 import {
@@ -98,6 +99,12 @@ export interface SettingsModalProps {
   onDevSpawnBounty: (variant: BountyVariant) => void;
   onDevGrantWrit?: () => void;
   onDevAddStanding?: () => void;
+  /** Dev (Phase 5): post a Case File step (file + part). */
+  onDevJumpCaseStep?: (fileId: CaseFileId, stepIndex: number) => void;
+  /** Dev (Phase 5): close the four issuer files + Rook's arc (capstone testing). */
+  onDevCompleteCaseFiles?: () => void;
+  /** Dev (Phase 5): launch the accepted Case File contract straight at its finale wave. */
+  onDevServeCaseFinale?: () => void;
   onDevGrantTestOrbs: () => void;
   /** Dev: recover one of Buster's Forge Notes (normally granted by Case Files). */
   onDevGrantForgeNote?: (id: ForgeNoteId) => void;
@@ -140,6 +147,9 @@ export function SettingsModal({
   onDevSpawnBounty,
   onDevGrantWrit,
   onDevAddStanding,
+  onDevJumpCaseStep,
+  onDevCompleteCaseFiles,
+  onDevServeCaseFinale,
   onDevGrantForgeNote,
   forgeNotesRecovered = [],
   onDevGrantForgeKit,
@@ -1078,6 +1088,43 @@ export function SettingsModal({
                     </button>
                   )}
                 </div>
+                {onDevJumpCaseStep && (
+                  <div className="flex flex-wrap items-center gap-2" aria-label="Case File dev jumps">
+                    <span className="text-[11px] text-[#9AA5B8]">Case Files (post step):</span>
+                    {CASE_FILE_ORDER.map((fileId) =>
+                      CASE_FILES[fileId].steps.map((step) => (
+                        <button
+                          key={step.id}
+                          type="button"
+                          onClick={() => onDevJumpCaseStep(fileId, step.index)}
+                          title={`${CASE_FILES[fileId].title}: ${step.title}`}
+                          className="min-h-[34px] px-2 py-1 rounded-lg bg-[#1D1710] hover:bg-[#2A2116] border border-rose-400/45 text-[11px] font-semibold text-rose-100 cursor-pointer whitespace-nowrap"
+                        >
+                          {CASE_FILES[fileId].title}
+                          {CASE_FILES[fileId].steps.length > 1 ? ` ${step.index}` : ''}
+                        </button>
+                      ))
+                    )}
+                    {onDevCompleteCaseFiles && (
+                      <button
+                        type="button"
+                        onClick={onDevCompleteCaseFiles}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#132018] hover:bg-[#1B2E22] border border-emerald-400/55 text-[11px] font-semibold text-emerald-100 cursor-pointer whitespace-nowrap"
+                      >
+                        Complete all Case Files (capstone test)
+                      </button>
+                    )}
+                    {onDevServeCaseFinale && (
+                      <button
+                        type="button"
+                        onClick={onDevServeCaseFinale}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#20131A] hover:bg-[#2E1A24] border border-amber-400/55 text-[11px] font-semibold text-amber-100 cursor-pointer whitespace-nowrap"
+                      >
+                        Serve accepted Case File at its finale
+                      </button>
+                    )}
+                  </div>
+                )}
                 {onDevGrantForgeNote && (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[11px] text-[#9AA5B8]">Buster&rsquo;s Forge Notes:</span>

@@ -200,6 +200,41 @@ export interface BountyContract {
   slightedFactionId?: FactionId;
   /** True when this offer carries the §4.7 win-back bonus tool. */
   winback?: boolean;
+  /** Rook's Tips (§5.3a): an extra offer Rook pointed the pilot to. Offers only. */
+  rookTip?: boolean;
+  // ---- Authored contract options (Phase 5 Case Files; all optional, sanitized) ----
+  /** Forces a boss's evolution tier (e.g. Nyx Form V on the capstone). Default rules clamp Nyx to Form II. */
+  bossEvolutionTiers?: Partial<Record<BountyBossKind, 1 | 2 | 3 | 4 | 5>>;
+  /**
+   * Per-boss HP multiplier. Boss Rush: replaces the round scale for that kind (capstone
+   * Charybdis arrives at 85%). Other variants: multiplies the spawned boss's HP.
+   */
+  bossHpScales?: Partial<Record<BountyBossKind, number>>;
+  /** Second mutator active from wave 1 (capstone: the pilot's choice of 3 at accept time). */
+  forcedSecondaryMutatorId?: BountyMutatorId;
+  /** Replaces the stage's finale boss (Treasury "In Triplicate" step 3: the Vault King). */
+  finaleBossKind?: BountyBossKind;
+  /** Black-Market Heist that starts already doubled (Baron "Off the Books" step 3). */
+  heistPreDoubled?: boolean;
+  /** Rook Calloway's arc role ("Calloway's Ante"): stalker, boosted raid, or the duel finale. */
+  rookArc?: RookArcRole;
+}
+
+export type RookArcRole = 'stalker' | 'raid' | 'duel';
+
+/** Debrief block for an authored Case File step (Phase 5). */
+export interface CaseFileDebriefSummary {
+  fileId: string;
+  fileTitle: string;
+  stepId: string;
+  stepIndex: number;
+  stepTitle: string;
+  lines: Array<{ speaker: string; text: string }>;
+  /** True when this clear completed the whole file. */
+  fileCompleted: boolean;
+  forgeNoteId?: ForgeNoteId;
+  scrip?: number;
+  toolsGranted?: CraftOrbId[];
 }
 
 /** The rival side of a Contested Claim offer (§4.7). */
@@ -321,6 +356,8 @@ export interface BountyHudInfo {
   convoyPodsBroken?: number;
   convoyPodsTotal?: number;
   bossRushStage?: number;
+  /** Boss Rush round count (3, or 2 for the authored capstone). */
+  bossRushRounds?: number;
   accentHex: string;
   escrowItemCount: number;
   escrowOrbCount: number;
@@ -374,6 +411,10 @@ export interface BountyOutcomeSummary {
    */
   strongboxShards?: number;
   strongboxSeals?: number;
+  /** True on a failed authored Case File step (it stays on the board, no attempt counted). */
+  caseFileStep?: boolean;
+  /** Authored Case File step result (Phase 5): debrief lines, Forge Note and rewards. */
+  caseFile?: CaseFileDebriefSummary;
 }
 
 /** End-of-run Sealed Writ stamp (§8.1): writs earned from stage/depth clears this sortie. */

@@ -142,13 +142,14 @@ describe('Horizontal sprite sheet segment finder', () => {
 });
 
 describe('Combat sprite animation coverage (100% roster)', () => {
-  it('animates 100% of all 39 combat units with 15 hand-painted 3-frame sheets on disk and 24 articulated 3-frame units', () => {
+  it('animates 100% of all 40 combat units with 15 hand-painted 3-frame sheets on disk and 25 articulated 3-frame units', () => {
     const summary = getCombatSpriteAnimationManifestSummary();
-    expect(summary.totalCombatUnits).toBe(39);
-    expect(summary.animatedUnits).toBe(39);
+    // 40th unit: Rook Calloway's Sable Lurcher (`boss_rook`, Phase 5) reuses the rival's articulated sprite.
+    expect(summary.totalCombatUnits).toBe(40);
+    expect(summary.animatedUnits).toBe(40);
     expect(summary.staticUnits).toEqual([]);
     expect(summary.handPaintedSheetUnits.length).toBe(15);
-    expect(summary.articulatedOnlyUnits.length).toBe(24);
+    expect(summary.articulatedOnlyUnits.length).toBe(25);
 
     const sheetKeys = summary.handPaintedSheetUnits.map((u) => u.key);
     expect(sheetKeys).toEqual(

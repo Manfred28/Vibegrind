@@ -38,8 +38,11 @@ import {
   FIRST_WARRANT_DOSSIER_ID,
   selectContractsNeedingDossier,
   shouldShowWarrantDossier,
+  buildCaseDossier,
   type WarrantDossierSpec,
 } from './game/warrantDossier';
+import { getRookTipChatter } from './game/radioChatter';
+import { FACTIONS } from './game/factions';
 import {
   buildDevBTierKitForAct,
   buildDevBTierKitForDarkDepth,
@@ -160,6 +163,11 @@ export default function App() {
   const [dossierSinceMs] = useState(() => Date.now());
   const dossierQueuedIdsRef = useRef(new Set<string>());
   const firstWarrantQueuedRef = useRef(false);
+  // Authored Case File launch dossier (Phase 5): shown before launching, once per step.
+  const [pendingCaseDossier, setPendingCaseDossier] = useState<{
+    dossier: WarrantDossierSpec;
+    stage: StageConfig;
+  } | null>(null);
 
   const handleRecordStageTelemetry = useCallback(
     (record: PlaytestStageRecord) => {
@@ -297,6 +305,7 @@ export default function App() {
     warrantBoard: loadout.warrantBoard,
     grantWarrantWrits: loadout.grantWarrantWrits,
     recordWarrantContractResult: loadout.recordWarrantContractResult,
+    recordCaseStepClear: loadout.recordCaseStepClear,
     recordWarrantRivalEvent: loadout.recordWarrantRivalEvent,
     postRequisitionSlip: loadout.postRequisitionSlip,
     rollStageWarrant: loadout.rollStageWarrant,
@@ -531,6 +540,8 @@ export default function App() {
     const specs: WarrantDossierSpec[] = [];
     for (const contract of fresh) {
       dossierQueuedIdsRef.current.add(contract.id);
+      // Authored Case File steps show their own dossier on launch instead (§4.5).
+      if (contract.caseStepId) continue;
       const isFirstWarrant = firstWarrantPending;
       if (!shouldShowWarrantDossier({ isFirstWarrant, briefingsEnabled: airMailBriefingsEnabled })) {
         continue;
@@ -586,6 +597,15 @@ export default function App() {
   const handleLaunchStageWithBriefing = useCallback(
     (stage: StageConfig) => {
       const hasBounty = loadout.activeBounties.some((b) => b.stageId === stage.id);
+      // Authored Case File dossier: once per step, even with briefings off (it carries the plot).
+      const authored = loadout.activeBounties.find((b) => b.stageId === stage.id && b.caseStepId);
+      if (authored) {
+        const caseDossier = buildCaseDossier(authored);
+        if (caseDossier?.seenId && !loadout.seenChatterIds.includes(caseDossier.seenId)) {
+          setPendingCaseDossier({ dossier: caseDossier, stage });
+          return;
+        }
+      }
       const briefing = resolveAirMailBriefingForStageLaunch({
         stage,
         seenChatterIds: loadout.seenChatterIds,
@@ -1114,6 +1134,23 @@ export default function App() {
             onDevSpawnBounty={handleDevSpawnBounty}
             onDevGrantWrit={handleDevGrantWrit}
             onDevAddStanding={() => loadout.devAddStandingToAll(20)}
+            onDevJumpCaseStep={(fileId, stepIndex) => {
+              setRecentDefeat(null);
+              loadout.devJumpToCaseFileStep(fileId, stepIndex);
+              setWarrantBoardOpen(true);
+            }}
+            onDevServeCaseFinale={() => {
+              // Dev: fly the accepted authored contract straight into its finale (e.g. the Rook duel).
+              const c = loadout.activeBounties.find((b) => b.caseStepId);
+              if (!c) return;
+              setRecentDefeat(null);
+              run.launchStage(getStageById(c.stageId), { startAtFinaleWave: true });
+            }}
+            onDevCompleteCaseFiles={() => {
+              setRecentDefeat(null);
+              loadout.devCompleteAllCaseFiles();
+              setWarrantBoardOpen(true);
+            }}
             warrantBoardEntry={
               warrantBoardVisible
                 ? {
@@ -1397,7 +1434,22 @@ export default function App() {
           rerouteCost={getRerouteCost(loadout.warrantFrontierLevel)}
           burnRefund={getBurnRefund(loadout.warrantFrontierLevel, loadout.compiledMawBonuses)}
           onClose={() => setWarrantBoardOpen(false)}
-          onUnseal={loadout.unsealSealedWrit}
+          onUnseal={() => {
+            const res = loadout.unsealSealedWrit();
+            // Rook's Tips (§5.3a): he introduces the extra offer over the radio.
+            if (res.ok && res.rookTip) {
+              run.enqueueChatter(
+                getRookTipChatter(FACTIONS[res.rookTip.factionId].shortName, res.rookTip.markName)
+              );
+            }
+            return res;
+          }}
+          caseFileViews={loadout.caseFileViews}
+          onAcceptCaseStep={(stepId, secondary) => {
+            const res = loadout.acceptCaseFileStep(stepId, secondary);
+            if (res.ok && showBountyTutorial) markBountyTutorialCompleted();
+            return res;
+          }}
           onAccept={(writId, offerId, chosen) => {
             const res = loadout.acceptWarrantOffer(writId, offerId, chosen);
             if (res.ok && showBountyTutorial) markBountyTutorialCompleted();
@@ -1413,6 +1465,23 @@ export default function App() {
           preferredClient={loadout.preferredClient}
           onForgeSwap={loadout.performForgeSwap}
           shardYieldMult={loadout.compiledMawBonuses.shardYieldMult}
+        />
+      )}
+
+      {/* Authored Case File dossier on launch (Phase 5): Launch sortie / Later */}
+      {pendingCaseDossier && run.phase === 'CAMPAIGN_MAP' && (
+        <WarrantDossierModal
+          key={pendingCaseDossier.dossier.id}
+          dossier={pendingCaseDossier.dossier}
+          onStamp={() => {
+            const { dossier, stage } = pendingCaseDossier;
+            if (dossier.seenId) loadout.markChatterSeen(dossier.seenId);
+            setPendingCaseDossier(null);
+            setWarrantBoardOpen(false);
+            setMawModalOpen(false);
+            run.launchStage(stage);
+          }}
+          onClose={() => setPendingCaseDossier(null)}
         />
       )}
 

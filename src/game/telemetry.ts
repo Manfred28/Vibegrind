@@ -715,7 +715,9 @@ export type WarrantTelemetryEvent =
   | 'contract_accepted'
   | 'contract_burned'
   | 'contract_result'
-  | 'rank_up';
+  | 'rank_up'
+  /** Phase 5: an authored Case File step cleared (file, step, fileCompleted, note). */
+  | 'case_step_cleared';
 
 export interface WarrantTelemetryRecord {
   kind: 'warrant_event';

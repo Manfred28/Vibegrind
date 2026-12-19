@@ -1,10 +1,10 @@
-import { ArrowRight, Flame, Lock, MailOpen, Navigation, RefreshCw, Scale, Shuffle, Stamp, X } from 'lucide-react';
+import { BookOpen, Flame, FolderOpen, Lock, MailOpen, Navigation, RefreshCw, Scale, Shuffle, Stamp, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   BOUNTY_MUTATORS,
-  BOUNTY_VARIANT_LABELS,
   getBountyPillarForStageId,
   getContractPrimaryBossKind,
+  getContractVariantLabel,
 } from '../game/bounties';
 import { BOUNTY_PILLAR_META, getContractStrongboxExtras } from '../game/bountyPillars';
 import { AbyssalShardIcon } from './FinalMawModal';
@@ -12,7 +12,16 @@ import { SolarSealIcon } from './SolarSealIcon';
 import { getStageById } from '../game/campaign';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
 import { ALL_FACTION_IDS, FACTIONS, type FactionId, getMarkHullClass } from '../game/factions';
-import type { BountyContract, CraftOrbId, CraftOrbInventory, ForgeNoteId, WarrantBoardState } from '../game/types';
+import type { BountyContract, BountyMutatorId, CraftOrbId, CraftOrbInventory, ForgeNoteId, WarrantBoardState } from '../game/types';
+import {
+  buildPostedCaseOffer,
+  CAPSTONE_SEALED_LINE,
+  type CaseFileView,
+  findCaseStep,
+  getCapstoneSecondaryChoices,
+} from '../game/caseFiles';
+import { FORGE_NOTE_META } from '../game/forgeNotes';
+import { RADIO_SPEAKERS } from '../game/radioChatter';
 import type { SwapOffer, SwapRequest } from '../game/swapTable';
 import {
   FACTION_COUNTERS,
@@ -63,6 +72,9 @@ export interface WarrantBoardModalProps {
   onForgeSwap?: (offer: SwapOffer, request: SwapRequest) => { ok: boolean; message: string };
   /** Maw Shard Yield refit multiplier (Maw contract strongbox Shards scale with it). */
   shardYieldMult?: number;
+  /** Case Files (Phase 5): one view per file (posted steps become free pinned offers). */
+  caseFileViews?: readonly CaseFileView[];
+  onAcceptCaseStep?: (stepId: string, secondaryMutatorId?: BountyMutatorId) => { ok: boolean; message?: string };
 }
 
 interface Feedback {
@@ -137,7 +149,11 @@ export function WarrantBoardModal({
   preferredClient = false,
   onForgeSwap,
   shardYieldMult = 1,
+  caseFileViews = [],
+  onAcceptCaseStep,
 }: WarrantBoardModalProps) {
+  const [capstoneChoice, setCapstoneChoice] = useState<BountyMutatorId | null>(null);
+  const [openFileId, setOpenFileId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
   const [confirmBurnId, setConfirmBurnId] = useState<string | null>(null);
@@ -205,7 +221,7 @@ export function WarrantBoardModal({
 
   const renderOfferMeta = (offer: BountyContract) => {
     const stage = getStageById(offer.stageId);
-    const variant = BOUNTY_VARIANT_LABELS[offer.variant];
+    const variant = getContractVariantLabel(offer);
     const mutator = BOUNTY_MUTATORS[offer.mutatorId];
     return (
       <div className="flex flex-wrap items-center gap-1 text-[10.5px] font-mono-tabular">
@@ -395,6 +411,136 @@ export function WarrantBoardModal({
     );
   };
 
+  /** A posted Case File step: a free, pinned authored offer (no writ needed). */
+  const renderCaseOffer = (view: CaseFileView) => {
+    const offer = buildPostedCaseOffer(view);
+    const step = view.step;
+    if (!step) return null;
+    const faction = FACTIONS[view.file.factionId];
+    const accent = view.file.kind === 'rival' ? '#F59E0B' : faction.accentHex;
+    const total = view.file.steps.length;
+    const isCapstone = view.file.kind === 'capstone';
+    const choices = isCapstone ? getCapstoneSecondaryChoices(step) : [];
+    if (!offer) {
+      return (
+        <article key={view.file.id} className="relative rounded-lg border border-dashed p-3 text-[11px] text-[#C8B99D]" style={{ borderColor: `${accent}77` }}>
+          <Pin color={accent} />
+          {view.file.title}: no free stage for part {step.index}. Serve or burn a contract first.
+        </article>
+      );
+    }
+    const stage = getStageById(offer.stageId);
+    return (
+      <article
+        key={view.file.id}
+        className={`relative rounded-lg border-2 bg-[#2A1C0C]/40 p-3 flex flex-col gap-2 shadow-[0_6px_14px_rgba(0,0,0,0.5)] ${isCapstone ? 'sm:col-span-2' : ''}`}
+        style={{ borderColor: `${accent}AA` }}
+      >
+        <Pin color={accent} />
+        <header className="flex items-start gap-2">
+          <span className="w-9 h-9 shrink-0 rounded-md overflow-hidden border" style={{ borderColor: `${accent}AA` }}>
+            <FactionCrest crestId={view.file.crestId} title={`${view.file.title} crest`} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[10.5px] font-mono-tabular uppercase tracking-wider truncate" style={{ color: accent }}>
+              <Term id="case_file">Case File</Term> · {view.file.title}
+              {total > 1 ? ` · Part ${step.index}/${total}` : ''}
+            </div>
+            <h4 className="font-display text-sm font-bold text-[#FAF2E2] leading-tight">
+              {step.title}: the <span className="text-[#FDE68A]">{offer.markName}</span>
+            </h4>
+            <div className="text-[10.5px] text-[#C8B99D] truncate">
+              {step.rookArc ? 'black-lacquer racer' : getMarkHullClass(getContractPrimaryBossKind(offer))} · {stage.name}
+            </div>
+          </div>
+          <span className="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/50 text-[9.5px] font-mono-tabular uppercase text-emerald-200">
+            Free
+          </span>
+        </header>
+        {renderOfferMeta(offer)}
+        {offer.offerLine && (
+          <p className="text-[11.5px] italic leading-snug text-[#E9DFCB]">&ldquo;{offer.offerLine}&rdquo;</p>
+        )}
+        {isCapstone && (
+          <fieldset className="rounded-md border border-[#7E5B2B]/70 bg-black/30 p-2 space-y-1.5">
+            <legend className="px-1 text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#FDE68A]">
+              Choose the second condition
+            </legend>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+              {choices.map((m) => {
+                const meta = BOUNTY_MUTATORS[m];
+                const picked = capstoneChoice === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={picked}
+                    onClick={() => setCapstoneChoice(m)}
+                    title={meta.shortRule}
+                    className={`min-h-[40px] px-2 py-1 rounded-md border text-left text-[11px] leading-snug cursor-pointer ${picked ? 'bg-[#3A2A12] border-[#FDE68A]' : 'bg-black/30 border-white/15 hover:border-white/35'}`}
+                    style={{ color: meta.accentHex }}
+                  >
+                    <span className="font-semibold">{meta.name}</span>
+                    <span className="block text-[10px] text-[#C8B99D]">{meta.shortRule}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-[10.5px] text-[#A8977A]">Pays:</span>
+          <ToolChips tools={offer.advertisedTools ?? []} />
+          {renderExtras(offer.stageId)}
+          {view.file.rewardForgeNoteId && step.index === total && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-300/50 bg-amber-500/10 text-[10.5px] font-semibold text-amber-100">
+              <BookOpen className="w-3 h-3" /> Note: {FORGE_NOTE_META[view.file.rewardForgeNoteId].title}
+            </span>
+          )}
+          <span className="font-mono-tabular text-[10.5px] text-emerald-200/90 whitespace-nowrap">
+            +{getStandingGain(offer.variant, { authored: true })} <Term id="standing">Standing</Term>
+          </span>
+        </div>
+        <p className="text-[10.5px] text-[#A8977A]">Free to take. Uses an active slot. Failing keeps it on the board.</p>
+        <button
+          type="button"
+          disabled={atCap || !onAcceptCaseStep || (isCapstone && !capstoneChoice)}
+          onClick={() =>
+            onAcceptCaseStep &&
+            report(
+              onAcceptCaseStep(step.id, isCapstone ? capstoneChoice ?? undefined : undefined),
+              `Case taken: ${step.title}. Launch it from your chart.`
+            )
+          }
+          className="wh-btn-brass mt-auto min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <FolderOpen className="w-3.5 h-3.5 text-[#231405]" />
+          {atCap ? 'Board full' : isCapstone && !capstoneChoice ? 'Choose a condition' : 'Take the case'}
+        </button>
+      </article>
+    );
+  };
+
+  /** The capstone, pinned and sealed until the pilot reaches M-5 (§5.4). */
+  const renderSealedCapstone = (view: CaseFileView) => (
+    <article
+      key={view.file.id}
+      className="relative rounded-lg border-2 border-[#7A1E1E] bg-[#E9D9B4] text-[#2A1A0C] p-3 flex items-center gap-3 shadow-[0_6px_16px_rgba(0,0,0,0.6)] sm:col-span-2"
+    >
+      <Pin />
+      <span aria-hidden="true" className="w-11 h-11 shrink-0 rounded-full border-2 border-[#5E1414] bg-[#A52A2A] shadow-inner flex items-center justify-center text-[#F8D7C4] font-display font-black text-sm">
+        7
+      </span>
+      <div className="min-w-0">
+        <div className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#7A1E1E]">Warrant No. 7 · sealed</div>
+        <h4 className="font-display text-sm font-bold leading-tight">{view.file.title}</h4>
+        <p className="text-[12px] italic">&ldquo;{CAPSTONE_SEALED_LINE}&rdquo;</p>
+      </div>
+    </article>
+  );
+
+  const postedCaseViews = caseFileViews.filter((v) => v.status === 'posted' || v.status === 'sealed');
+
   return (
     <div
       className="fixed inset-0 z-40 flex items-stretch justify-center bg-[#06080E]/88 select-none"
@@ -466,6 +612,21 @@ export function WarrantBoardModal({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* LEFT: writs + offers + active */}
             <div className="lg:col-span-8 space-y-4">
+              {/* Case Files on the board (free authored offers, Phase 5) */}
+              {postedCaseViews.length > 0 && (
+                <section aria-label="Case Files on the board" className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display text-sm font-bold text-[#F4EFE6]">
+                      <Term id="case_file">Case Files</Term> on the board
+                    </h3>
+                    <span className="text-[11px] text-[#A8977A]">Posted free by the issuers. No writ needed.</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1.5">
+                    {postedCaseViews.map((v) => (v.status === 'sealed' ? renderSealedCapstone(v) : renderCaseOffer(v)))}
+                  </div>
+                </section>
+              )}
+
               {/* Sealed writs */}
               <section aria-label="Sealed writs" className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -556,6 +717,7 @@ export function WarrantBoardModal({
                       const stage = getStageById(c.stageId);
                       const tries = Math.max(1, maxAttempts - Math.max(0, c.failedAttempts ?? 0));
                       const confirming = confirmBurnId === c.id;
+                      const authored = findCaseStep(c.caseStepId);
                       return (
                         <div
                           key={c.id}
@@ -569,7 +731,7 @@ export function WarrantBoardModal({
                             <div className="text-xs text-[#FAF2E2] truncate">
                               <span className="font-mono-tabular font-bold">{stage.code}</span> · the{' '}
                               <span className="text-[#FDE68A] font-semibold">{c.markName}</span>
-                              <span className="text-[#A8977A]"> · {BOUNTY_VARIANT_LABELS[c.variant].title} · {BOUNTY_MUTATORS[c.mutatorId].name}</span>
+                              <span className="text-[#A8977A]"> · {getContractVariantLabel(c).title} · {BOUNTY_MUTATORS[c.mutatorId].name}</span>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                               <span className="text-[10px] font-mono-tabular">{renderPillarBadge(c.stageId)}</span>
@@ -579,10 +741,16 @@ export function WarrantBoardModal({
                               ) : (
                                 <span className="text-[10.5px] text-[#A8977A]">Legacy writ: random tool payout</span>
                               )}
-                              {maxAttempts > 1 && (
-                                <span className="text-[10.5px] font-mono-tabular text-amber-200/90">
-                                  {tries}/{maxAttempts} tries
+                              {authored ? (
+                                <span className="text-[10.5px] font-mono-tabular text-amber-100 px-1.5 py-0.5 rounded border border-amber-300/50 bg-amber-500/10">
+                                  Case File · {authored.file.title} · {authored.step.title}
                                 </span>
+                              ) : (
+                                maxAttempts > 1 && (
+                                  <span className="text-[10.5px] font-mono-tabular text-amber-200/90">
+                                    {tries}/{maxAttempts} tries
+                                  </span>
+                                )
                               )}
                             </div>
                           </div>
@@ -603,12 +771,16 @@ export function WarrantBoardModal({
                                     setConfirmBurnId(null);
                                     setFeedback({
                                       ok: res.ok,
-                                      text: res.ok ? `Writ burned. +${res.refund} Brass Scrip refunded.` : 'Could not burn that writ.',
+                                      text: !res.ok
+                                        ? 'Could not burn that writ.'
+                                        : authored
+                                          ? 'Case set aside. It stays posted on the board.'
+                                          : `Writ burned. +${res.refund} Brass Scrip refunded.`,
                                     });
                                   }}
                                   className="wh-btn-crimson min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                                 >
-                                  <Flame className="w-3 h-3" /> Burn (+{burnRefund})
+                                  <Flame className="w-3 h-3" /> {authored ? 'Set aside' : `Burn (+${burnRefund})`}
                                 </button>
                                 <button
                                   type="button"
@@ -622,10 +794,14 @@ export function WarrantBoardModal({
                               <button
                                 type="button"
                                 onClick={() => setConfirmBurnId(c.id)}
-                                title={`Discard this contract for ${burnRefund} Brass Scrip (25% of a writ's price)`}
+                                title={
+                                  authored
+                                    ? 'Set this Case File step aside. It returns to the board, free.'
+                                    : `Discard this contract for ${burnRefund} Brass Scrip (25% of a writ's price)`
+                                }
                                 className="wh-btn-steel min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                               >
-                                <Flame className="w-3 h-3 text-rose-300" /> Burn
+                                <Flame className="w-3 h-3 text-rose-300" /> {authored ? 'Set aside' : 'Burn'}
                               </button>
                             )}
                           </div>
@@ -735,15 +911,94 @@ export function WarrantBoardModal({
                 );
               })}
 
-              <div className="rounded-lg border border-dashed border-[#7E5B2B]/60 bg-black/20 p-2.5">
+              <section aria-label="Case Files" className="rounded-lg border border-[#7E5B2B]/60 bg-black/25 p-2.5 space-y-2">
                 <h4 className="font-display text-xs font-bold text-[#F0DDB8] inline-flex items-center gap-1.5">
-                  <ArrowRight className="w-3 h-3" /> Case Files
+                  <FolderOpen className="w-3.5 h-3.5" /> <Term id="case_file">Case Files</Term>
                 </h4>
-                <p className="text-[10.5px] text-[#A8977A] leading-snug mt-1">
-                  Each issuer is sitting on a personal file. Odile says the Post&rsquo;s will mention Buster.
-                  Case Files open in a later dispatch.
-                </p>
-              </div>
+                {caseFileViews.length === 0 ? (
+                  <p className="text-[10.5px] text-[#A8977A] leading-snug">Each issuer is sitting on a personal file.</p>
+                ) : (
+                  caseFileViews.map((v) => {
+                    const accent = v.file.kind === 'rival' ? '#F59E0B' : FACTIONS[v.file.factionId].accentHex;
+                    const total = v.file.steps.length;
+                    const done = v.status === 'complete' ? total : v.clearedSteps.length;
+                    const readable = v.file.steps.filter((st) => v.status === 'complete' || v.clearedSteps.includes(st.id));
+                    const isOpen = openFileId === v.file.id;
+                    const statusText =
+                      v.status === 'complete'
+                        ? 'Closed'
+                        : v.status === 'active'
+                          ? `Part ${v.step?.index ?? 1} accepted: launch it from your chart`
+                          : v.status === 'posted'
+                            ? `Part ${v.step?.index ?? 1} posted on the board`
+                            : v.status === 'sealed'
+                              ? 'Sealed: serve at the bottom of the dark (reach M-5)'
+                              : v.lockReason ?? 'Locked';
+                    return (
+                      <div key={v.file.id} className="rounded-md border bg-black/25 p-2 space-y-1" style={{ borderColor: `${accent}55` }}>
+                        <div className="flex items-center gap-2">
+                          <span className="w-7 h-7 shrink-0 rounded overflow-hidden border" style={{ borderColor: `${accent}AA` }}>
+                            <FactionCrest crestId={v.file.crestId} />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="text-[11.5px] font-semibold truncate" style={{ color: accent }}>
+                                {v.file.title}
+                              </span>
+                              <span className="flex items-center gap-0.5 shrink-0" aria-label={`${done} of ${total} parts closed`}>
+                                {v.file.steps.map((st, i) => (
+                                  <span
+                                    key={st.id}
+                                    className="w-2.5 h-2.5 rounded-full border"
+                                    style={{ borderColor: accent, background: i < done ? accent : 'transparent' }}
+                                  />
+                                ))}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-[#A8977A] leading-snug">{statusText}</div>
+                          </div>
+                        </div>
+                        {v.status !== 'complete' && done === 0 && (
+                          <p className="text-[10.5px] text-[#C8B99D] leading-snug">{v.file.teaser}</p>
+                        )}
+                        {readable.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setOpenFileId(isOpen ? null : v.file.id)}
+                            aria-expanded={isOpen}
+                            className="text-[10.5px] text-sky-200 hover:text-sky-100 underline decoration-dotted cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <BookOpen className="w-3 h-3" /> {isOpen ? 'Close the file' : 'Read the file'}
+                          </button>
+                        )}
+                        {isOpen && (
+                          <div className="space-y-1.5 pt-1 border-t border-white/10">
+                            {readable.map((st) => (
+                              <div key={st.id} className="space-y-0.5">
+                                <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#FDE68A]">
+                                  {total > 1 ? `Part ${st.index} · ` : ''}
+                                  {st.title}
+                                </div>
+                                {st.debriefClear.map((line, li) => (
+                                  <p key={li} className="text-[10.5px] leading-snug text-[#E9DFCB]">
+                                    <span className="font-semibold" style={{ color: RADIO_SPEAKERS[line.speaker].nameHex }}>
+                                      {RADIO_SPEAKERS[line.speaker].name}:
+                                    </span>{' '}
+                                    {line.text}
+                                  </p>
+                                ))}
+                              </div>
+                            ))}
+                            {v.status === 'complete' && (
+                              <p className="text-[10.5px] italic text-amber-100/90 leading-snug">{v.file.revealSummary}</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </section>
             </aside>
           </div>
         </div>

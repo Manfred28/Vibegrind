@@ -64,6 +64,7 @@ import {
   CompiledMawBonuses,
   MawBargainId,
   MawCatalystId,
+  CaseFileDebriefSummary,
   CraftOrbId,
   EternalLightProgressState,
   GamePhase,
@@ -196,6 +197,8 @@ export interface UseWinghoundEngineParams {
     event: 'arrival' | 'snatched' | 'defeated' | 'escaped',
     stolenCount: number
   ) => void;
+  /** Phase 5: records a cleared authored Case File step and returns its debrief block. */
+  recordCaseStepClear?: (contract: BountyContract, frontierLevel: number) => CaseFileDebriefSummary | undefined;
   postRequisitionSlip: (areaLevel: number) => void;
   /**
    * Phase 4 (§8.1): rolls the end-of-run writ table for one cleared stage / Maw depth with the
@@ -310,6 +313,7 @@ export function useWinghoundEngine({
   grantWarrantWrits,
   recordWarrantContractResult,
   recordWarrantRivalEvent,
+  recordCaseStepClear,
   postRequisitionSlip,
   rollStageWarrant,
   recordBountyStrongboxIlvl,
@@ -432,6 +436,8 @@ export function useWinghoundEngine({
   recordWarrantContractResultRef.current = recordWarrantContractResult;
   const recordWarrantRivalEventRef = useRef(recordWarrantRivalEvent);
   recordWarrantRivalEventRef.current = recordWarrantRivalEvent;
+  const recordCaseStepClearRef = useRef(recordCaseStepClear);
+  recordCaseStepClearRef.current = recordCaseStepClear;
   const postRequisitionSlipRef = useRef(postRequisitionSlip);
   postRequisitionSlipRef.current = postRequisitionSlip;
   const rollStageWarrantRef = useRef(rollStageWarrant);
@@ -822,6 +828,7 @@ export function useWinghoundEngine({
             strongboxShards: forfeitedExtras.shards || undefined,
             strongboxSeals: forfeitedExtras.seals || undefined,
             cleared: false,
+            caseFileStep: bountyRun.contract.caseStepId ? true : undefined,
             contractPreserved: retryResult.preserved || undefined,
             attemptsRemaining: retryResult.preserved ? retryResult.attemptsRemaining : undefined,
             variant: bountyRun.contract.variant,
@@ -943,6 +950,8 @@ export function useWinghoundEngine({
           });
           const slightedId = bountyRun.contract.slightedFactionId;
           const slightedLine = slightedId ? getSlightedLine(slightedId) : undefined;
+          // Phase 5: authored Case File step (progress, Scrip, Forge Note, debrief lines).
+          const caseFile = recordCaseStepClearRef.current?.(bountyRun.contract, bountyRun.scaling.frontierLevel);
 
           // 4. Release & permanently commit all Escrow drops + Bounty Spoils + Orbs
           commitBountyEscrowRef.current(
@@ -964,10 +973,12 @@ export function useWinghoundEngine({
             variant: bountyRun.contract.variant,
             factionId: getContractFactionId(bountyRun.contract),
             markName: bountyRun.contract.markName,
-            issuerLine:
-              pickFactionLine(getContractFactionId(bountyRun.contract), 'clear', {
-                markName: bountyRun.contract.markName,
-              }) ?? undefined,
+            issuerLine: caseFile
+              ? undefined
+              : pickFactionLine(getContractFactionId(bountyRun.contract), 'clear', {
+                  markName: bountyRun.contract.markName,
+                }) ?? undefined,
+            caseFile,
             mutatorId: bountyRun.contract.mutatorId,
             mutatorName: mutMeta.name,
             secondaryMutatorId: secondaryMutatorId ?? undefined,
@@ -1860,6 +1871,8 @@ export function useWinghoundEngine({
     toasts,
     bazaarSession,
     activeChatter: radio.activeChatter,
+    /** Calm-space transmissions (e.g. Rook's Tips on the Warrant Board, Phase 5). */
+    enqueueChatter: radio.enqueueChatter,
     dismissChatter: radio.dismissChatter,
     setChatterHeld: radio.setChatterHeld,
     openCampaignMap,

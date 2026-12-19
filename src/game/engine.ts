@@ -8,7 +8,11 @@ import {
   getConvoyPodToolChance,
   getEndlessDarkCombatOrbDropChance,
   getBountyStalkerKindForStage,
+  getBossRushRoundCount,
+  getBossRushRoundHpScale,
   getPrimaryBossKindForStage,
+  MIN_BOSS_RUSH_ROUNDS,
+  resolveForcedSecondaryMutator,
   pickCompatibleSecondaryMutator,
   rollBountyDropItemLevel,
   getContractFactionId,
@@ -44,6 +48,7 @@ import {
 } from './defenseCompiler';
 import { awardFinalMawBossRewards } from './enemies/mawBoss';
 import { updateSunkenApexCustomMove } from './enemies/sunkenApex';
+import { ROOK_RAID_TUNING, ROOK_STALKER_HP_SCALE } from './enemies/rookDuelBoss';
 import { BOSS_DISPLAY_NAMES, isBossKind, VOID_TOUCHED_PREFIX_BOSSES } from './enemies/enemyMeta';
 import { updateBossAimAxis, updateBossCloseQuarters } from './enemies/shared';
 import {
@@ -173,6 +178,7 @@ import {
   MAW_VOID_INVERSION_DEPTH,
 } from './mawUpgrades';
 import {
+  BountyBossKind,
   BountyContract,
   BountyMutatorId,
   BountyRunScaling,
@@ -577,8 +583,25 @@ export class WinghoundEngine {
           maxAttempts: 1 + Math.max(0, options.mawBonuses?.extraBountyAttempts ?? 0),
         }
       : null;
+    if (w.activeBounty) {
+      // Phase 5 authored options: a forced second mutator (capstone) is live from wave 1; a
+      // pre-doubled Heist (Baron step 3) starts with the flare already claimed.
+      const ab0 = w.activeBounty;
+      const forcedSec = resolveForcedSecondaryMutator(ab0.contract);
+      if (forcedSec) {
+        ab0.secondaryMutatorId = forcedSec;
+      }
+      if (ab0.contract.variant === 'black_market_heist' && ab0.contract.heistPreDoubled) {
+        ab0.heistDoubled = true;
+        ab0.heistFlareSpawned = true;
+        if (!ab0.secondaryMutatorId) {
+          ab0.secondaryMutatorId = pickCompatibleSecondaryMutator(ab0.contract.mutatorId);
+        }
+      }
+    }
     if (w.activeBounty?.contract.variant === 'boss_rush') {
-      w.totalStageWaves = 3;
+      // One wave per rush round: 3 for random lineups, 2 for the authored capstone.
+      w.totalStageWaves = getBossRushRoundCount(w.activeBounty.contract);
     } else if (w.activeBounty?.contract.variant === 'convoy_intercept') {
       w.totalStageWaves = 2;
     }
@@ -1372,14 +1395,21 @@ export class WinghoundEngine {
         w.player.esDelayTimer = 0;
       }
       bounty.bossRushStage = waveNum;
-      const rushKinds =
-        bounty.contract.bossRushKinds && bounty.contract.bossRushKinds.length >= 3
+      const roundCount = getBossRushRoundCount(bounty.contract);
+      const rushKinds: BountyBossKind[] =
+        bounty.contract.bossRushKinds && bounty.contract.bossRushKinds.length >= MIN_BOSS_RUSH_ROUNDS
           ? bounty.contract.bossRushKinds
-          : (['boss_zeppelin', 'boss_arachne', 'boss_ignis'] as EnemyKind[]);
+          : ['boss_zeppelin', 'boss_arachne', 'boss_ignis'];
       const bossKind = rushKinds[Math.min(rushKinds.length - 1, waveNum - 1)];
-      const hpScale = waveNum === 1 ? 0.55 : waveNum === 2 ? 0.65 : 0.8;
-      const evoTier = Math.min(2, Math.max(1, Math.ceil((areaLevel - 40) / 10))) as 1 | 2;
-      w.waveBannerText = `TRI-ACE WARRANT · ROUND ${waveNum}/3 (Lv ${areaLevel})`;
+      const hpScale =
+        bounty.contract.bossHpScales?.[bossKind] ?? getBossRushRoundHpScale(waveNum, roundCount);
+      const evoTier =
+        bounty.contract.bossEvolutionTiers?.[bossKind] ??
+        (Math.min(2, Math.max(1, Math.ceil((areaLevel - 40) / 10))) as 1 | 2);
+      w.waveBannerText =
+        roundCount === 3
+          ? `TRI-ACE WARRANT · ROUND ${waveNum}/3 (Lv ${areaLevel})`
+          : `WARRANT NO. 7 · ROUND ${waveNum}/${roundCount} (Lv ${areaLevel})`;
       w.waveBannerTimer = 2.8;
       this.spawnEnemy(
         bossKind,
@@ -1452,13 +1482,38 @@ export class WinghoundEngine {
         }
         w.waveSpawnQueue.push({ kind: escortKind, delay: 1.8, edge: 'left', isElite: true });
         w.waveSpawnQueue.push({ kind: escortKind, delay: 0.9, edge: 'right', isElite: true });
+      } else if (bounty && bounty.contract.rookArc === 'duel') {
+        // "Calloway's Ante" step 3 (Phase 5): the Rook duel replaces the finale boss.
+        w.waveBannerText = `THE DUEL · ROOK CALLOWAY · SABLE LURCHER (Lv ${areaLevel})`;
+        w.waveBannerTimer = 3.2;
+        const duelEdge = resolveOpenEdge(w, Math.random() < 0.5 ? 'left' : 'right');
+        this.spawnEnemy('boss_rook', false, duelEdge, undefined, false, 'Rook Calloway');
+      } else if (bounty && bounty.contract.finaleBossKind) {
+        // Authored finale (Phase 5): e.g. Treasury step 3 sends the Vault King.
+        const finaleKind = bounty.contract.finaleBossKind;
+        w.waveBannerText = `BOUNTY · ${BOSS_DISPLAY_NAMES[finaleKind].toUpperCase()} (Lv ${areaLevel})`;
+        w.waveBannerTimer = 3.0;
+        this.spawnEnemy(
+          finaleKind,
+          false,
+          'top',
+          { x: centerX, y: -115 },
+          false,
+          undefined,
+          Boolean(stage.isEndlessDark && VOID_TOUCHED_PREFIX_BOSSES.has(finaleKind)),
+          finaleKind === 'boss_nyx_void' ? (bounty.contract.bossEvolutionTiers?.boss_nyx_void ?? 2) : undefined
+        );
+        const finaleBoss = w.enemies[w.enemies.length - 1];
+        const finaleScale = bounty.contract.bossHpScales?.[finaleKind];
+        if (finaleBoss && finaleScale) {
+          finaleBoss.hp = Math.max(1, Math.round(finaleBoss.hp * finaleScale));
+          finaleBoss.maxHp = finaleBoss.hp;
+        }
       } else if (bounty && bounty.contract.variant === 'double_boss') {
         const primaryBoss = getPrimaryBossKindForStage(stage.id);
         const companionBoss = bounty.contract.companionBossKind ?? 'boss_nyx_void';
-        const evoTier = Math.min(
-          2,
-          Math.max(1, Math.ceil((areaLevel - 40) / 10))
-        ) as 1 | 2;
+        const evoTier = (bounty.contract.bossEvolutionTiers?.boss_nyx_void ??
+          Math.min(2, Math.max(1, Math.ceil((areaLevel - 40) / 10)))) as 1 | 2 | 3 | 4 | 5;
         w.waveBannerText = `BOUNTY · Twin-Crown Dual Bosses (Lv ${areaLevel})`;
         w.waveBannerTimer = 3.2;
         this.spawnEnemy(
@@ -1587,7 +1642,19 @@ export class WinghoundEngine {
         );
       }
       // Stalker Hunt (Hunter's Mark): warp in an unkillable Stalker Ace mid-wave to harry Barnaby!
-      if (bounty.contract.variant === 'stalker_hunt' && waveNum >= 1) {
+      if (bounty.contract.variant === 'stalker_hunt' && waveNum >= 1 && bounty.contract.rookArc === 'stalker') {
+        // "Calloway's Ante" step 1: Rook himself is the stalker (duel kit, tuned HP, warps out).
+        const sideEdge = resolveOpenEdge(w, waveNum % 2 === 1 ? 'left' : 'right');
+        this.spawnEnemy('boss_rook', false, sideEdge, undefined, false, 'Rook Calloway');
+        const rookStalker = w.enemies[w.enemies.length - 1];
+        if (rookStalker) {
+          rookStalker.isStalker = true;
+          rookStalker.stalkerRetreatTimer = 9.0;
+          rookStalker.hp = Math.max(1, Math.round(rookStalker.hp * ROOK_STALKER_HP_SCALE));
+          rookStalker.maxHp = rookStalker.hp;
+          spawnFloatingText(w, centerX, ab.minY + 95, 'ROOK CALLOWAY INBOUND!', '#FDE047', 1.2);
+        }
+      } else if (bounty.contract.variant === 'stalker_hunt' && waveNum >= 1) {
         const stalkerKind = getBountyStalkerKindForStage(stage.id);
         this.spawnEnemy(
           stalkerKind,
@@ -2553,10 +2620,12 @@ export class WinghoundEngine {
       hasActiveBountyMutator(w, 'bounty_rival') &&
       !bounty.rivalSpawnedThisStage &&
       w.enemies.length > 0 &&
-      ((w.lootDrops.length > 0 && w.stageCombatElapsedSec >= 2.8) ||
-        (w.wave >= 2 && w.stageCombatElapsedSec >= 4.2))
+      ((w.lootDrops.length > 0 && w.stageCombatElapsedSec >= (bounty.contract.rookArc === 'raid' ? 1.6 : 2.8)) ||
+        (w.wave >= 2 && w.stageCombatElapsedSec >= 4.2) ||
+        (bounty.contract.rookArc === 'raid' && w.stageCombatElapsedSec >= 7.5))
     ) {
       bounty.rivalSpawnedThisStage = true;
+      const raid = bounty.contract.rookArc === 'raid';
       const edge: SpawnEdge = Math.random() < 0.5 ? 'left' : 'right';
       const entryX = edge === 'left' ? ab.minX - 28 : ab.maxX + 28;
       const entryY = ab.minY + (ab.maxY - ab.minY) * 0.34;
@@ -2574,8 +2643,10 @@ export class WinghoundEngine {
       const rival = w.enemies[w.enemies.length - 1];
       if (rival) {
         rival.isBountyRival = true;
-        rival.rivalEscapeTimer = 15.0;
-        rival.rivalMaxEscapeTimer = 15.0;
+        // "Calloway's Ante" step 2: a longer, hungrier raid (boosted snatch aggression).
+        const escapeSec = raid ? ROOK_RAID_TUNING.escapeSec : 15.0;
+        rival.rivalEscapeTimer = escapeSec;
+        rival.rivalMaxEscapeTimer = escapeSec;
         // Scale like a hardy mid-sortie ace (comparable to Gilded Baron barge) so stray AoE cannot instagib off-screen
         const rivalBaseHp = getCanonicalEnemyHp(
           'treasure_cat',
@@ -2584,10 +2655,11 @@ export class WinghoundEngine {
           false,
           false
         );
-        rival.hp = Math.max(rival.hp, Math.round(rivalBaseHp * 1.15));
+        rival.hp = Math.max(rival.hp, Math.round(rivalBaseHp * (raid ? ROOK_RAID_TUNING.hpMult : 1.15)));
         rival.maxHp = rival.hp;
         rival.radius = 30;
-        rival.fireCooldown = 1.6;
+        rival.fireCooldown = raid ? ROOK_RAID_TUNING.firstVolleySec : 1.6;
+        if (raid) rival.rivalRaid = true;
         rival.spawnWardTimer = 2.2;
         rival.spawnWardMax = 2.2;
         soundEngine.playWarrantStamp();
@@ -3092,7 +3164,9 @@ export class WinghoundEngine {
         const dxR = targetX - e.x;
         const dyR = targetY - e.y;
         const distR = Math.hypot(dxR, dyR);
-        const spd = e.rivalEscapeTimer <= 0 ? 340 : chasingDropIdx >= 0 ? 235 : 205;
+        const spd =
+          (e.rivalEscapeTimer <= 0 ? 340 : chasingDropIdx >= 0 ? 235 : 205) *
+          (e.rivalRaid ? ROOK_RAID_TUNING.speedMult : 1);
         if (distR > 4) {
           e.vx = (dxR / distR) * spd;
           e.vy = (dyR / distR) * spd;
@@ -3112,7 +3186,7 @@ export class WinghoundEngine {
         ) {
           e.fireCooldown -= dt;
           if (e.fireCooldown <= 0) {
-            e.fireCooldown = 2.05;
+            e.fireCooldown = e.rivalRaid ? ROOK_RAID_TUNING.volleySec : 2.05;
             e.recoilTimer = 0.18;
             const atk = getScaledEnemyAttack('siamese_needle', e.level, true);
             const projSpd = Math.min(370, 325 + e.level * 1.4);
@@ -3168,7 +3242,8 @@ export class WinghoundEngine {
       }
 
       // 360° arena: top-anchored bosses track Barnaby's bearing for curtains and punish parking above / on the hull.
-      if (handler.isBoss && !e.isMiniboss) {
+      // Rook (`boss_rook`) roams and tracks his own bearing; he is never top-anchored.
+      if (handler.isBoss && !e.isMiniboss && e.kind !== 'boss_rook') {
         updateBossAimAxis(e, w, dt);
         if (!e.phaseSetpieceActive && (e.invulnTimer ?? 0) <= 0) {
           updateBossCloseQuarters(e, w, dt, canFire);
@@ -3293,6 +3368,7 @@ export class WinghoundEngine {
       // Check direct collision with Barnaby's composite fuselage + wings hitbox
       if (
         handler.dealsBodyCollisionDamage &&
+        !e.rook?.intangible &&
         p.invulnTimer <= 0 &&
         Math.hypot(p.x - e.x, p.y - e.y) < e.radius * 0.84 + PLAYER_BODY_CONTACT_RADIUS
       ) {
@@ -3521,7 +3597,7 @@ export class WinghoundEngine {
           w,
           e.x,
           e.y - 36,
-          `BOSS ${w.wave}/3 DOWN · NEXT ACE INBOUND!`,
+          `BOSS ${w.wave}/${w.totalStageWaves} DOWN · NEXT ACE INBOUND!`,
           '#FDE047',
           1.3
         );
@@ -4171,6 +4247,8 @@ export class WinghoundEngine {
                   (w.activeBounty.convoyPodsTotal ?? 0) > 0
                     ? w.activeBounty.convoyPodsTotal
                     : undefined,
+                bossRushRounds:
+                  w.activeBounty.contract.variant === 'boss_rush' ? w.totalStageWaves : undefined,
                 bossRushStage:
                   w.activeBounty.contract.variant === 'boss_rush'
                     ? w.activeBounty.bossRushStage || w.wave

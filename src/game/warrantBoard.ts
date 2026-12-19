@@ -265,16 +265,20 @@ export interface RankPerk {
   detail: string;
 }
 
-/** Shared rank unlocks (§3.2). Case Files arrive in Phase 5. */
+/** Shared rank unlocks (§3.2), Case File parts included (Phase 5). */
 export const SHARED_RANK_PERKS: readonly RankPerk[] = [
   { rank: 1, label: 'Contracts on writs', detail: 'This issuer appears on your writs.' },
   {
     rank: 2,
-    label: 'Personal dossiers',
-    detail: 'Dossiers gain a second, more personal line. (Case File part 1 arrives in a later update.)',
+    label: 'Case File, part 1',
+    detail: "Posts part 1 of this issuer's Case File. Dossiers gain a second, more personal line.",
   },
-  { rank: 3, label: 'Faction Counter', detail: "Opens this issuer's counter on the Warrant Board." },
-  { rank: 4, label: '2 advertised tools', detail: 'Contracts from this issuer advertise 2 guaranteed tools instead of 1.' },
+  { rank: 3, label: 'Counter + Case File part 2', detail: "Opens this issuer's counter and posts Case File part 2." },
+  {
+    rank: 4,
+    label: 'Case File finale + 2 tools',
+    detail: 'Posts the Case File finale (a page of Buster\'s Forge Notes). Contracts advertise 2 guaranteed tools.',
+  },
   { rank: 5, label: 'Signature perk', detail: "Unlocks this issuer's signature perk." },
 ];
 
@@ -396,7 +400,17 @@ export interface RollOffersParams {
    * When any are present, a writ's offers spread across the eligible pillars.
    */
   pillarStageIds?: { maw?: readonly string[]; light?: readonly string[] };
+  /**
+   * Factions with a posted or active authored Case File step (Phase 5, §4.1): their step is
+   * offered on its own, so writs skip them (keeping at least 2 offers on a writ).
+   */
+  excludeFactionIds?: readonly FactionId[];
 }
+
+/** Rook's Tips (§5.3a): after his arc, every Nth unsealed writ gets an extra offer. */
+export const ROOK_TIP_INTERVAL = 5;
+/** Writs never drop below this many offers when Case File factions are excluded. */
+export const MIN_OFFERS_WITH_EXCLUSIONS = 2;
 
 function shuffled<T>(items: readonly T[], rng: () => number): T[] {
   const out = [...items];
@@ -433,7 +447,19 @@ export function rollWritOffers(
 ): { offers: BountyContract[]; winbackApplied: boolean; contested: boolean } {
   const rng = params.rng ?? Math.random;
   const count = getOffersPerWrit(board);
-  const factions = shuffled(ALL_FACTION_IDS, rng).slice(0, Math.min(count, ALL_FACTION_IDS.length));
+  const excluded = new Set(params.excludeFactionIds ?? []);
+  let factions: FactionId[];
+  if (excluded.size === 0) {
+    factions = shuffled(ALL_FACTION_IDS, rng).slice(0, Math.min(count, ALL_FACTION_IDS.length));
+  } else {
+    const open = shuffled(ALL_FACTION_IDS.filter((f) => !excluded.has(f)), rng);
+    const topUp = shuffled(ALL_FACTION_IDS.filter((f) => excluded.has(f)), rng);
+    const want = Math.min(count, ALL_FACTION_IDS.length);
+    factions = open.slice(0, want);
+    while (factions.length < Math.min(want, MIN_OFFERS_WITH_EXCLUSIONS) && topUp.length > 0) {
+      factions.push(topUp.shift() as FactionId);
+    }
+  }
   const offers: BountyContract[] = [];
   const usedStages: string[] = [];
   let winbackApplied = false;
@@ -534,8 +560,51 @@ function advanceWinback(
   return remaining > 0 ? { ...winback, writsRemaining: remaining } : undefined;
 }
 
+/**
+ * Rook's Tips (§5.3a): one extra offer from a random faction (preferring one not already on the
+ * writ), never contested and never authored. Respects the 5-offer hard cap.
+ */
+export function rollRookTipOffer(
+  board: WarrantBoardState,
+  params: RollOffersParams,
+  existing: readonly BountyContract[]
+): BountyContract | null {
+  if (existing.length >= MAX_OFFERS_PER_WRIT) return null;
+  const rng = params.rng ?? Math.random;
+  const onWrit = new Set(existing.map((o) => o.factionId ?? 'post'));
+  const fresh = ALL_FACTION_IDS.filter((f) => !onWrit.has(f));
+  const pool = fresh.length > 0 ? fresh : [...ALL_FACTION_IDS];
+  const factionId = pool[Math.floor(rng() * pool.length)] ?? 'post';
+  const darkPool = getDarkContractStageIds(params.clearedStageIds);
+  const allStages = [...darkPool, ...(params.pillarStageIds?.maw ?? []), ...(params.pillarStageIds?.light ?? [])];
+  const offer = createBountyContract(allStages, params.activeBounties, {
+    factionId,
+    advertisedTools: pickAdvertisedTools(factionId, getAdvertisedToolCountForRank(getFactionRank(board, factionId)), rng),
+    excludeStageIds: existing.map((o) => o.stageId),
+    forcedVariant: params.forcedVariant,
+    allowReplaceWhenForced: true,
+    maxActiveBounties: 99,
+    rng,
+  });
+  if (!offer) return null;
+  offer.rookTip = true;
+  offer.offerLine =
+    pickFactionPillarLine(factionId, getBountyPillarForStageId(offer.stageId), 'offer', {
+      markName: offer.markName,
+      rng,
+    }) ?? undefined;
+  return offer;
+}
+
 export type UnsealResult =
-  | { ok: true; board: WarrantBoardState; writ: PendingWrit; contested: boolean }
+  | {
+      ok: true;
+      board: WarrantBoardState;
+      writ: PendingWrit;
+      contested: boolean;
+      /** Set when Rook's Tips added an offer to this writ (the caller plays his radio line). */
+      rookTip?: { factionId: FactionId; markName?: string };
+    }
   | { ok: false; reason: 'no_sealed_writs' | 'no_eligible_stages'; board: WarrantBoardState };
 
 /** Unseals one Sealed Writ: rolls its offers and keeps them pending on the writ (§4.1). */
@@ -543,18 +612,31 @@ export function unsealWrit(board: WarrantBoardState, params: RollOffersParams): 
   if (board.sealedWrits <= 0) return { ok: false, reason: 'no_sealed_writs', board };
   const rolled = rollWritOffers(board, params);
   if (rolled.offers.length === 0) return { ok: false, reason: 'no_eligible_stages', board };
-  const writ: PendingWrit = { id: nextWritId(), offers: rolled.offers, createdAt: Date.now() };
+  // Rook's Tips (§5.3a): post-arc, every 5th unsealed writ gets an extra offer.
+  const writsSinceTip = board.rival.writsSinceTip + 1;
+  let tip: BountyContract | null = null;
+  if (board.rival.arcComplete && writsSinceTip >= ROOK_TIP_INTERVAL) {
+    tip = rollRookTipOffer(board, params, rolled.offers);
+  }
+  const offers = tip ? [...rolled.offers, tip] : rolled.offers;
+  const writ: PendingWrit = { id: nextWritId(), offers, createdAt: Date.now() };
   const next: WarrantBoardState = {
     ...board,
     sealedWrits: board.sealedWrits - 1,
     pendingWrits: [...board.pendingWrits, writ],
     totalWritsUnsealed: board.totalWritsUnsealed + 1,
-    rival: { ...board.rival, writsSinceTip: board.rival.writsSinceTip + 1 },
+    rival: { ...board.rival, writsSinceTip: tip ? 0 : writsSinceTip },
   };
   const winback = advanceWinback(board.winback, rolled.winbackApplied);
   if (winback) next.winback = winback;
   else delete next.winback;
-  return { ok: true, board: next, writ, contested: rolled.contested };
+  return {
+    ok: true,
+    board: next,
+    writ,
+    contested: rolled.contested,
+    ...(tip ? { rookTip: { factionId: tip.factionId ?? 'post', markName: tip.markName } } : {}),
+  };
 }
 
 /** Adds a writ with pre-rolled offers directly (dev tools: force a contract type). */

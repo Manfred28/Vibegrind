@@ -638,7 +638,9 @@ export type EnemyKind =
   | 'boss_nyx_void'
   | 'boss_maw_leviathan'
   | 'boss_solarius_light'
-  | 'boss_vault_king';
+  | 'boss_vault_king'
+  /** Rook Calloway's Sable Lurcher: the roaming "Calloway's Ante" duel boss (Phase 5). */
+  | 'boss_rook';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -1217,7 +1219,55 @@ export interface EnemyUnit {
   rivalEscapeTimer?: number;
   rivalMaxEscapeTimer?: number;
   rivalChasingLootId?: number;
+  /** "Calloway's Ante" step 2: boosted snatch aggression (faster, longer stay, quicker volleys). */
+  rivalRaid?: boolean;
   tetherPartnerId?: number;
+  /** Rook Calloway duel state (`boss_rook`, Phase 5). See `enemies/rookDuelBoss.ts`. */
+  rook?: RookDuelState;
+}
+
+/** One telegraphed strafing lane (a strip of width `halfWidth * 2` from A to B). */
+export interface RookLane {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  halfWidth: number;
+}
+
+/** A decoy crate Rook drops in Phase 1; it bursts into a needle ring when he dives through it. */
+export interface RookDecoyCrate {
+  x: number;
+  y: number;
+  /** Seconds until it bursts on its own if Rook never reaches it. */
+  fuse: number;
+  maxFuse: number;
+}
+
+export interface RookDuelState {
+  mode: 'enter' | 'prowl' | 'dive_tell' | 'dive' | 'lane_tell' | 'strafe' | 'regroup';
+  /** Seconds left in the current mode. */
+  timer: number;
+  modeMax: number;
+  /** Prowl orbit angle around the arena centre. */
+  orbit: number;
+  /** Current dive line (edge entry -> through the locked target -> out the far edge). */
+  dive?: { edge: SpawnEdge; ax: number; ay: number; bx: number; by: number; t: number; dur: number };
+  /** Dives left in the current chain. */
+  divesLeft: number;
+  lanes: RookLane[];
+  laneIndex: number;
+  /** Strafe progress along the current lane, 0..1. */
+  laneT: number;
+  decoys: RookDecoyCrate[];
+  /** Attack cycle counter (drives the phase's pattern order). */
+  cycle: number;
+  /** Seconds between aimed card volleys while prowling. */
+  volleyTimer: number;
+  /** True while repositioning off-screen: no body contact (never an untelegraphed ram). */
+  intangible: boolean;
+  /** Increments with every new dive or lane telegraph (boss-audit reads it). */
+  tellSerial: number;
 }
 
 export interface VolatileBlastHazard {
@@ -1429,7 +1479,8 @@ export type EngineActBossKind =
   | 'boss_nyx_void'
   | 'boss_maw_leviathan'
   | 'boss_solarius_light'
-  | 'boss_vault_king';
+  | 'boss_vault_king'
+  | 'boss_rook';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
