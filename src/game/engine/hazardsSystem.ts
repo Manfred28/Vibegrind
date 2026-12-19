@@ -1102,7 +1102,8 @@ export function updateHaloMines(
         const dx = p.x - m.x;
         const dy = p.y - m.y;
         const dist = Math.hypot(dx, dy);
-        if (Math.abs(dist - m.currentRadius) <= m.ringThickness * 0.5 + PLAYER_HITBOX_RADIUS) {
+        const inCenterSafe = (m.centerSafeRadius ?? 0) > 0 && dist <= (m.centerSafeRadius ?? 0);
+        if (!inCenterSafe && Math.abs(dist - m.currentRadius) <= m.ringThickness * 0.5 + PLAYER_HITBOX_RADIUS) {
           const ang = Math.atan2(dy, dx);
           let diff = ang - m.gapAngle;
           while (diff > Math.PI) diff -= Math.PI * 2;

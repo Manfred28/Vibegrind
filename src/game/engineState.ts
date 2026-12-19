@@ -973,8 +973,10 @@ export interface HaloMineHazard {
   ringThickness: number;
   /** Center angle of the walkable safe breach gap in radians. */
   gapAngle: number;
-  /** Half-angle width of the safe breach gap (radians, e.g. ~0.45-0.58 rad). */
+  /** Half-angle width of the safe breach gap (radians, e.g. ~0.45-0.72 rad). */
   gapHalfAngle: number;
+  /** Optional small safe zone radius in the very middle of the ring ("eye of the snare"). */
+  centerSafeRadius?: number;
   damage: number;
   accuracy: number;
   isBoss?: boolean;
