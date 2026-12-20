@@ -1,4 +1,4 @@
-import { RefreshCw, Wrench } from 'lucide-react';
+import { RefreshCw, Shuffle, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import {
   BARON_BAZAAR_BACKDROP_URL,
@@ -8,17 +8,23 @@ import {
   SalvageScope,
 } from '../game/bazaar';
 import { MAX_ACTIVE_BOUNTIES } from '../game/bounties';
+import { getTotalCraftOrbCount } from '../game/craftOrbs';
+import { SWAP_TABLE_MIN_TOOLS_TO_SHOW, type SwapOffer, type SwapRequest } from '../game/swapTable';
 import {
   BazaarSpeechEvent,
   getBazaarRumorLine,
   PortraitMood,
   pickBazaarSpeechLine,
 } from '../game/radioChatter';
+import { BOUNTY_SPOTLIGHT_COPY } from '../game/tutorialCopy';
 import {
+  CraftOrbInventory,
+  ForgeNoteId,
   ModuleItem,
   PowerCubeItem,
   WeaponItem,
 } from '../game/types';
+import { SwapTableModal } from './SwapTableModal';
 import { BazaarOfferCard } from './bazaar/BazaarOfferCard';
 import { BazaarSalvagePanel } from './bazaar/BazaarSalvagePanel';
 import { BountySealIcon } from './BountySealIcon';
@@ -31,6 +37,9 @@ interface BazaarModalProps {
   brassScrip: number;
   activeBountiesCount: number;
   maxActiveBounties?: number;
+  /** Sealed + pending writs held (Warrant Board cap applies to purchases, §4.1). */
+  heldWrits?: number;
+  maxHeldWrits?: number;
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
   cargo: ModuleItem[];
@@ -54,6 +63,11 @@ interface BazaarModalProps {
   showBountyShopTutorial?: boolean;
   onDismissBountyShopTutorial?: () => void;
   onSkipBountyTutorial?: () => void;
+  /** Swap Table (Forge v2 §6.3): shown once the player owns 3+ Forge Tools. */
+  craftOrbs?: CraftOrbInventory;
+  forgeNotes?: readonly ForgeNoteId[];
+  preferredClient?: boolean;
+  onForgeSwap?: (offer: SwapOffer, request: SwapRequest) => { ok: boolean; message: string };
 }
 
 const STAR_GLINTS: ReadonlyArray<{
@@ -86,6 +100,8 @@ export function BazaarModal({
   brassScrip,
   activeBountiesCount,
   maxActiveBounties = MAX_ACTIVE_BOUNTIES,
+  heldWrits = 0,
+  maxHeldWrits = 5,
   weapons,
   equippedWeapon,
   cargo,
@@ -106,8 +122,16 @@ export function BazaarModal({
   showBountyShopTutorial = false,
   onDismissBountyShopTutorial,
   onSkipBountyTutorial,
+  craftOrbs,
+  forgeNotes = [],
+  preferredClient = false,
+  onForgeSwap,
 }: BazaarModalProps) {
   const [activeTab, setActiveTab] = useState<'shelves' | 'salvage'>('shelves');
+  const [swapOpen, setSwapOpen] = useState(false);
+  const showSwapTable =
+    Boolean(craftOrbs && onForgeSwap) &&
+    getTotalCraftOrbCount(craftOrbs!) >= SWAP_TABLE_MIN_TOOLS_TO_SHOW;
   const [backdropFailed, setBackdropFailed] = useState(false);
   const [baronLine, setBaronLine] = useState<string>(() =>
     pickBazaarSpeechLine('open')
@@ -144,10 +168,11 @@ export function BazaarModal({
     sayBaron(offer.isSpecialDeal ? 'buy_special' : 'buy');
   };
 
+  const writCaseFull = heldWrits >= maxHeldWrits;
   const handleBuyWarrant = () => {
     const warrant = session.warrantOffer;
     if (!warrant || warrant.purchased || !onBuyWarrant) return;
-    if (activeBountiesCount >= maxActiveBounties) return;
+    if (writCaseFull) return;
     if (brassScrip < warrant.price) {
       sayBaron('broke');
       return;
@@ -305,6 +330,18 @@ export function BazaarModal({
                   )}
                 </button>
 
+                {showSwapTable && (
+                  <button
+                    type="button"
+                    onClick={() => setSwapOpen(true)}
+                    title="Trade unwanted Forge Tools with the Baron"
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap bg-[#171E2D]/95 hover:bg-[#222C42] border-[#D4A048]/50 hover:border-[#F5B041] text-[#F4EFE6] cursor-pointer"
+                  >
+                    <Shuffle className="w-3.5 h-3.5 text-[#F5B041]" />
+                    <span>Swap Table</span>
+                  </button>
+                )}
+
                 {/* Shelves / Quick Salvage Switch */}
                 <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0B0F19]/92 border border-[#283142]">
                   <button
@@ -381,7 +418,7 @@ export function BazaarModal({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-display text-sm font-bold text-[#F4EFE6]">
-                          Sealed Bounty Warrant
+                          Sealed Writ
                         </span>
                         {session.warrantOffer.price === 0 &&
                           !session.warrantOffer.purchased && (
@@ -390,11 +427,11 @@ export function BazaarModal({
                             </span>
                           )}
                         <span className="text-[10.5px] font-mono-tabular uppercase tracking-wide text-rose-300">
-                          Endless Dark Exclusive · {activeBountiesCount}/{maxActiveBounties} Active
+                          Endless Dark Exclusive · Writs {heldWrits}/{maxHeldWrits} · {activeBountiesCount}/{maxActiveBounties} Active
                         </span>
                       </div>
                       <p className="text-xs text-[#CBD5E1] mt-0.5 leading-snug">
-                        Stamps a 1-attempt Bounty Contract onto a cleared stage for bonus Craft Orbs &amp; 2–4 high-tier drops (Escrow: loot is only kept if you clear the run).
+                        Adds a writ to your Warrant Board. Unseal it on the Campaign Map to choose 1 of 3 contracts, each advertising a guaranteed Forge tool plus 2–4 high-tier drops (strongbox: kept only if you clear the run).
                       </p>
                     </div>
                   </div>
@@ -402,13 +439,13 @@ export function BazaarModal({
                     type="button"
                     disabled={
                       session.warrantOffer.purchased ||
-                      activeBountiesCount >= maxActiveBounties
+                      writCaseFull
                     }
                     onClick={handleBuyWarrant}
                     className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                       session.warrantOffer.purchased
                         ? 'bg-[#1D2432] border border-emerald-400/45 text-emerald-300 cursor-not-allowed'
-                        : activeBountiesCount >= maxActiveBounties
+                        : writCaseFull
                           ? 'bg-[#1D2432] border border-[#334155] text-[#9AA5B8] cursor-not-allowed'
                           : session.warrantOffer.price === 0
                             ? 'bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/70 text-[#FFFBEB] cursor-pointer'
@@ -418,19 +455,19 @@ export function BazaarModal({
                     }`}
                   >
                     {session.warrantOffer.purchased ? (
-                      <span>Warrant Stamped</span>
-                    ) : activeBountiesCount >= maxActiveBounties ? (
-                      <span>Max {maxActiveBounties} Active</span>
+                      <span>Writ Added to Board</span>
+                    ) : writCaseFull ? (
+                      <span>Writ Case Full ({maxHeldWrits})</span>
                     ) : session.warrantOffer.price === 0 ? (
                       <>
-                        <span>Claim Warrant</span>
+                        <span>Claim Writ</span>
                         <span className="font-mono-tabular font-bold uppercase text-[#FEF08A]">
                           FREE
                         </span>
                       </>
                     ) : (
                       <>
-                        <span>Buy Warrant</span>
+                        <span>Buy Writ</span>
                         <span className="inline-flex items-center gap-1 font-mono-tabular text-[#FDE047]">
                           <BrassScripIcon size={13} />
                           {session.warrantOffer.price.toLocaleString()}
@@ -497,31 +534,40 @@ export function BazaarModal({
       </div>
 
       {/* BOUNTY WARRANT SHOP TUTORIAL (First Endless Dark Bazaar) */}
-      <SpotlightTutorialOverlay
-        active={
-          showBountyShopTutorial &&
-          Boolean(session.warrantOffer) &&
-          activeTab === 'shelves'
-        }
-        targetSelector='[data-tutorial-target="bazaar-warrant-offer"]'
-        stepLabel="Endless Dark · Bounty Warrants"
-        title={
+      {(() => {
+        const writCopy =
           session.warrantOffer?.price === 0
-            ? 'Your First Bounty Warrant Is Free!'
-            : 'Sealed Bounty Warrants'
-        }
-        body={
-          session.warrantOffer?.price === 0
-            ? "The Baron is giving you your first Sealed Bounty Warrant for free. Bounty Warrants stamp a high-stakes contract onto a cleared stage — they're the premier way to farm Craft Orbs and 2–4 high-iLvl drops with exclusive Sky Warden odds. Claim it now and it will be highlighted on your Campaign Chart after this run."
-            : "Bounty Warrants stamp a high-stakes contract onto a cleared stage. They are the premier way to farm Craft Orbs and 2–4 high-iLvl drops with exclusive Sky Warden odds — after this run, you'll see active Bounties highlighted on your Campaign Chart."
-        }
-        detailNote="Locked loadout · 1 attempt: all drops and Scrip collected during a Bounty are held in Escrow and are ONLY kept if you clear the run. Defeat or retreat forfeits all Escrow loot."
-        ctaLabel="Got It"
-        onCta={() => onDismissBountyShopTutorial?.()}
-        onSkip={() => (onSkipBountyTutorial ?? onDismissBountyShopTutorial)?.()}
-        accent="rose"
-        zIndexClass="z-50"
-      />
+            ? BOUNTY_SPOTLIGHT_COPY.bazaarFreeWrit
+            : BOUNTY_SPOTLIGHT_COPY.bazaarPaidWrit;
+        return (
+          <SpotlightTutorialOverlay
+            active={
+              showBountyShopTutorial &&
+              Boolean(session.warrantOffer) &&
+              activeTab === 'shelves'
+            }
+            targetSelector='[data-tutorial-target="bazaar-warrant-offer"]'
+            stepLabel={writCopy.stepLabel}
+            title={writCopy.title}
+            body={writCopy.body}
+            detailNote={writCopy.detailNote}
+            ctaLabel={writCopy.ctaLabel}
+            onCta={() => onDismissBountyShopTutorial?.()}
+            onSkip={() => (onSkipBountyTutorial ?? onDismissBountyShopTutorial)?.()}
+            accent="rose"
+            zIndexClass="z-50"
+          />
+        );
+      })()}
+      {swapOpen && craftOrbs && onForgeSwap && (
+        <SwapTableModal
+          craftOrbs={craftOrbs}
+          notes={forgeNotes}
+          preferredClient={preferredClient}
+          onSwap={onForgeSwap}
+          onClose={() => setSwapOpen(false)}
+        />
+      )}
     </div>
   );
 }

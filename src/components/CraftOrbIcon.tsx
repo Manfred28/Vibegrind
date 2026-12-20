@@ -162,6 +162,38 @@ export const CraftOrbIcon: React.FC<CraftOrbIconProps> = ({
     );
   }
 
+  if (orbId === 'graft') {
+    // Graft Torch: teal splice flame joining two brass plates
+    return (
+      <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+        <circle cx="16" cy="16" r="13.5" fill="#0F2220" stroke="#5EEAD4" strokeWidth="1.8" />
+        <rect x="6.5" y="17" width="8.5" height="6" rx="1.2" fill="#8A6A2E" stroke="#FDE68A" strokeWidth="1.2" />
+        <rect x="17" y="17" width="8.5" height="6" rx="1.2" fill="#8A6A2E" stroke="#FDE68A" strokeWidth="1.2" />
+        <path
+          d="M16 6.5C18.4 9.6 20 11.8 20 14.2C20 16.4 18.2 18.2 16 18.2C13.8 18.2 12 16.4 12 14.2C12 11.8 13.6 9.6 16 6.5Z"
+          fill="#14B8A6"
+          stroke="#CCFBF1"
+          strokeWidth="1.2"
+        />
+        <path d="M16 10.4C17.2 12.1 17.9 13.2 17.9 14.4C17.9 15.5 17 16.3 16 16.3C15 16.3 14.1 15.5 14.1 14.4C14.1 13.2 14.8 12.1 16 10.4Z" fill="#F0FDFA" />
+        <path d="M15 20H17" stroke="#FEF08A" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (orbId === 'infusion_core') {
+    // Infusion Core: fuchsia core in a brass cage with an upward chevron
+    return (
+      <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+        <circle cx="16" cy="16" r="13.5" fill="#200F24" stroke="#F0ABFC" strokeWidth="1.8" />
+        <circle cx="16" cy="16" r="8.6" stroke="#D4A048" strokeWidth="1.4" />
+        <path d="M16 7.4V24.6M7.4 16H24.6" stroke="#D4A048" strokeWidth="1" strokeDasharray="2 2" />
+        <circle cx="16" cy="16" r="5" fill="#A21CAF" stroke="#FDE68A" strokeWidth="1.3" />
+        <path d="M13.4 17.4L16 14.6L18.6 17.4" stroke="#FFFBEB" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
   // lock_upgrade_mod — Rivet-Seal Forge: crimson-brass riveted lock with ascending spark
   return (
     <svg

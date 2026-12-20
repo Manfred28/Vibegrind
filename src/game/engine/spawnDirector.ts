@@ -226,6 +226,13 @@ function pushOutOfHud(x: number, y: number): { x: number; y: number } {
  * came from (so it doesn't fly through him to reach the far side), clamped inside the arena
  * and outside the HUD corners.
  */
+export const HIGH_ALTITUDE_STANDOFF_MULT = 1.15;
+
+/** Standoff radius multiplier for the active arena (1.15 in High-Altitude Theater, else 1). */
+export function getStandoffRangeMult(world: Pick<EngineWorldState, 'arenaBounds'>): number {
+  return world.arenaBounds.kind === 'high_altitude' ? HIGH_ALTITUDE_STANDOFF_MULT : 1;
+}
+
 export function pickStandoffPoint(
   world: EngineWorldState,
   fromX: number,
@@ -238,6 +245,10 @@ export function pickStandoffPoint(
 ): { x: number; y: number } {
   const p = world.player;
   const inner = getArenaInnerRect(world);
+  // High-Altitude Theater: thin air, long sightlines; formations hold farther out.
+  const rangeMult = getStandoffRangeMult(world);
+  minR *= rangeMult;
+  maxR *= rangeMult;
   const baseAng = bearing ?? Math.atan2(fromY - p.y, fromX - p.x);
   const firstJitter = bearing === undefined ? 1.1 : SQUAD_BEARING_JITTER * 2;
   let best = { x: (inner.minX + inner.maxX) * 0.5, y: (inner.minY + inner.maxY) * 0.5 };
@@ -351,31 +362,63 @@ export function legacyTopYToStandoffRadius(topTargetY: number): number {
   return Math.max(200, Math.min(420, 210 + (330 - topTargetY) * 0.75));
 }
 
-/** Clamps a unit's next X to the arena once its entry window has elapsed. */
+/**
+ * One-way entry clamp: while a unit is still outside `[minBound, maxBound]`, allow inward
+ * progress without snapping when `entrySec` elapses, and prevent retreating further outward.
+ * Once inside `[minBound, maxBound]`, clamp normally so the unit stays in the arena.
+ */
+export function clampEnteringAxis(
+  next: number,
+  prev: number,
+  minBound: number,
+  maxBound: number
+): number {
+  if (prev < minBound) {
+    return next < prev ? prev : Math.min(next, maxBound);
+  }
+  if (prev > maxBound) {
+    return next > prev ? prev : Math.max(next, minBound);
+  }
+  return Math.max(minBound, Math.min(maxBound, next));
+}
+
+/** Clamps a unit's next X to the arena smoothly (never snapping an entering unit inward). */
 export function clampArenaX(
   world: EngineWorldState,
   stateTimer: number,
   nextX: number,
   entrySec: number,
-  margin: number
+  margin: number,
+  prevX?: number
 ): number {
-  if (stateTimer <= entrySec) return nextX;
   const ab = world.arenaBounds;
-  return Math.max(ab.minX + margin, Math.min(ab.maxX - margin, nextX));
+  const minX = ab.minX + margin;
+  const maxX = ab.maxX - margin;
+  if (prevX !== undefined) {
+    return clampEnteringAxis(nextX, prevX, minX, maxX);
+  }
+  if (stateTimer <= entrySec) return nextX;
+  return Math.max(minX, Math.min(maxX, nextX));
 }
 
-/** Clamps a unit's next Y to the arena once its entry window has elapsed. */
+/** Clamps a unit's next Y to the arena smoothly (never snapping an entering unit inward). */
 export function clampArenaY(
   world: EngineWorldState,
   stateTimer: number,
   nextY: number,
   entrySec: number,
   marginTop: number,
-  marginBottom = marginTop
+  marginBottom = marginTop,
+  prevY?: number
 ): number {
-  if (stateTimer <= entrySec) return nextY;
   const ab = world.arenaBounds;
-  return Math.max(ab.minY + marginTop, Math.min(ab.maxY - marginBottom, nextY));
+  const minY = ab.minY + marginTop;
+  const maxY = ab.maxY - marginBottom;
+  if (prevY !== undefined) {
+    return clampEnteringAxis(nextY, prevY, minY, maxY);
+  }
+  if (stateTimer <= entrySec) return nextY;
+  return Math.max(minY, Math.min(maxY, nextY));
 }
 
 /** True when a point is inside the visible arena with the given inset (for "can fire" gates). */

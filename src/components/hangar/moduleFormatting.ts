@@ -1,3 +1,4 @@
+import { MASTERWORK_GLYPH } from '../../game/defenseCatalog';
 import { ModuleItem, ModuleKind } from '../../game/types';
 
 export type DragOrdnancePayload =
@@ -59,6 +60,10 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push('Twin Sweeping Clap');
     } else if (mod.bellowsMaxRadius && mod.bellowsMaxRadius > 0) {
       coreLines.push('Expanding Acid Cloud');
+    } else if (mod.ballZapInterval && mod.ballZapInterval > 0) {
+      coreLines.push(
+        `Storm Orb (Zap ×${mod.ballZapTargets ?? 2} · ${mod.ballZapRange ?? 120}px · Max ${mod.ballMaxActive ?? 3})`
+      );
     } else if (mod.waspSwarmCount && mod.waspSwarmCount > 0) {
       coreLines.push(`${mod.waspSwarmCount}× Acid Swarmers`);
     } else if (mod.mineTriggerRadius && mod.mineTriggerRadius > 0) {
@@ -126,11 +131,14 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
         `Fracture ${mod.fractureDuration}s (+${Math.round(mod.fractureBonusMult * 100)}% Dmg Taken)`
       );
     }
+    if (mod.chargeOnHit && mod.chargeOnHit > 0) {
+      coreLines.push(`+${mod.chargeOnHit} Charge (Crits Discharge)`);
+    }
     if (mod.rimeStacksOnHit && mod.rimeStacksOnHit > 0) {
-      coreLines.push(`+${mod.rimeStacksOnHit} Rime (5× or Crit Shatter)`);
+      coreLines.push(`+${mod.rimeStacksOnHit} Chill (5× Freezes; Bosses Frostbound)`);
     }
     if (mod.rimeFractureCount && mod.rimeFractureCount > 0) {
-      coreLines.push(`Fractures ×${mod.rimeFractureCount} vs Rimed`);
+      coreLines.push(`Fractures ×${mod.rimeFractureCount} on Freeze/Shatter`);
     }
     if (mod.corrosiveStacksOnHit && mod.corrosiveStacksOnHit > 0) {
       coreLines.push(`+${mod.corrosiveStacksOnHit} Corroded (+3%/stk Vuln & Acid)`);
@@ -214,11 +222,13 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
         `+${mod.staticChainJumps} Static Arcs (${Math.round((mod.staticChainDamageMult ?? 0.4) * 100)}% Dmg)`
       );
     }
+    if (mod.chargeOnHit && mod.chargeOnHit > 0) {
+      coreLines.push(`+${mod.chargeOnHit} Charge (Crits Discharge)`);
+    }
     if (mod.rimeStacksOnHit && mod.rimeStacksOnHit > 0) {
-      const bonusPct = Math.round((mod.shatterBonusMult ?? 0) * 100);
-      const shardTxt = mod.shatterSplintersAdd ? ` · +${mod.shatterSplintersAdd} Shards` : '';
+      const shardTxt = mod.shatterSplintersAdd ? ` · +${mod.shatterSplintersAdd} Ice Shards` : '';
       coreLines.push(
-        `+${mod.rimeStacksOnHit} Rime (${bonusPct > 0 ? `+${bonusPct}% ` : ''}Shatter${shardTxt})`
+        `+${mod.rimeStacksOnHit} Chill (5× Freezes${shardTxt})`
       );
     }
     if (mod.corrosiveStacksOnHit && mod.corrosiveStacksOnHit > 0) {
@@ -366,6 +376,7 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
           label = `${b.label} (+${Math.round(mod.pierceAdd)} total)`;
         }
       }
+      if (b.stat === mod.masterworkAffix) label = `${label} ${MASTERWORK_GLYPH} Masterwork`;
       bonusLines.push(label);
     }
   } else if (mod.affixLabel) {

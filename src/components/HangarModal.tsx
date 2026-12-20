@@ -1,9 +1,17 @@
-import { ArrowLeft, Hammer, Lock, Rocket } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Hammer, Lock, Rocket, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { evaluateBuildForAct } from '../game/balanceAnalyzer';
 import { compileCastPlan } from '../game/chainCompiler';
 import { getTotalCraftOrbCount } from '../game/craftOrbs';
 import { evaluateBuildClearGuidance } from '../game/farmingAdvisor';
+import {
+  FIRST_HANGAR_LESSON_COPY,
+  FIRST_SEEN_SPOTLIGHT_COPY,
+  FORGE_TUTORIAL_COPY,
+  VOID_DECAY_TUTORIAL_COPY,
+  type FirstSeenSpotlightId,
+} from '../game/tutorialCopy';
+import { getNextUnseenSpotlight } from '../game/tutorialTriggers';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -19,10 +27,11 @@ import {
   WeaponItem,
 } from '../game/types';
 import { resolveWeaponOpenSlots } from '../hooks/useSortieLoadout';
+import type { FirstHangarLessonState } from '../hooks/useTutorials';
 import { BrassScripIcon } from './BrassScripIcon';
 import { DefenseBay } from './DefenseBay';
 import { BarnabyMechanicCorner } from './hangar/BarnabyMechanicCorner';
-import { ForgeWorkbench } from './hangar/ForgeWorkbench';
+import { ForgeWorkbench, type ForgeV2Bindings } from './hangar/ForgeWorkbench';
 import {
   BarnabyHangarMood,
   HANGAR_ASSETS,
@@ -35,7 +44,11 @@ import { OrdnanceChainBench } from './hangar/OrdnanceChainBench';
 import { WeaponChassisRack } from './hangar/WeaponChassisRack';
 import { ItemTypeIcon } from './ItemTypeIcon';
 import { SolarSealIcon } from './SolarSealIcon';
-import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
+import {
+  SpotlightTutorialOverlay,
+  type SpotlightAccent,
+} from './SpotlightTutorialOverlay';
+import { Term } from './Term';
 
 interface HangarModalProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
@@ -88,10 +101,10 @@ interface HangarModalProps {
   onClose: () => void;
   launchLabel?: string;
   onLaunchSortie?: () => void;
-  showOrdnanceTutorial?: boolean;
-  onSkipOrdnanceTutorial?: () => void;
-  showDefenseTutorial?: boolean;
-  onSkipDefenseTutorial?: () => void;
+  firstHangarLesson?: FirstHangarLessonState;
+  seenSpotlights?: readonly string[];
+  onSpotlightShown?: (id: FirstSeenSpotlightId) => void;
+  onDismissSpotlight?: (id: FirstSeenSpotlightId, skipped?: boolean) => void;
   craftOrbs: CraftOrbInventory;
   forgeUnlocked?: boolean;
   showOrbTutorial?: boolean;
@@ -106,6 +119,7 @@ interface HangarModalProps {
     orbId: CraftOrbId,
     slotIndex: number
   ) => { ok: boolean; message: string };
+  forgeV2?: ForgeV2Bindings;
   onApplyCraftOrbToModule?: (
     orbId: CraftOrbId,
     moduleId: string,
@@ -170,10 +184,10 @@ export function HangarModal({
   onClose,
   launchLabel,
   onLaunchSortie,
-  showOrdnanceTutorial = false,
-  onSkipOrdnanceTutorial,
-  showDefenseTutorial = false,
-  onSkipDefenseTutorial,
+  firstHangarLesson,
+  seenSpotlights = [],
+  onSpotlightShown,
+  onDismissSpotlight,
   craftOrbs,
   forgeUnlocked = false,
   showOrbTutorial = false,
@@ -183,6 +197,7 @@ export function HangarModal({
   onApplyCraftOrbToWeapon,
   onApplyCraftOrbToLockedSlot,
   onApplyCraftOrbToModule,
+  forgeV2,
   onApplyCraftOrbLockUpgrade,
   onApplyCraftOrbToCube,
   showExtraDetails = false,
@@ -212,7 +227,6 @@ export function HangarModal({
   const [inspectedWeaponId, setInspectedWeaponId] = useState<string | null>(
     null
   );
-  const [defenseCubeSelected, setDefenseCubeSelected] = useState<boolean>(false);
   const [backdropFailed, setBackdropFailed] = useState<boolean>(false);
   const workshopScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -271,6 +285,15 @@ export function HangarModal({
 
   const handleSwitchBay = (nextBay: 'ordnance' | 'defense' | 'forge') => {
     if (nextBay === 'forge' && !isForgeVisible) return;
+    if (nextBay === 'defense' && !seenSpotlights.includes('hangar_defense_tab')) {
+      onDismissSpotlight?.('hangar_defense_tab', false);
+    }
+    if (nextBay === 'forge' && !seenSpotlights.includes('hangar_forge_tab')) {
+      onDismissSpotlight?.('hangar_forge_tab', false);
+    }
+    if (nextBay !== 'ordnance' && firstHangarLesson?.step === 'goal') {
+      firstHangarLesson.onWrongAction();
+    }
     setActiveBay(nextBay);
     if (nextBay !== 'forge') {
       setFocusForgeRelicId(null);
@@ -322,6 +345,9 @@ export function HangarModal({
   };
 
   const handleScrapModule = (moduleId: string) => {
+    if (firstHangarLesson?.step === 'goal') {
+      firstHangarLesson.onWrongAction();
+    }
     if (selectedCargoId === moduleId) {
       setSelectedCargoId(null);
     }
@@ -392,6 +418,9 @@ export function HangarModal({
       return;
     }
     if (equippedWeapon.lockedSlots[slotIndex]) {
+      if (firstHangarLesson?.step === 'goal') {
+        firstHangarLesson.onWrongAction();
+      }
       setPinnedInspectModule(slotted);
       setPinnedSlotIndex(slotIndex);
       setSelectedSlot(null);
@@ -586,105 +615,119 @@ export function HangarModal({
     }
   }, [activeBay, clearGuidance, decayedSlotCount, readOnly]);
 
-  // Interactive click-to-advance Ordnance tutorial target computation
+  // First-Hangar Card 2 delayed hint: reveal target highlights ONLY after ~8s inactivity
+  // or after a wrong action (never pre-highlight immediately on Card 2 entry).
   let tutorialHighlightModuleId: string | null = null;
   let tutorialHighlightSlotIndex: number | null = null;
   if (
-    showOrdnanceTutorial &&
+    firstHangarLesson?.step === 'goal' &&
+    firstHangarLesson.hintRevealed &&
+    firstHangarLesson.suggestedTarget &&
     !readOnly &&
     activeBay === 'ordnance' &&
     cargo.length > 0
   ) {
     if (!selectedCargoId) {
-      const preferred =
-        cargo.find((m) => m.archetypeId === 'on_hit_trigger') ??
-        cargo.find((m) => m.triggerEvent === 'onHit') ??
-        cargo[0];
-      tutorialHighlightModuleId = preferred.id;
+      tutorialHighlightModuleId = firstHangarLesson.suggestedTarget.moduleId;
     } else {
-      // Guide players to replace On Kill in socket 2 with their newly dropped On Hit trigger
-      let onKillSlotIdx: number | null = null;
-      let firstEmptyIdx: number | null = null;
-      let firstOpenTriggerIdx: number | null = null;
-      for (let i = 0; i < equippedWeapon.totalSlots; i++) {
-        if (equippedWeapon.lockedSlots[i]) continue;
-        const mod = openSlots[i];
-        if (
-          onKillSlotIdx === null &&
-          (mod?.archetypeId === 'on_kill_trigger' || mod?.triggerEvent === 'onKill')
-        ) {
-          onKillSlotIdx = i;
-        }
-        if (firstEmptyIdx === null && !mod) {
-          firstEmptyIdx = i;
-        }
-        if (firstOpenTriggerIdx === null && mod?.kind === 'trigger') {
-          firstOpenTriggerIdx = i;
-        }
-      }
-      tutorialHighlightSlotIndex =
-        onKillSlotIdx ?? firstEmptyIdx ?? firstOpenTriggerIdx;
+      tutorialHighlightSlotIndex = firstHangarLesson.suggestedTarget.slotIndex;
     }
   }
-  const highlightDefenseTab =
-    !showOrdnanceTutorial &&
-    showDefenseTutorial &&
-    !readOnly &&
-    activeBay === 'ordnance' &&
-    cubeCargo.length > 0;
+
+  // Generic progressive-disclosure first-seen tab spotlight detection
+  const showCargoFilterRow = useMemo(() => {
+    if (cargoFilter !== 'all') return true;
+    const ownedKinds = new Set<ModuleKind>(slottedModuleKinds);
+    for (const mod of cargo) ownedKinds.add(mod.kind);
+    return ownedKinds.size >= 2;
+  }, [cargo, cargoFilter, slottedModuleKinds]);
+
   const totalCraftOrbs = getTotalCraftOrbCount(craftOrbs);
+
+  const visibleFirstSeenIds = useMemo<FirstSeenSpotlightId[]>(() => {
+    const ids: FirstSeenSpotlightId[] = [];
+    if (isDefenseVisible) {
+      ids.push('hangar_defense_tab');
+    }
+    if (activeBay === 'ordnance' && showCargoFilterRow) {
+      ids.push('hangar_cargo_filters');
+    }
+    if (isForgeVisible && !showOrbTutorial) {
+      ids.push('hangar_forge_tab');
+    }
+    return ids;
+  }, [activeBay, isDefenseVisible, isForgeVisible, showCargoFilterRow, showOrbTutorial]);
+
+  const isFirstHangarLessonActive =
+    firstHangarLesson != null && firstHangarLesson.step !== 'idle';
+
+  const activeFirstSeenSpotlight = useMemo(() => {
+    if (readOnly || isFirstHangarLessonActive) return null;
+    return getNextUnseenSpotlight(visibleFirstSeenIds, seenSpotlights);
+  }, [isFirstHangarLessonActive, readOnly, seenSpotlights, visibleFirstSeenIds]);
+
+  useEffect(() => {
+    if (activeFirstSeenSpotlight) {
+      onSpotlightShown?.(activeFirstSeenSpotlight.id);
+    }
+  }, [activeFirstSeenSpotlight, onSpotlightShown]);
+
+  const highlightDefenseTab =
+    activeFirstSeenSpotlight?.id === 'hangar_defense_tab' &&
+    !readOnly &&
+    activeBay !== 'defense';
   const highlightForgeTab =
-    showOrbTutorial && !readOnly && totalCraftOrbs > 0 && activeBay !== 'forge';
+    (showOrbTutorial || activeFirstSeenSpotlight?.id === 'hangar_forge_tab') &&
+    !readOnly &&
+    activeBay !== 'forge';
 
   // Unified priority spotlight tutorial state inside Hangar
-  const activeSpotlight = (() => {
+  const activeSpotlight: {
+    targetSelector: string;
+    stepLabel: string;
+    title: string;
+    body: ReactNode;
+    detailNote?: ReactNode;
+    ctaLabel?: string;
+    onCta?: () => void;
+    accent: SpotlightAccent;
+    onSkip: () => void;
+  } | null = (() => {
     if (readOnly) return null;
 
-    if (showOrdnanceTutorial && activeBay === 'ordnance' && cargo.length > 0) {
-      if (!selectedCargoId) {
-        return {
-          targetSelector: '[data-tutorial-target="ordnance-tutorial-module"]',
-          stepLabel: 'Ordnance Chain · Step 1 of 2',
-          title: 'Select On Hit from Cargo Crates',
-          body: 'Your gun currently fires Rivet Bolt → On Kill → Arc Spark. Click the highlighted On Hit trigger below so you can replace On Kill and fire Arc Spark on every hit!',
-          accent: 'sky' as const,
-          onSkip: () => onSkipOrdnanceTutorial?.(),
-        };
-      }
+    if (
+      firstHangarLesson &&
+      firstHangarLesson.step === 'readout' &&
+      activeBay === 'ordnance'
+    ) {
       return {
-        targetSelector: '[data-tutorial-target="ordnance-tutorial-slot"]',
-        stepLabel: 'Ordnance Chain · Step 2 of 2',
-        title: 'Replace On Kill in Socket 2',
-        body: 'Now click the highlighted On Kill socket on Barnaby’s gun to swap in On Hit. Your chain becomes Rivet Bolt → On Hit → Arc Spark — firing on every impact, even against bosses.',
-        accent: 'sky' as const,
-        onSkip: () => onSkipOrdnanceTutorial?.(),
+        targetSelector: '[data-tutorial-target="ordnance-chain-readout"]',
+        stepLabel: FIRST_HANGAR_LESSON_COPY.card1.stepLabel,
+        title: FIRST_HANGAR_LESSON_COPY.card1.title,
+        body: FIRST_HANGAR_LESSON_COPY.card1.body,
+        ctaLabel: FIRST_HANGAR_LESSON_COPY.card1.ctaLabel,
+        onCta: firstHangarLesson.onAdvanceToGoal,
+        accent: 'sky',
+        onSkip: firstHangarLesson.onSkip,
       };
     }
 
-    if (showDefenseTutorial && cubeCargo.length > 0) {
-      if (activeBay !== 'defense') {
-        return {
-          targetSelector: '[data-tutorial-target="hangar-defense-tab"]',
-          stepLabel: 'Defense Bulkhead · Step 1 of 3',
-          title: 'Open the Defense Bay',
-          body: 'Click the highlighted Defense tab to bolt your new Energy Shield Power Cube into the airframe bulkhead.',
-          accent: 'emerald' as const,
-          onSkip: () => onSkipDefenseTutorial?.(),
-        };
-      }
+    if (isFirstHangarLessonActive) {
+      // Card 2 (goal) and Done render dedicated non-blocking / summary overlays below.
+      return null;
+    }
+
+    if (activeFirstSeenSpotlight) {
+      const copy = FIRST_SEEN_SPOTLIGHT_COPY[activeFirstSeenSpotlight.id];
       return {
-        targetSelector: '[data-tutorial-target="defense-tutorial-active"]',
-        stepLabel: defenseCubeSelected
-          ? 'Defense Bulkhead · Step 3 of 3'
-          : 'Defense Bulkhead · Step 2 of 3',
-        title: defenseCubeSelected
-          ? 'Bolt Energy Shield into Bulkhead'
-          : 'Pick Your Energy Shield Cube',
-        body: defenseCubeSelected
-          ? 'Click the highlighted bulkhead cell to install your Shield Coil. Energy Shield absorbs incoming fire first and recharges automatically when you avoid hits!'
-          : 'Click the highlighted Shield Coil crate below. Plain (+25%) cubes deliver full output in any bulkhead bay.',
-        accent: 'emerald' as const,
-        onSkip: () => onSkipDefenseTutorial?.(),
+        targetSelector: activeFirstSeenSpotlight.targetSelector,
+        stepLabel: copy.stepLabel,
+        title: copy.title,
+        body: copy.body,
+        ctaLabel: copy.ctaLabel,
+        onCta: () => onDismissSpotlight?.(activeFirstSeenSpotlight.id, false),
+        accent: activeFirstSeenSpotlight.accent,
+        onSkip: () => onDismissSpotlight?.(activeFirstSeenSpotlight.id, true),
       };
     }
 
@@ -696,15 +739,17 @@ export function HangarModal({
     ) {
       return {
         targetSelector: '[data-tutorial-target="void-decay-slot"]',
-        stepLabel: 'Endless Dark · Gear Maintenance',
-        title: 'Void-Decay on Lagging Modules',
-        body: 'In Endless Dark, support modules more than 5 item levels behind your weapon, projectile, or stage level suffer Void-Decay — a gentle ramp that grows steeper the further behind you fall (about -10% at 10 levels behind, -25% at 15, -40% at 20, -60% at 30).',
-        detailNote: isForgeVisible
-          ? 'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.'
-          : 'Swap in higher-iLvl drops from deeper stages to clear Void-Decay.',
-        ctaLabel: 'Got It',
+        stepLabel: VOID_DECAY_TUTORIAL_COPY.stepLabel,
+        title: VOID_DECAY_TUTORIAL_COPY.title,
+        body: (
+          <>
+            {VOID_DECAY_TUTORIAL_COPY.body}{' '}
+            <Term id="void_decay">{VOID_DECAY_TUTORIAL_COPY.termLabel}</Term>
+          </>
+        ),
+        ctaLabel: VOID_DECAY_TUTORIAL_COPY.ctaLabel,
         onCta: () => onDismissVoidDecayTutorial?.(),
-        accent: 'amethyst' as const,
+        accent: 'amethyst',
         onSkip: () => onDismissVoidDecayTutorial?.(),
       };
     }
@@ -713,21 +758,23 @@ export function HangarModal({
       if (activeBay !== 'forge') {
         return {
           targetSelector: '[data-tutorial-target="hangar-forge-tab"]',
-          stepLabel: 'Craft Forge · Step 1 of 2',
-          title: 'Open the Craft Forge',
-          body: 'You earned a Craft Orb! Click the highlighted Forge tab to upgrade item rarity, raise item level, add sockets, or retune Power Cube synergies.',
-          accent: 'amethyst' as const,
+          stepLabel: FORGE_TUTORIAL_COPY.step1.stepLabel,
+          title: FORGE_TUTORIAL_COPY.step1.title,
+          body: FORGE_TUTORIAL_COPY.step1.body,
+          ctaLabel: FORGE_TUTORIAL_COPY.step1.ctaLabel,
+          onCta: () => handleSwitchBay('forge'),
+          accent: 'amethyst',
           onSkip: () => onDismissOrbTutorial?.(),
         };
       }
       return {
         targetSelector: '[data-tutorial-target="forge-target-picker"]',
-        stepLabel: 'Craft Forge · Step 2 of 2',
-        title: 'Pick Gear to Preview Before → After',
-        body: 'Choose a Craft Orb above, then click any eligible Weapon, Module, or Power Cube here to inspect exact Before → After stats before striking.',
-        ctaLabel: 'Got It',
+        stepLabel: FORGE_TUTORIAL_COPY.step2.stepLabel,
+        title: FORGE_TUTORIAL_COPY.step2.title,
+        body: FORGE_TUTORIAL_COPY.step2.body,
+        ctaLabel: FORGE_TUTORIAL_COPY.step2.ctaLabel,
         onCta: () => onDismissOrbTutorial?.(),
-        accent: 'amethyst' as const,
+        accent: 'amethyst',
         onSkip: () => onDismissOrbTutorial?.(),
       };
     }
@@ -1017,111 +1064,41 @@ export function HangarModal({
               onApplyCraftOrbToModule={onApplyCraftOrbToModule}
               onApplyCraftOrbLockUpgrade={onApplyCraftOrbLockUpgrade}
               onApplyCraftOrbToCube={onApplyCraftOrbToCube}
+              forgeV2={forgeV2}
               onAwakenRelic={onAwakenRelic}
               onEtchRelicImprints={onEtchRelicImprints}
               onForgeSuccess={() => sayBarnaby('forge_strike')}
             />
           ) : activeBay === 'defense' ? (
-            <>
-              {showDefenseTutorial && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-[#0F1E24]/95 border border-emerald-400/50 text-xs text-[#E2E8F0] flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="min-w-0">
-                    <span className="font-semibold text-emerald-300 mr-1.5">
-                      Bulkhead Tip:
-                    </span>
-                    <span>
-                      Bolt your{' '}
-                      <strong className="text-sky-300">Shield Coil</strong> into any bulkhead bay to add a recharging{' '}
-                      <strong className="text-[#F4EFE6]">Energy Shield</strong> over your Hull — later cubes with Synergy traits unlock extra bonuses in matching positions.
-                    </span>
-                  </div>
-                  {onSkipDefenseTutorial && (
-                    <button
-                      type="button"
-                      onClick={onSkipDefenseTutorial}
-                      className="wh-btn-steel shrink-0 px-3 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-                    >
-                      Got it
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <DefenseBay
-                readOnly={readOnly}
-                areaLevel={areaLevel}
-                grid={defenseGrid}
-                cubeCargo={cubeCargo}
-                equippedRelics={equippedRelics}
-                relicCargo={relicCargo}
-                solarSeals={solarSeals}
-                eternalLightUnlocked={eternalLightUnlocked}
-                profile={defenseProfile}
-                onAssignCubeCell={onAssignCubeCell}
-                onSwapCubeCells={onSwapCubeCells}
-                onUnequipCubeCell={onUnequipCubeCell}
-                onQuickEquipCube={onQuickEquipCube}
-                onToggleCubeLock={onToggleCubeLock}
-                onScrapCube={handleScrapCube}
-                onAssignRelicSlot={onAssignRelicSlot}
-                onUnequipRelicSlot={onUnequipRelicSlot}
-                onQuickEquipRelic={onQuickEquipRelic}
-                onToggleRelicLock={onToggleRelicLock}
-                onSalvageRelicForSeals={(relicId) => {
-                  onSalvageRelicForSeals?.(relicId);
-                  sayBarnaby('salvage');
-                }}
-                onOpenForgeForRelic={handleOpenForgeForRelic}
-                showDefenseTutorial={showDefenseTutorial}
-                onTutorialStepChange={setDefenseCubeSelected}
-                showExtraDetails={showExtraDetails}
-              />
-            </>
+            <DefenseBay
+              readOnly={readOnly}
+              areaLevel={areaLevel}
+              grid={defenseGrid}
+              cubeCargo={cubeCargo}
+              equippedRelics={equippedRelics}
+              relicCargo={relicCargo}
+              solarSeals={solarSeals}
+              eternalLightUnlocked={eternalLightUnlocked}
+              profile={defenseProfile}
+              onAssignCubeCell={onAssignCubeCell}
+              onSwapCubeCells={onSwapCubeCells}
+              onUnequipCubeCell={onUnequipCubeCell}
+              onQuickEquipCube={onQuickEquipCube}
+              onToggleCubeLock={onToggleCubeLock}
+              onScrapCube={handleScrapCube}
+              onAssignRelicSlot={onAssignRelicSlot}
+              onUnequipRelicSlot={onUnequipRelicSlot}
+              onQuickEquipRelic={onQuickEquipRelic}
+              onToggleRelicLock={onToggleRelicLock}
+              onSalvageRelicForSeals={(relicId) => {
+                onSalvageRelicForSeals?.(relicId);
+                sayBarnaby('salvage');
+              }}
+              onOpenForgeForRelic={handleOpenForgeForRelic}
+              showExtraDetails={showExtraDetails}
+            />
           ) : (
             <>
-              {showOrdnanceTutorial && cargo.length > 0 && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-[#0F1B2B]/95 border border-sky-400/50 text-xs text-[#E2E8F0] flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="min-w-0">
-                    <span className="font-semibold text-sky-300 mr-1.5">
-                      Chain Briefing:
-                    </span>
-                    <span>
-                      {selectedCargoId ? (
-                        <>
-                          Now click the{' '}
-                          <strong className="text-sky-200">
-                            highlighted On Kill socket
-                          </strong>{' '}
-                          above to replace it with{' '}
-                          <strong className="text-[#F4EFE6]">On Hit</strong>!
-                        </>
-                      ) : (
-                        <>
-                          Click the{' '}
-                          <strong className="text-sky-200">
-                            highlighted On Hit crate
-                          </strong>{' '}
-                          below, then swap it over{' '}
-                          <strong className="text-[#F4EFE6]">On Kill</strong> to chain{' '}
-                          <strong className="text-[#F4EFE6]">
-                            Rivet Bolt → On Hit → Arc Spark
-                          </strong>
-                          .
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  {onSkipOrdnanceTutorial && (
-                    <button
-                      type="button"
-                      onClick={onSkipOrdnanceTutorial}
-                      className="wh-btn-steel shrink-0 px-3 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-                    >
-                      Got it
-                    </button>
-                  )}
-                </div>
-              )}
 
               {/* TOP: ARMORY WEAPON SHELVES */}
               <WeaponChassisRack
@@ -1171,7 +1148,12 @@ export function HangarModal({
                   onQuickEquipModule(modId);
                   sayBarnaby('slot_module');
                 }}
-                onUnequipSlot={onUnequipSlot}
+                onUnequipSlot={(slotIdx) => {
+                  if (firstHangarLesson?.step === 'goal') {
+                    firstHangarLesson.onWrongAction();
+                  }
+                  onUnequipSlot(slotIdx);
+                }}
                 onClearSelection={() => {
                   setSelectedSlot(null);
                   setSelectedCargoId(null);
@@ -1214,6 +1196,186 @@ export function HangarModal({
           )}
         </div>
       </div>
+
+      {/* First-Hangar Card 2: non-blocking goal card (no scrim; delayed hint only after ~8s or wrong action) */}
+      {!readOnly && firstHangarLesson?.step === 'goal' && (
+        <div
+          data-testid="first-hangar-goal-card"
+          className="fixed bottom-4 right-4 z-40 w-[min(360px,calc(100vw-24px))] rounded-xl bg-[#101827]/96 border-2 border-sky-400/80 shadow-[0_12px_32px_rgba(0,0,0,0.65)] px-4 py-3 text-left"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-mono-tabular font-bold uppercase tracking-wider text-sky-300">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>{FIRST_HANGAR_LESSON_COPY.card2.stepLabel}</span>
+              </div>
+              <div className="font-display text-sm font-bold text-[#FAF2E2]">
+                {FIRST_HANGAR_LESSON_COPY.card2.title}
+              </div>
+              <p className="text-xs text-[#E2E8F0] leading-snug">
+                {FIRST_HANGAR_LESSON_COPY.card2.body}
+              </p>
+              {firstHangarLesson.suggestedTarget && (
+                <div className="text-[11px] text-[#FDE047] font-medium">
+                  {FIRST_HANGAR_LESSON_COPY.card2.suggestionPrefix}
+                  <span className="font-bold">
+                    {firstHangarLesson.suggestedTarget.moduleName}
+                  </span>
+                  {FIRST_HANGAR_LESSON_COPY.card2.suggestionSuffix}
+                </div>
+              )}
+              {firstHangarLesson.hintRevealed && (
+                <div
+                  data-testid="first-hangar-hint-note"
+                  className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-sky-950/80 border border-sky-400/50 text-[11px] text-sky-200 leading-snug"
+                >
+                  {firstHangarLesson.wrongActionDetected
+                    ? FIRST_HANGAR_LESSON_COPY.card2.wrongActionNote
+                    : FIRST_HANGAR_LESSON_COPY.card2.hintBody}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={firstHangarLesson.onSkip}
+              className="wh-btn-steel shrink-0 px-2.5 py-1 rounded-md text-[11px] font-semibold text-[#CBD5E1] hover:text-white cursor-pointer whitespace-nowrap"
+            >
+              {FIRST_HANGAR_LESSON_COPY.card2.ctaLabel}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* First-Hangar Done State: visible Before -> After chain readout & DPS/rate delta */}
+      {!readOnly && firstHangarLesson?.step === 'done' && (() => {
+        const before = firstHangarLesson.beforeSnapshot;
+        const after = firstHangarLesson.afterSnapshot;
+        const formatDeltaPct = (b: number, a: number) => {
+          if (b <= 0) return null;
+          const pct = Math.round(((a - b) / b) * 100);
+          if (pct === 0) return '0%';
+          return `${pct > 0 ? '+' : ''}${pct}%`;
+        };
+        const singleDelta =
+          before && after
+            ? formatDeltaPct(before.singleTargetDps, after.singleTargetDps)
+            : null;
+        const swarmDelta =
+          before && after ? formatDeltaPct(before.swarmDps, after.swarmDps) : null;
+        return (
+          <div
+            data-testid="first-hangar-done-card"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
+          >
+            <div className="w-full max-w-md rounded-2xl bg-[#121622]/98 border-2 border-[#D4A048]/85 shadow-[0_20px_50px_rgba(0,0,0,0.75)] p-5 space-y-3.5">
+              <div className="flex items-center gap-2 text-[11px] font-mono-tabular font-bold uppercase tracking-wider text-emerald-300">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{FIRST_HANGAR_LESSON_COPY.done.stepLabel}</span>
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-display text-lg font-bold text-[#FAF2E2]">
+                  {FIRST_HANGAR_LESSON_COPY.done.title}
+                </h3>
+                <p className="text-xs text-[#CBD5E1] leading-snug">
+                  {FIRST_HANGAR_LESSON_COPY.done.body}
+                </p>
+              </div>
+
+              {before && after && (
+                <div className="space-y-2.5 rounded-xl bg-[#0B0E17] border border-[#3B4256]/80 p-3">
+                  <div className="space-y-1.5 text-xs">
+                    <div>
+                      <div className="text-[10px] font-mono-tabular uppercase tracking-wide text-[#94A3B8]">
+                        Before
+                      </div>
+                      <div className="text-[#CBD5E1] leading-snug">
+                        {before.sentences.join(' ')}
+                      </div>
+                    </div>
+                    <div className="border-t border-[#262D40] pt-1.5">
+                      <div className="text-[10px] font-mono-tabular uppercase tracking-wide text-[#FDE047]">
+                        After
+                      </div>
+                      <div className="text-[#FAF2E2] font-semibold leading-snug">
+                        {after.sentences.join(' ')}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#262D40] text-center font-mono-tabular">
+                    <div className="rounded-lg bg-[#141927] px-2 py-1.5">
+                      <div className="text-[9.5px] uppercase text-[#94A3B8]">
+                        Single DPS
+                      </div>
+                      <div className="text-xs font-bold text-[#FAF2E2] flex items-center justify-center gap-1">
+                        <span>{before.singleTargetDps}</span>
+                        <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
+                        <span className="text-emerald-300">
+                          {after.singleTargetDps}
+                        </span>
+                      </div>
+                      {singleDelta && (
+                        <div
+                          className={`text-[10px] font-bold ${
+                            after.singleTargetDps >= before.singleTargetDps
+                              ? 'text-emerald-300'
+                              : 'text-amber-300'
+                          }`}
+                        >
+                          {singleDelta}
+                        </div>
+                      )}
+                    </div>
+                    <div className="rounded-lg bg-[#141927] px-2 py-1.5">
+                      <div className="text-[9.5px] uppercase text-[#94A3B8]">
+                        Crowd DPS
+                      </div>
+                      <div className="text-xs font-bold text-[#FAF2E2] flex items-center justify-center gap-1">
+                        <span>{before.swarmDps}</span>
+                        <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
+                        <span className="text-emerald-300">{after.swarmDps}</span>
+                      </div>
+                      {swarmDelta && (
+                        <div
+                          className={`text-[10px] font-bold ${
+                            after.swarmDps >= before.swarmDps
+                              ? 'text-emerald-300'
+                              : 'text-amber-300'
+                          }`}
+                        >
+                          {swarmDelta}
+                        </div>
+                      )}
+                    </div>
+                    <div className="rounded-lg bg-[#141927] px-2 py-1.5">
+                      <div className="text-[9.5px] uppercase text-[#94A3B8]">
+                        Fire Rate
+                      </div>
+                      <div className="text-xs font-bold text-[#FAF2E2] flex items-center justify-center gap-1">
+                        <span>{before.shotsPerSecond}/s</span>
+                        <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
+                        <span className="text-sky-300">
+                          {after.shotsPerSecond}/s
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={firstHangarLesson.onDismissDone}
+                  className="wh-btn-brass min-h-[38px] px-5 py-1.5 rounded-lg text-sm font-bold cursor-pointer"
+                >
+                  {FIRST_HANGAR_LESSON_COPY.done.ctaLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {activeSpotlight && (
         <SpotlightTutorialOverlay

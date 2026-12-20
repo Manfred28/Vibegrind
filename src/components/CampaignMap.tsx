@@ -1,3 +1,7 @@
+import { CaseFileDebriefNote } from './CaseFileDebriefNote';
+import type { CaseFileId } from '../game/caseFiles';
+import { StrongboxExtrasNote, WritStampNote } from './WritStampNote';
+import type { ForgeNoteId } from '../game/types';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,6 +18,9 @@ import { useState } from 'react';
 import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
+  getContractIssuer,
+  getContractSealTooltip,
+  getContractVariantLabel,
 } from '../game/bounties';
 import { summarizeVoidDecay } from '../game/chainCompiler';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
@@ -30,6 +37,7 @@ import {
   getHighestUnlockedLightStage,
 } from '../game/eternalLight';
 import type { FarmingRecommendation } from '../game/farmingAdvisor';
+import { FACTIONS } from '../game/factions';
 import { getSortieFlightLogStamp } from '../game/radioChatter';
 import { BIOME_BACKGROUND_URLS, getEndlessDarkBackdropUrl } from '../game/sprites';
 import {
@@ -45,6 +53,7 @@ import {
   WeaponItem,
 } from '../game/types';
 import { BountySealIcon } from './BountySealIcon';
+import { FactionCrest, FactionIssuerBadge } from './FactionCrest';
 import { BrassScripIcon } from './BrassScripIcon';
 import { EternalLightSpirePanel } from './campaign/EternalLightSpirePanel';
 import { CraftOrbIcon } from './CraftOrbIcon';
@@ -55,6 +64,10 @@ import { SettingsModal } from './SettingsModal';
 import { SolarSealIcon } from './SolarSealIcon';
 import { useSettings } from '../contexts/SettingsContext';
 import { STORAGE_KEYS } from '../game/persistence/storageKeys';
+import {
+  BOUNTY_SPOTLIGHT_COPY,
+  STAGE_ONE_COMBAT_COPY,
+} from '../game/tutorialCopy';
 import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
 const DEV_HOVER_STORAGE_KEY = STORAGE_KEYS.DEV_HOVER_INFO;
@@ -127,8 +140,20 @@ interface CampaignMapProps {
     startPhase: 1 | 2 | 3
   ) => void;
   onDevSpawnBounty: (variant: BountyVariant) => void;
+  onDevGrantWrit?: () => void;
+  onDevAddStanding?: () => void;
+  /** Dev (Phase 5): post a Case File step (file + part). */
+  onDevJumpCaseStep?: (fileId: CaseFileId, stepIndex: number) => void;
+  /** Dev (Phase 5): close the four issuer files + Rook's arc (capstone testing). */
+  onDevCompleteCaseFiles?: () => void;
+  /** Dev (Phase 5): launch the accepted Case File contract straight at its finale wave. */
+  onDevServeCaseFinale?: () => void;
+  /** Warrant Board header entry (progressive disclosure: null until a writ or contract was held). */
+  warrantBoardEntry?: { sealedWrits: number; pendingWrits: number; onOpen: () => void } | null;
   onDevGrantTestOrbs: () => void;
-  onDevGrantExperimentalKit: () => void;
+  onDevGrantForgeNote?: (id: ForgeNoteId) => void;
+  forgeNotesRecovered?: readonly ForgeNoteId[];
+  onDevGrantForgeKit?: () => void;
   onDevGrantMythicKit: () => void;
   onResetTutorials?: () => void;
   showBountyTutorial?: boolean;
@@ -146,6 +171,8 @@ interface CampaignMapProps {
   lastSortieDebrief?: SortieDebriefBanner | null;
   stageLootCount?: number;
   onDismissDebrief?: () => void;
+  /** Emphasize the debrief Hangar button after first-ever 1-1 clear. */
+  emphasizeDebriefHangar?: boolean;
   // Sortie Mode & Visibility Tip
   sortieMode: SortieMode;
   showBulletVisibilityTip?: boolean;
@@ -192,8 +219,16 @@ export function CampaignMap({
   onDevFightCharybdis,
   onDevFightSolarius,
   onDevSpawnBounty,
+  onDevGrantWrit,
+  onDevAddStanding,
+  onDevJumpCaseStep,
+  onDevCompleteCaseFiles,
+  onDevServeCaseFinale,
+  warrantBoardEntry = null,
   onDevGrantTestOrbs,
-  onDevGrantExperimentalKit,
+  onDevGrantForgeNote,
+  forgeNotesRecovered,
+  onDevGrantForgeKit,
   onDevGrantMythicKit,
   onResetTutorials,
   showBountyTutorial = false,
@@ -211,6 +246,7 @@ export function CampaignMap({
   lastSortieDebrief = null,
   stageLootCount = 0,
   onDismissDebrief,
+  emphasizeDebriefHangar = false,
   sortieMode,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
@@ -234,6 +270,11 @@ export function CampaignMap({
 
   const navigateToBountyStage = (stageId: string) => {
     const stageCfg = getStageById(stageId);
+    // Maw contracts are served from the Final Maw console (Phase 4).
+    if (stageCfg.isFinalMaw) {
+      onOpenFinalMaw?.();
+      return;
+    }
     if (!stageCfg.isEndlessDark && !stageCfg.isEternalLight) {
       onSelectAct(stageCfg.actNumber);
     }
@@ -441,6 +482,30 @@ export function CampaignMap({
               </button>
             )}
 
+            {warrantBoardEntry && (
+              <button
+                type="button"
+                data-tutorial-target="warrant-board-button"
+                aria-label="Warrant Board"
+                onClick={warrantBoardEntry.onOpen}
+                title="Open the Warrant Board: unseal writs, pick contracts, check issuer Standing"
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-display font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-md shadow-black/40 ${
+                  warrantBoardEntry.sealedWrits + warrantBoardEntry.pendingWrits > 0
+                    ? 'bg-[#2A1016]/95 hover:bg-[#3A1520] border-[#F5C563] text-[#FFF1E6]'
+                    : 'bg-[#1D0F14]/95 hover:bg-[#2A141B] border-rose-400/60 text-rose-100'
+                }`}
+              >
+                <BountySealIcon variant="standard" className="w-4 h-4 shrink-0" />
+                <span className="hidden xl:inline">Warrant Board</span>
+                <span className="xl:hidden">Writs</span>
+                {warrantBoardEntry.sealedWrits + warrantBoardEntry.pendingWrits > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#F5C563]/20 border border-[#F5C563]/60 text-[11px] font-mono-tabular font-bold text-[#FDE68A]">
+                    {warrantBoardEntry.sealedWrits + warrantBoardEntry.pendingWrits}
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenHangar}
@@ -507,7 +572,7 @@ export function CampaignMap({
 
           const headline = isVictory
             ? bountyOutcome && bountyMeta
-              ? `${bountyMeta.title} Cleared · Escrow Released`
+              ? `${bountyMeta.title} Cleared · Strongbox Opened`
               : conqueredEndlessDark
                 ? 'The Endless Dark Conquered!'
                 : unlockedEndlessDark
@@ -517,8 +582,8 @@ export function CampaignMap({
                     : `${stage.isEndlessDark ? 'Depth' : 'Stage'} ${stage.code} Cleared`
             : bountyOutcome && bountyMeta
               ? bountyOutcome.contractPreserved
-                ? `${bountyMeta.title} Failed · ${bountyOutcome.attemptsRemaining ?? 1} Retry Left (Escrow Forfeited)`
-                : `${bountyMeta.title} Failed · Escrow Forfeited`
+                ? `${bountyMeta.title} Failed · ${bountyOutcome.attemptsRemaining ?? 1} Retry Left (Strongbox Forfeited)`
+                : `${bountyMeta.title} Failed · Strongbox Forfeited`
               : `Biplane Downed on ${stage.code} · Wave ${stats.waveReached}/${stage.totalWaves}`;
 
           return (
@@ -575,13 +640,76 @@ export function CampaignMap({
                     outcome,
                     isBossStage: stage.isBossStage,
                     bountyCleared: Boolean(bountyOutcome?.cleared),
+                    bountyFactionId: bountyOutcome
+                      ? getContractIssuer(bountyOutcome).factionId
+                      : undefined,
+                    bountyMarkName: bountyOutcome?.markName,
                     hullRemainingRatio: stats.hullRemainingRatio,
                   })}
                 </div>
 
+                {bountyOutcome?.issuerLine && (() => {
+                  const issuer = getContractIssuer(bountyOutcome);
+                  return (
+                    <div className="flex items-start gap-1.5 text-[11.5px] leading-snug">
+                      <span
+                        className="w-4 h-4 mt-px shrink-0 rounded-[3px] overflow-hidden border"
+                        style={{ borderColor: `${issuer.accentHex}99` }}
+                      >
+                        <FactionCrest crestId={FACTIONS[issuer.factionId].crestId} />
+                      </span>
+                      <span className="text-[#E9DFCB]">
+                        <span className="font-semibold" style={{ color: issuer.accentHex }}>
+                          {issuer.issuerName}:
+                        </span>{' '}
+                        &ldquo;{bountyOutcome.issuerLine}&rdquo;
+                      </span>
+                    </div>
+                  );
+                })()}
+
+                {bountyOutcome?.caseFile && <CaseFileDebriefNote caseFile={bountyOutcome.caseFile} />}
+
+                {bountyOutcome?.cleared && typeof bountyOutcome.standingGain === 'number' && bountyOutcome.standingGain > 0 && (() => {
+                  const issuer = getContractIssuer(bountyOutcome);
+                  return (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono-tabular">
+                      <span className="text-emerald-200">
+                        +{bountyOutcome.standingGain} Standing · {FACTIONS[issuer.factionId].name} ({bountyOutcome.standingAfter})
+                      </span>
+                      {bountyOutcome.rankUp && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#F5C563]/15 border border-[#F5C563]/60 text-[#FDE68A] font-bold uppercase tracking-wide">
+                          Rank {bountyOutcome.rankUp.rank} reached
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+                {bountyOutcome?.rankUp?.line && (
+                  <div className="text-[11.5px] leading-snug text-[#FDE68A]">
+                    &ldquo;{bountyOutcome.rankUp.line}&rdquo;
+                  </div>
+                )}
+                {bountyOutcome && (bountyOutcome.strongboxShards || bountyOutcome.strongboxSeals) ? (
+                  <div className="text-[11px] leading-snug">
+                    <StrongboxExtrasNote outcome={bountyOutcome} />
+                  </div>
+                ) : null}
+                {stats.writStamp && stats.writStamp.rolled > 0 && (
+                  <WritStampNote stamp={stats.writStamp} compact />
+                )}
+                {bountyOutcome?.slighted && (
+                  <div className="text-[11px] leading-snug text-[#C8B99D]">
+                    <span className="font-semibold" style={{ color: FACTIONS[bountyOutcome.slighted.factionId].accentHex }}>
+                      {FACTIONS[bountyOutcome.slighted.factionId].issuerName}:
+                    </span>{' '}
+                    &ldquo;{bountyOutcome.slighted.line}&rdquo;
+                  </div>
+                )}
+
                 {earnedOrbs.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="text-[#9AA5B8]">Craft Orbs Secured:</span>
+                    <span className="text-[#9AA5B8]">Forge Tools Secured:</span>
                     {earnedOrbs.map((orbId, idx) => {
                       const orbMeta = CRAFT_ORB_META[orbId];
                       return (
@@ -596,14 +724,32 @@ export function CampaignMap({
                     })}
                   </div>
                 )}
+                {emphasizeDebriefHangar &&
+                  (lastSortieDebrief.firstStageOneClear ||
+                    lastSortieDebrief.stage.id === 'act1-1') && (
+                    <div className="text-xs font-semibold text-[#FDE047]">
+                      {STAGE_ONE_COMBAT_COPY.debriefHangarHint}
+                    </div>
+                  )}
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {(totalDrops > 0 || earnedOrbs.length > 0) && (
+                {(totalDrops > 0 ||
+                  earnedOrbs.length > 0 ||
+                  emphasizeDebriefHangar) && (
                   <button
                     type="button"
+                    data-testid={
+                      emphasizeDebriefHangar
+                        ? 'debrief-hangar-emphasized'
+                        : 'debrief-hangar-button'
+                    }
                     onClick={onOpenHangar}
-                    className="wh-btn-brass min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className={`wh-btn-brass min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      emphasizeDebriefHangar
+                        ? 'ring-2 ring-[#FDE047] shadow-[0_0_16px_rgba(245,176,65,0.65)] animate-pulse'
+                        : ''
+                    }`}
                   >
                     <Wrench className="w-3.5 h-3.5 text-[#231405]" />
                     <span>Hangar</span>
@@ -639,7 +785,7 @@ export function CampaignMap({
               <p className="text-xs sm:text-sm text-purple-100 leading-snug">
                 Support modules lagging behind your weapon, projectile, or stage level are losing power to Void-Decay.
                 Open the <strong className="text-fuchsia-200">Hangar</strong> to swap in higher-iLvl drops or upgrade
-                favorite modules in the <strong className="text-purple-200">Forge</strong> with Temper Forge Orbs.
+                favorite modules in the <strong className="text-purple-200">Forge</strong> with Temper Flux.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -762,12 +908,13 @@ export function CampaignMap({
             <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
               {activeBounties.map((bounty) => {
                 const stg = getStageById(bounty.stageId);
-                const variantMeta = BOUNTY_VARIANT_LABELS[bounty.variant];
+                const variantMeta = getContractVariantLabel(bounty);
                 const mutatorMeta = BOUNTY_MUTATORS[bounty.mutatorId];
                 const isSelectedBounty = selectedStage.id === bounty.stageId;
                 const maxTries = 1 + (mawProgress?.upgrades.bounty_second_wind ?? 0);
                 const triesLeft = Math.max(1, maxTries - Math.max(0, bounty.failedAttempts ?? 0));
-                const tooltipText = `${stg.code} ${stg.name} · ${mutatorMeta.name}: ${mutatorMeta.shortRule} (${variantMeta.badge} · ${triesLeft}/${maxTries} ${maxTries === 1 ? 'try' : 'tries'} · Keep loot on clear)`;
+                const issuer = getContractIssuer(bounty);
+                const tooltipText = `${stg.code} ${stg.name} · ${getContractSealTooltip(bounty)} · ${mutatorMeta.name}: ${mutatorMeta.shortRule} (${variantMeta.badge} · ${triesLeft}/${maxTries} ${maxTries === 1 ? 'try' : 'tries'} · Keep loot on clear)`;
                 return (
                   <button
                     key={bounty.id}
@@ -794,6 +941,14 @@ export function CampaignMap({
                     <span className="font-mono-tabular font-bold text-[#FFFBEB]">
                       {stg.code}
                     </span>
+                    <span aria-hidden="true" className="text-white/30">·</span>
+                    <FactionIssuerBadge
+                      compact
+                      crestId={FACTIONS[issuer.factionId].crestId}
+                      issuerName={issuer.issuerName}
+                      accentHex={issuer.accentHex}
+                      markName={bounty.markName}
+                    />
                     <span aria-hidden="true" className="text-white/30">·</span>
                     <span
                       className="font-semibold"
@@ -852,6 +1007,8 @@ export function CampaignMap({
               onLaunchStage={onLaunchStage}
               onReturnToCampaignChart={() => onSelectStage('dark-50')}
               onOpenFinalMaw={onOpenFinalMaw}
+              activeBounties={activeBounties}
+              maxAttempts={1 + (mawProgress?.upgrades.bounty_second_wind ?? 0)}
             />
           ) : (
             <DescentMapCanvas
@@ -903,8 +1060,15 @@ export function CampaignMap({
           onDevFightCharybdis={onDevFightCharybdis}
           onDevFightSolarius={onDevFightSolarius}
           onDevSpawnBounty={onDevSpawnBounty}
+          onDevGrantWrit={onDevGrantWrit}
+          onDevAddStanding={onDevAddStanding}
+          onDevJumpCaseStep={onDevJumpCaseStep}
+          onDevCompleteCaseFiles={onDevCompleteCaseFiles}
+          onDevServeCaseFinale={onDevServeCaseFinale}
           onDevGrantTestOrbs={onDevGrantTestOrbs}
-          onDevGrantExperimentalKit={onDevGrantExperimentalKit}
+          onDevGrantForgeNote={onDevGrantForgeNote}
+          forgeNotesRecovered={forgeNotesRecovered}
+          onDevGrantForgeKit={onDevGrantForgeKit}
           onDevGrantMythicKit={onDevGrantMythicKit}
           playtestRecordCount={playtestRecordCount}
           uploadedSessionCount={uploadedSessionCount}
@@ -915,25 +1079,43 @@ export function CampaignMap({
         />
       )}
 
-      {/* BOUNTY SPOTLIGHT TUTORIAL (Post-Run Chart Highlight) */}
-      <SpotlightTutorialOverlay
-        active={showBountyTutorial && activeBounties.length > 0 && !showSettings}
-        targetSelector='[data-tutorial-target="bounty-banner"]'
-        stepLabel="Endless Dark · Active Bounty"
-        title="Bounty Contract Ready"
-        body="Your Bounty Warrant has been stamped onto the chart. Click this banner anytime to jump straight to the marked stage and inspect its modifier."
-        detailNote="Locked loadout · 1 attempt: all drops and Scrip collected during a Bounty are held in Escrow and are ONLY kept if you clear the run (defeat or retreat forfeits all Escrow loot). Clearing awards 2–4 gear items with exclusive Sky Warden odds plus 0–2 bonus Craft Orbs."
-        ctaLabel="Locate Bounty"
-        onCta={() => {
-          if (activeBounties[0]) {
-            navigateToBountyStage(activeBounties[0].stageId);
-          }
-          onDismissBountyTutorial?.();
-        }}
-        onSkip={() => onDismissBountyTutorial?.()}
-        accent="rose"
-        zIndexClass="z-40"
-      />
+      {/* BOUNTY SPOTLIGHT TUTORIAL: first writ → Warrant Board; first contract → chart ribbon */}
+      {warrantBoardEntry && warrantBoardEntry.sealedWrits + warrantBoardEntry.pendingWrits > 0 && activeBounties.length === 0 ? (
+        <SpotlightTutorialOverlay
+          active={showBountyTutorial && !showSettings}
+          targetSelector='[data-tutorial-target="warrant-board-button"]'
+          stepLabel={BOUNTY_SPOTLIGHT_COPY.warrantBoardWrit.stepLabel}
+          title={BOUNTY_SPOTLIGHT_COPY.warrantBoardWrit.title}
+          body={BOUNTY_SPOTLIGHT_COPY.warrantBoardWrit.body}
+          detailNote={BOUNTY_SPOTLIGHT_COPY.warrantBoardWrit.detailNote}
+          ctaLabel={BOUNTY_SPOTLIGHT_COPY.warrantBoardWrit.ctaLabel}
+          onCta={() => {
+            warrantBoardEntry.onOpen();
+          }}
+          onSkip={() => onDismissBountyTutorial?.()}
+          accent="rose"
+          zIndexClass="z-30"
+        />
+      ) : (
+        <SpotlightTutorialOverlay
+          active={showBountyTutorial && activeBounties.length > 0 && !showSettings}
+          targetSelector='[data-tutorial-target="bounty-banner"]'
+          stepLabel={BOUNTY_SPOTLIGHT_COPY.activeChartBounty.stepLabel}
+          title={BOUNTY_SPOTLIGHT_COPY.activeChartBounty.title}
+          body={BOUNTY_SPOTLIGHT_COPY.activeChartBounty.body}
+          detailNote={BOUNTY_SPOTLIGHT_COPY.activeChartBounty.detailNote}
+          ctaLabel={BOUNTY_SPOTLIGHT_COPY.activeChartBounty.ctaLabel}
+          onCta={() => {
+            if (activeBounties[0]) {
+              navigateToBountyStage(activeBounties[0].stageId);
+            }
+            onDismissBountyTutorial?.();
+          }}
+          onSkip={() => onDismissBountyTutorial?.()}
+          accent="rose"
+          zIndexClass="z-40"
+        />
+      )}
     </div>
   );
 }

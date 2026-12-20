@@ -30,6 +30,10 @@ import {
   WeaponItem,
 } from '../../game/types';
 import { AbyssalShardIcon } from '../FinalMawModal';
+import { BountySealIcon } from '../BountySealIcon';
+import { getContractSealTooltip } from '../../game/bounties';
+import type { BountyContract } from '../../game/types';
+import { StampedContractsStrip } from './StampedContractsStrip';
 import { ITEM_ICON_META, ItemTypeIcon } from '../ItemTypeIcon';
 import { SolarSealIcon } from '../SolarSealIcon';
 import { DescentLaunchBar } from './DescentLaunchBar';
@@ -101,6 +105,9 @@ interface EternalLightSpirePanelProps {
   onLaunchStage: (stage: StageConfig) => void;
   onReturnToCampaignChart: () => void;
   onOpenFinalMaw?: () => void;
+  /** Phase 4: stamped Spire contracts (badge on their stage + Serve strip). */
+  activeBounties?: readonly BountyContract[];
+  maxAttempts?: number;
 }
 
 export function EternalLightSpirePanel({
@@ -118,7 +125,14 @@ export function EternalLightSpirePanel({
   onLaunchStage,
   onReturnToCampaignChart,
   onOpenFinalMaw,
+  activeBounties = [],
+  maxAttempts = 1,
 }: EternalLightSpirePanelProps) {
+  const bountyByStageId = useMemo(() => {
+    const m = new Map<string, BountyContract>();
+    for (const b of activeBounties) m.set(b.stageId, b);
+    return m;
+  }, [activeBounties]);
   const [hoveredStageNum, setHoveredStageNum] = useState<number | null>(null);
   const [mapImgFailed, setMapImgFailed] = useState(false);
 
@@ -243,6 +257,28 @@ export function EternalLightSpirePanel({
           </div>
         </div>
 
+        {activeBounties.some((b) => b.stageId.startsWith('light-')) && (
+          <div className="relative z-30 shrink-0 max-h-[34%] overflow-y-auto hangar-scroll px-3 sm:px-5 py-2 bg-[#0B0E18]/95 border-b border-[#F6D57A]/20">
+            <StampedContractsStrip
+              pillar="light"
+              contracts={activeBounties}
+              maxAttempts={maxAttempts}
+              onLocate={(stageId) => {
+                const parsed = /-c([1-5])$/.exec(stageId);
+                if (parsed) onSelectCrown(Number(parsed[1]) as EternalLightCrown);
+                onSelectStage(stageId);
+              }}
+              onServe={(stageId) => {
+                const target = stages.find((st) => st.id === stageId) ?? getEternalLightStageConfig(
+                  Number(/^light-(\d+)/.exec(stageId)?.[1] ?? 1),
+                  clampEternalLightCrown(Number(/-c([1-5])$/.exec(stageId)?.[1] ?? 1))
+                );
+                onLaunchStage(target);
+              }}
+            />
+          </div>
+        )}
+
         {/* MOBILE STACKED 10-STAGE SPIRE LIST (< 640px) */}
         <div className="sm:hidden flex-1 min-h-0 overflow-y-auto p-3 space-y-2 bg-[#0B0E18]">
           {[...stages].reverse().map((stage) => {
@@ -291,7 +327,16 @@ export function EternalLightSpirePanel({
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 mt-1 text-[10.5px] text-[#A8B4C7]">
-                    <span className="truncate">{stage.dropBiasLabel}</span>
+                    <span className="truncate inline-flex items-center gap-1">
+                      {bountyByStageId.get(stage.id) && (
+                        <BountySealIcon
+                          variant={bountyByStageId.get(stage.id)!.variant}
+                          title={getContractSealTooltip(bountyByStageId.get(stage.id)!)}
+                          className="w-3 h-3 shrink-0"
+                        />
+                      )}
+                      {bountyByStageId.get(stage.id) ? 'Contract stamped' : stage.dropBiasLabel}
+                    </span>
                     <span className="font-mono-tabular shrink-0">
                       {cleared
                         ? 'Cleared'
@@ -493,6 +538,13 @@ export function EternalLightSpirePanel({
                   <span className="font-mono-tabular text-xs font-bold">
                     {stage.code}
                   </span>
+                  {bountyByStageId.get(stage.id) && (
+                    <BountySealIcon
+                      variant={bountyByStageId.get(stage.id)!.variant}
+                      title={getContractSealTooltip(bountyByStageId.get(stage.id)!)}
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
+                  )}
 
                   <span className="hidden md:inline text-[11px] font-medium opacity-90">
                     {isBoss
@@ -548,7 +600,11 @@ export function EternalLightSpirePanel({
                       >
                         <Play className="w-3 h-3 fill-current shrink-0" />
                         <span>
-                          {isApexSolariusStage(sNum) ? 'Start L-10 (1 Signet)' : `Start ${stage.code}`}
+                          {isApexSolariusStage(sNum)
+                            ? 'Start L-10 (1 Signet)'
+                            : bountyByStageId.get(stage.id)
+                              ? `Serve contract · ${stage.code}`
+                              : `Start ${stage.code}`}
                         </span>
                       </button>
                     )

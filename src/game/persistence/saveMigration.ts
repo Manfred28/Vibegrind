@@ -3,6 +3,13 @@ import { getTotalCraftOrbCount, sanitizeCraftOrbInventory } from '../craftOrbs';
 import { RELIC_SLOT_COUNT, sanitizeRelicItem } from '../defenseCatalog';
 import { sanitizeEternalLightProgress } from '../eternalLight';
 import { getUnlockedMawUpgradeIds, sanitizeMawProgress } from '../mawUpgrades';
+import { getRookEncounterCount } from '../radioChatter';
+import {
+  createInitialForgeProgress,
+  createInitialWarrantBoard,
+  sanitizeForgeProgress,
+  sanitizeWarrantBoard,
+} from '../warrantBoard';
 import type {
   CampaignSaveState,
   DefensiveRelicItem,
@@ -10,6 +17,12 @@ import type {
   ModuleItem,
   SavedProgress,
 } from '../types';
+import {
+  sanitizeCubeForgeFields,
+  sanitizeModuleForgeFields,
+  sanitizeWeaponForgeFields,
+} from '../masterwork';
+import { deriveInitialSeenSpotlights } from '../tutorialTriggers';
 import { CAMPAIGN_SAVE_VERSION } from './storageKeys';
 
 export const DEFAULT_SAVED_PROGRESS: SavedProgress = {
@@ -32,10 +45,10 @@ export const DEFAULT_SAVED_PROGRESS: SavedProgress = {
   bulletVisibilityTipDismissed: false,
   telemetryEnabled: true,
   radioChatterEnabled: true,
-  experimentalOrdnance: false,
   experimentalMythics: false,
   showExtraDetails: false,
   playerGuidanceEnabled: true,
+  seenSpotlights: [],
 };
 
 export function clampPlayerOpacity(raw: unknown): number {
@@ -45,9 +58,27 @@ export function clampPlayerOpacity(raw: unknown): number {
 
 export function parseSavedProgress(raw: unknown): SavedProgress {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ...DEFAULT_SAVED_PROGRESS };
+    return { ...DEFAULT_SAVED_PROGRESS, seenSpotlights: [] };
   }
   const parsed = raw as Partial<SavedProgress>;
+  const tutorialCompleted = Boolean(parsed.tutorialCompleted);
+  const defenseTutorialCompleted = Boolean(parsed.defenseTutorialCompleted);
+  const orbTutorialCompleted = Boolean(parsed.orbTutorialCompleted);
+
+  const seenSpotlights: string[] = Array.isArray(parsed.seenSpotlights)
+    ? Array.from(
+        new Set(
+          parsed.seenSpotlights.filter(
+            (id): id is string => typeof id === 'string' && id.length > 0
+          )
+        )
+      )
+    : deriveInitialSeenSpotlights({
+        tutorialCompleted,
+        defenseTutorialCompleted,
+        orbTutorialCompleted,
+      });
+
   return {
     bestScore: typeof parsed.bestScore === 'number' && Number.isFinite(parsed.bestScore) ? parsed.bestScore : 0,
     bestWave: typeof parsed.bestWave === 'number' && Number.isFinite(parsed.bestWave) ? parsed.bestWave : 0,
@@ -57,10 +88,10 @@ export function parseSavedProgress(raw: unknown): SavedProgress {
     showHitboxCore: Boolean(parsed.showHitboxCore),
     playerProjectileOpacity: clampPlayerOpacity(parsed.playerProjectileOpacity),
     autoAimEnabled: Boolean(parsed.autoAimEnabled),
-    tutorialCompleted: Boolean(parsed.tutorialCompleted),
-    defenseTutorialCompleted: Boolean(parsed.defenseTutorialCompleted),
+    tutorialCompleted,
+    defenseTutorialCompleted,
     armorTutorialCompleted: Boolean(parsed.armorTutorialCompleted),
-    orbTutorialCompleted: Boolean(parsed.orbTutorialCompleted),
+    orbTutorialCompleted,
     voidDecayTutorialCompleted: Boolean(parsed.voidDecayTutorialCompleted),
     bountyShopTutorialCompleted: Boolean(parsed.bountyShopTutorialCompleted),
     bountyTutorialCompleted: Boolean(parsed.bountyTutorialCompleted),
@@ -70,11 +101,11 @@ export function parseSavedProgress(raw: unknown): SavedProgress {
       typeof parsed.telemetryEnabled === 'boolean' ? parsed.telemetryEnabled : true,
     radioChatterEnabled:
       typeof parsed.radioChatterEnabled === 'boolean' ? parsed.radioChatterEnabled : true,
-    experimentalOrdnance: Boolean(parsed.experimentalOrdnance),
     experimentalMythics: Boolean(parsed.experimentalMythics),
     showExtraDetails: Boolean(parsed.showExtraDetails),
     playerGuidanceEnabled:
       typeof parsed.playerGuidanceEnabled === 'boolean' ? parsed.playerGuidanceEnabled : true,
+    seenSpotlights,
   };
 }
 
@@ -121,7 +152,7 @@ function sanitizeOpenSlots(raw: unknown): Record<number, ModuleItem | null> {
       result[idx] = null;
     } else if (val && typeof val === 'object' && !Array.isArray(val)) {
       const mod = val as ModuleItem;
-      result[idx] = isActiveModuleItem(mod) ? mod : null;
+      result[idx] = isActiveModuleItem(mod) ? sanitizeModuleForgeFields(mod) : null;
     }
   }
   return result;
@@ -222,6 +253,31 @@ export const CAMPAIGN_MIGRATIONS: Record<number, CampaignMigrationStep> = {
       eternalLightProgress: nextLight,
     };
   },
+  /**
+   * v4 → v5 (BOUNTY_FORGE_WORKSHOP.md §7): Warrant Board + Forge progress.
+   * - Active contracts migrate in place: the sanitizer backfills issuer and Mark; they carry
+   *   no `advertisedTools`, so they keep the legacy payout rules until served.
+   * - Rook's encounter count is seeded from the Phase 1 `seenChatterIds` markers.
+   * - The board shows (progressive disclosure) if the pilot already held a contract.
+   * - `craftOrbs` gains `graft` / `infusion_core` at 0 via `sanitizeCraftOrbInventory`.
+   */
+  4: (rec) => {
+    const seen = Array.isArray(rec.seenChatterIds)
+      ? rec.seenChatterIds.filter((s): s is string => typeof s === 'string')
+      : [];
+    const hadContracts = Array.isArray(rec.activeBounties) && rec.activeBounties.length > 0;
+    return {
+      ...rec,
+      version: 5,
+      activeBounties: sanitizeBountyContracts(rec.activeBounties),
+      craftOrbs: sanitizeCraftOrbInventory(rec.craftOrbs as Record<string, unknown> | undefined),
+      warrantBoard: createInitialWarrantBoard({
+        rivalEncounters: getRookEncounterCount(seen),
+        everHeld: hadContracts || Boolean(rec.freeBountyGranted),
+      }),
+      forgeProgress: createInitialForgeProgress(),
+    };
+  },
 };
 
 /**
@@ -296,22 +352,30 @@ export function migrateCampaignSave(raw: unknown): CampaignSaveState | null {
     selectedStageId:
       typeof parsed.selectedStageId === 'string' ? parsed.selectedStageId : 'act1-1',
     weapons: parsed.weapons.map((w) => {
-      if (!w || !w.lockedSlots) return w;
+      if (!w || !w.lockedSlots) return sanitizeWeaponForgeFields(w);
       const cleanLocked: Record<number, ModuleItem> = {};
       for (const [slotKey, mod] of Object.entries(w.lockedSlots)) {
         if (isActiveModuleItem(mod)) {
-          cleanLocked[Number(slotKey)] = mod;
+          cleanLocked[Number(slotKey)] = sanitizeModuleForgeFields(mod);
         }
       }
-      return { ...w, lockedSlots: cleanLocked };
+      return sanitizeWeaponForgeFields({ ...w, lockedSlots: cleanLocked });
     }),
     equippedWeaponId: parsed.equippedWeaponId,
     openSlots: sanitizeOpenSlots(parsed.openSlots),
     cargo: Array.isArray(parsed.cargo)
-      ? parsed.cargo.filter((m) => isActiveModuleItem(m))
+      ? parsed.cargo.filter((m) => isActiveModuleItem(m)).map((m) => sanitizeModuleForgeFields(m))
       : [],
-    defenseGrid: parsed.defenseGrid,
-    cubeCargo: Array.isArray(parsed.cubeCargo) ? parsed.cubeCargo : [],
+    defenseGrid:
+      parsed.defenseGrid && Array.isArray(parsed.defenseGrid.cells)
+        ? {
+            ...parsed.defenseGrid,
+            cells: parsed.defenseGrid.cells.map((c) => sanitizeCubeForgeFields(c)),
+          }
+        : parsed.defenseGrid,
+    cubeCargo: Array.isArray(parsed.cubeCargo)
+      ? parsed.cubeCargo.map((c) => sanitizeCubeForgeFields(c))
+      : [],
     equippedRelics,
     relicCargo,
     totalClears:
@@ -351,5 +415,7 @@ export function migrateCampaignSave(raw: unknown): CampaignSaveState | null {
     weaponLoadouts: sanitizeWeaponLoadouts(parsed.weaponLoadouts),
     mawProgress: sanitizeMawProgress(parsed.mawProgress),
     eternalLightProgress: sanitizeEternalLightProgress(parsed.eternalLightProgress),
+    warrantBoard: sanitizeWarrantBoard(parsed.warrantBoard),
+    forgeProgress: sanitizeForgeProgress(parsed.forgeProgress),
   };
 }

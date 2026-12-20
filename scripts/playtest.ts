@@ -5,6 +5,9 @@ import { BIOME_ACT_REGISTRY, DEFAULT_BIOME_ACT } from '../src/game/biomes';
 import {
   buildDevBTierKitForAct,
   buildDevBTierKitForDarkDepth,
+  buildDevBTierKitForEndgameLevel,
+  buildFinalMawStageConfig,
+  getEternalLightStageConfig,
   getActConfig,
   getEndlessDarkStageConfig,
   getStageConfig,
@@ -16,7 +19,10 @@ import {
 import {
   ALL_BOUNTY_MUTATOR_IDS,
   computeBountyScaling,
+  computeBountyScalingForFrontier,
+  getContractScalingFrontier,
   getBountyClearOrbChance,
+  getBossRushRoundHpScale,
   getPrimaryBossKindForStage,
   rollBountyDropItemLevel,
 } from '../src/game/bounties';
@@ -94,7 +100,8 @@ import {
   RarityRollSource,
   rollStageDropItemLevel,
 } from '../src/game/progression';
-import { BountyContract, BountyMutatorId, ModuleItem, Rarity, RelicId, WeaponItem } from '../src/game/types';
+import { BountyContract, BountyMutatorId, BountyPillar, ModuleItem, Rarity, RelicId, WeaponItem } from '../src/game/types';
+import { CASE_FILES } from '../src/game/caseFiles';
 import {
   rollWaveModifier,
   WAVE_MODIFIER_HANDLERS,
@@ -381,6 +388,7 @@ class HandicappedPilotAI {
   private aimJitterTimer = 0;
   private smoothedMoveX = 0;
   private smoothedMoveY = 0;
+  private strafeDir: 1 | -1 = 1;
 
   constructor(profile: PilotProfileConfig) {
     this.profile = profile;
@@ -417,6 +425,7 @@ class HandicappedPilotAI {
         ...world.runeSeals
           .filter((s) => !s.isBoneCage)
           .map((s) => ({ x: s.x, y: s.y, radius: s.radius })),
+        ...world.enemies.flatMap((e) => (e.rook?.decoys ?? []).map((c) => ({ x: c.x, y: c.y, radius: 56 }))),
       ],
       boneCages: world.runeSeals
         .filter((s) => s.isBoneCage)
@@ -436,6 +445,26 @@ class HandicappedPilotAI {
             angle: e.telegraphAngle,
             halfWidth: (e.bossSpecialRadius ?? 118) * 1.15,
           })),
+        // Rook duel (Phase 5): dive lines and strafing lanes are telegraphed strips.
+        ...world.enemies.flatMap((e) => {
+          const st = e.rook;
+          if (!st) return [];
+          const segs =
+            (st.mode === 'dive_tell' || st.mode === 'dive') && st.dive
+              ? [st.dive]
+              : st.mode === 'lane_tell' || st.mode === 'strafe'
+                ? st.lanes.slice(st.mode === 'strafe' ? st.laneIndex : 0)
+                : [];
+          return segs.flatMap((sg) => {
+            const angle = Math.atan2(sg.by - sg.ay, sg.bx - sg.ax);
+            const mx = (sg.ax + sg.bx) * 0.5;
+            const my = (sg.ay + sg.by) * 0.5;
+            return [
+              { x: sg.ax, y: sg.ay, angle, halfWidth: 46 },
+              { x: mx, y: my, angle, halfWidth: 46 },
+            ];
+          });
+        }),
         ...world.enemies.flatMap((e) =>
           e.telegraphTimer > 0 && e.bossSpecialLanes
             ? e.bossSpecialLanes.map((laneA) => ({
@@ -653,19 +682,59 @@ class HandicappedPilotAI {
       }
     }
 
-    // Baseline combat positioning (lower-mid arena tracking primary threat)
+    // 360° standoff ring positioning around threat centroid (Phase 0 · ORD-R9)
     const primaryTarget = this.pickTarget(perceived, p.x, p.y);
-    const homeX = primaryTarget
-      ? Math.max(160, Math.min(WORLD_W - 160, primaryTarget.x))
-      : WORLD_W * 0.5;
-    const homeY = WORLD_H * 0.78;
-    fx += Math.max(-1, Math.min(1, (homeX - p.x) / 280)) * 0.75;
-    fy += Math.max(-1, Math.min(1, (homeY - p.y) / 200)) * 0.75;
+    if (perceived.enemies.length > 0) {
+      let cx = 0;
+      let cy = 0;
+      let wSum = 0;
+      let hasBoss = false;
+      for (const e of perceived.enemies) {
+        const w = e.isBossOrMini ? 2.5 : 1.0;
+        if (e.isBossOrMini) hasBoss = true;
+        cx += e.x * w;
+        cy += e.y * w;
+        wSum += w;
+      }
+      cx /= Math.max(1, wSum);
+      cy /= Math.max(1, wSum);
+
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const rx = dx / dist;
+      const ry = dy / dist;
+      const desiredR = 260;
+
+      // Radial standoff spring toward d* = 260px
+      const radialErr = Math.max(-1, Math.min(1, (desiredR - dist) / 140));
+      fx += rx * radialErr * 1.15;
+      fy += ry * radialErr * 1.15;
+
+      // Tangential strafe (~0.6 rad/s equivalent), flipping direction if approaching a wall
+      const tx = -ry * this.strafeDir;
+      const ty = rx * this.strafeDir;
+      const projX = p.x + tx * 95;
+      const projY = p.y + ty * 95;
+      if (projX < 85 || projX > WORLD_W - 85 || projY < 95 || projY > WORLD_H - 75) {
+        this.strafeDir = this.strafeDir === 1 ? -1 : 1;
+      }
+      fx += -ry * this.strafeDir * 0.72;
+      fy += rx * this.strafeDir * 0.72;
+
+      // Mild below-boss preference when a top-anchored boss is active without parking on top of it
+      if (hasBoss && primaryTarget?.isBossOrMini && p.y < primaryTarget.y + 80) {
+        fy += 0.55;
+      }
+    } else {
+      fx += Math.max(-1, Math.min(1, (WORLD_W * 0.5 - p.x) / 260)) * 0.65;
+      fy += Math.max(-1, Math.min(1, (WORLD_H * 0.55 - p.y) / 220)) * 0.65;
+    }
 
     // Arena edge margins
     if (p.x < 92) fx += ((92 - p.x) / 92) * 3.0;
     if (p.x > WORLD_W - 92) fx -= ((p.x - (WORLD_W - 92)) / 92) * 3.0;
-    if (p.y < 145) fy += ((145 - p.y) / 145) * 2.5;
+    if (p.y < 110) fy += ((110 - p.y) / 110) * 2.5;
     if (p.y > WORLD_H - 64) fy -= ((p.y - (WORLD_H - 64)) / 64) * 3.0;
 
     const mag = Math.hypot(fx, fy);
@@ -723,6 +792,12 @@ interface StageSimOverrides {
   enemyAttackLevelOverride?: number;
   bountyMutatorId?: BountyMutatorId;
   companionBossKind?: EnemyKind;
+  /** Phase 5: authored Boss Rush rounds (capstone), with the engine's between-round breather. */
+  bossRush?: Array<{ kind: EnemyKind; hpScale: number; evoTier?: 1 | 2 | 3 | 4 | 5 }>;
+  /** Phase 5: authored finale boss (Treasury's Vault King, Rook's duel). */
+  finaleBossKind?: EnemyKind;
+  /** Phase 5: hull % recorded at the start of each Boss Rush round. */
+  roundHullLog?: number[];
   startAtFinaleWave?: boolean;
   sandboxStartPhase?: 1 | 2 | 3;
   bossMetrics?: {
@@ -754,7 +829,7 @@ function simulateStage(
       contract: {
         id: 'sim_bounty',
         stageId: stage.id,
-        variant: overrides.companionBossKind ? 'double_boss' : 'standard',
+        variant: overrides.bossRush ? 'boss_rush' : overrides.companionBossKind ? 'double_boss' : 'standard',
         mutatorId: overrides.bountyMutatorId,
         companionBossKind: overrides.companionBossKind as BountyContract['companionBossKind'],
         createdAt: 0,
@@ -777,8 +852,9 @@ function simulateStage(
       escrowScrip: 0,
     };
   }
-  world.totalStageWaves = stage.totalWaves;
+  world.totalStageWaves = overrides?.bossRush ? overrides.bossRush.length : stage.totalWaves;
   world.isSandboxRun = Boolean(overrides?.startAtFinaleWave);
+  let pendingBossOverride: { hpScale: number; evoTier?: 1 | 2 | 3 | 4 | 5 } | null = null;
   world.sandboxStartPhase = overrides?.sandboxStartPhase ?? 1;
   world.castPlan = loadout.castPlan;
   world.defenseProfile = loadout.defenseProfile;
@@ -1010,6 +1086,9 @@ function simulateStage(
       : 0;
 
     const isTier2BossUnit = Boolean(stage.isTier2Boss && handler.isBoss);
+    const bossOverride = handler.isBoss ? pendingBossOverride : null;
+    if (bossOverride) pendingBossOverride = null;
+    const scaledHp = bossOverride ? Math.max(1, Math.round(hp * bossOverride.hpScale)) : hp;
     const unit: EnemyUnit = {
       id: world.nextEnemyId++,
       kind,
@@ -1020,8 +1099,8 @@ function simulateStage(
       vy: init.vy,
       angle: Math.PI / 2,
       radius: handler.getRadius(isElite, isMiniboss),
-      hp,
-      maxHp: hp,
+      hp: scaledHp,
+      maxHp: scaledHp,
       armor,
       maxArmor: armor,
       armorBrokenTimer: 0,
@@ -1049,7 +1128,7 @@ function simulateStage(
       isMiniboss,
       minibossName,
       isTier2: isTier2BossUnit,
-      bossEvolutionTier: handler.isBoss ? stage.bossEvolutionTier : undefined,
+      bossEvolutionTier: handler.isBoss ? bossOverride?.evoTier ?? stage.bossEvolutionTier : undefined,
       spawnEdge: edge,
       entryGraceTimer: edge !== 'top' ? 0.65 : 0,
       spawnWardTimer: spawnWardSec,
@@ -1326,11 +1405,26 @@ function simulateStage(
     world.modifierClearCrateAwarded = false;
     world.waveRegularDropsSpawned = 0;
 
+    // Phase 5 capstone: one round per wave, +25% max hull and a full shield between rounds.
+    if (overrides?.bossRush) {
+      world.activeWaveModifier = null;
+      const round = overrides.bossRush[Math.min(overrides.bossRush.length - 1, waveNum - 1)];
+      if (waveNum > 1) {
+        p.hp = Math.min(p.maxHp, Math.round(p.hp + p.maxHp * 0.25));
+        p.shield = p.maxShield;
+      }
+      overrides.roundHullLog?.push(Math.round((p.hp / Math.max(1, p.maxHp)) * 100));
+      pendingBossOverride = { hpScale: round.hpScale, evoTier: round.evoTier };
+      world.waveSpawnQueue.push({ kind: round.kind, delay: 0.9 });
+      return;
+    }
     const isFinaleWave = waveNum >= stage.totalWaves;
     if (isFinaleWave) {
       world.activeWaveModifier = null;
       const escortKind = biome.regularEnemyKinds[0];
-      if (stage.isBossStage || overrides?.companionBossKind) {
+      if (overrides?.finaleBossKind) {
+        world.waveSpawnQueue.push({ kind: overrides.finaleBossKind, delay: 0.9 });
+      } else if (stage.isBossStage || overrides?.companionBossKind) {
         const primaryBoss = overrides?.companionBossKind
           ? getPrimaryBossKindForStage(stage.id)
           : stage.finaleEnemyKind;
@@ -1754,7 +1848,7 @@ function simulateStage(
         world.enemies.splice(i, 1);
         continue;
       }
-      if (handler.dealsBodyCollisionDamage && p.invulnTimer <= 0) {
+      if (handler.dealsBodyCollisionDamage && !e.rook?.intangible && p.invulnTimer <= 0) {
         const hitDist = e.radius * 0.84 + PLAYER_BODY_CONTACT_RADIUS;
         if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
           const isSpiderLunge = e.kind === 'spider_skitter';
@@ -2106,6 +2200,11 @@ function simulateStage(
       }
     }
 
+    // Mirror engine.ts: Boss Rush rounds before the last advance to the next boss instead of ending.
+    if (overrides?.bossRush && world.bossLootWindowSec > 0 && world.wave < world.totalStageWaves) {
+      world.bossLootWindowSec = 0;
+      world.waveClearGraceSec = 1.6;
+    }
     // Finale loot scoop window resolves cleanly into clear
     if (world.bossLootWindowSec > 0) {
       world.bossLootWindowSec = Math.max(0, world.bossLootWindowSec - dt);
@@ -2333,15 +2432,10 @@ function simulateParityPlan(
   world.enemies = [];
 
   const p = world.player;
-  const archetype = castPlan.blocks[0]?.projectileType ?? 'rivet';
   const projSpeed = Math.max(200, castPlan.blocks[0]?.speed ?? 600);
   const bossBaseY = 128;
-  const playerBaseY =
-    archetype === 'mine'
-      ? bossBaseY + 92
-      : archetype === 'glaive'
-        ? bossBaseY + 162
-        : bossBaseY + 260;
+  // Module-agnostic parity range (ORD-R9): identical standoff for all archetypes
+  const playerBaseY = bossBaseY + 260;
 
   p.x = WORLD_W * 0.5;
   p.y = playerBaseY;
@@ -2408,8 +2502,8 @@ function simulateParityPlan(
       b.vy = (nextY - b.y) / dt;
       b.x = nextX;
       b.y = nextY;
-      // Player tracks boss laterally at combat distance (mine/glaive hug closer)
-      const trackGain = archetype === 'mine' ? 0.92 : archetype === 'glaive' ? 0.8 : 0.65;
+      // Player tracks boss laterally at uniform combat distance (ORD-R9)
+      const trackGain = 0.68;
       p.x = WORLD_W * 0.5 + (b.x - WORLD_W * 0.5) * trackGain + Math.sin(elapsed * 1.3) * 28;
       p.y = playerBaseY + Math.cos(elapsed * 0.75) * 16;
     } else {
@@ -2423,7 +2517,7 @@ function simulateParityPlan(
         e.x = Math.max(40, Math.min(WORLD_W - 40, e.x + e.vx * dt));
         e.y = Math.max(60, Math.min(WORLD_H * 0.65, e.y + e.vy * dt));
       }
-      const swarmPlayerY = archetype === 'mine' ? 275 : archetype === 'glaive' ? 355 : 425;
+      const swarmPlayerY = 425;
       p.x = WORLD_W * 0.5 + Math.sin(elapsed * 0.9) * 105;
       p.y = swarmPlayerY + Math.cos(elapsed * 0.7) * 18;
     }
@@ -3689,6 +3783,173 @@ function runBountyBalanceAudit(opts: PlaytestCliOptions): void {
   }
 }
 
+/**
+ * Phase 4: endgame contracts (BOUNTY_FORGE_WORKSHOP.md §8). A Charybdis-depth Maw contract and
+ * two Spire contracts, flown by the endgame dev kit at each contract's own frontier, across a
+ * spread of mutators (geometry + pressure). Reports clear rate, time and min hull.
+ */
+function runEndgameContractAudit(opts: PlaytestCliOptions): void {
+  const contracts: Array<{ stage: StageConfig; companion?: 'boss_nyx_void' }> = [
+    { stage: buildFinalMawStageConfig(15) },
+    { stage: buildFinalMawStageConfig(15), companion: 'boss_nyx_void' },
+    { stage: getEternalLightStageConfig(3, 2) },
+    { stage: getEternalLightStageConfig(7, 3) },
+  ];
+  const mutators: BountyMutatorId[] = ['armored_fleet', 'canyon_corridor', 'low_ceiling', 'high_altitude', 'flak_barrage', 'overcharged_munitions'];
+  const seeds = [42, 101];
+  console.log('\n=== 3. ENDGAME CONTRACTS (Phase 4 · contract-stage frontier · endgame dev kit · 2 seeds) ===');
+  for (const { stage, companion } of contracts) {
+    const frontier = getContractScalingFrontier(stage.id, 50);
+    const kit = buildDevBTierKitForEndgameLevel(frontier.frontierLevel);
+    const weapon = kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
+    const castPlan = compileCastPlan(weapon, kit.openSlots);
+    const relics = kit.equippedRelics.filter((r) => r !== null);
+    const defenseProfile = compileDefenseProfile(kit.defenseGrid, relics);
+    const evalRes = evaluateBuildForAct(castPlan, weapon, 4, undefined, {
+      areaLevelOverride: frontier.frontierLevel,
+      isEndlessDark: true,
+    });
+    const defEval = evaluateDefenseMetrics(defenseProfile, frontier.frontierLevel);
+    const scaling = computeBountyScalingForFrontier(frontier, evalRes.tier, evalRes.ratioToActTarget, defEval.overallTier);
+    const loadout = {
+      castPlan,
+      defenseProfile,
+      ownedRelics: relics.map((r) => r.relicId),
+      loadoutSummary: `Endgame kit Lv${frontier.frontierLevel}`,
+      weaponIlvl: weapon.itemLevel,
+      avgLoadoutIlvl: weapon.itemLevel,
+      buildTier: evalRes.tier,
+      buildDps: evalRes.singleTargetDps,
+      buildSwarmDps: evalRes.swarmDps,
+    };
+    for (const mutId of mutators) {
+      let clears = 0;
+      let dur = 0;
+      let hp = 0;
+      for (const seed of seeds) {
+        const restore = installSeededRandom(seed);
+        try {
+          const rec = simulateStage(stage, opts, {
+            customLoadout: loadout,
+            enemyLevelOverride: scaling.enemyLevel,
+            enemyAttackLevelOverride: scaling.enemyAttackLevel,
+            bountyMutatorId: mutId,
+            companionBossKind: companion,
+          });
+          if (rec.outcome === 'clear') clears += 1;
+          dur += rec.durationSec;
+          hp += rec.minHullPct;
+        } finally {
+          restore();
+        }
+      }
+      console.log(
+        `  [${stage.code.padEnd(4)} ${frontier.pillar.padEnd(5)} ${companion ? 'dbl' : 'std'} ${evalRes.tier}/${defEval.overallTier}] ${mutId.padEnd(22)} | HP ${scaling.enemyLevel} Atk ${scaling.enemyAttackLevel} loot≤${scaling.finaleChaseMax} | Clr=${clears}/${seeds.length} Avg=${(dur / seeds.length).toFixed(0).padStart(3)}s MinHP=${String(Math.round(hp / seeds.length)).padStart(3)}%`
+      );
+    }
+  }
+}
+
+/**
+ * Phase 5: authored Case File finales flown by the endgame/dark dev kits at their own contract
+ * scaling. The capstone (M-5 Boss Rush, Nyx Form V → Charybdis at 85%, Overcharged + the first
+ * offered second condition) reports hull at each round start (ES/Hull carry-over), the Rook duel
+ * and the Vault King finale fly a frontier Endless Dark stage.
+ */
+function runCaseFileAudit(opts: PlaytestCliOptions): void {
+  console.log('\n=== 4. CASE FILE FINALES (Phase 5 · authored contracts · 3 seeds) ===');
+  const seeds = [42, 101, 202];
+  const step = CASE_FILES.capstone_warrant_7.steps[0];
+  const capStage = buildFinalMawStageConfig(5);
+  const capFrontier = getContractScalingFrontier(capStage.id, 50);
+  const darkDepth = 40;
+  const darkStage = getEndlessDarkStageConfig(darkDepth);
+  const darkFrontier = getContractScalingFrontier(darkStage.id, darkDepth);
+  const buildLoadout = (frontierLevel: number, pillar: 'dark' | 'maw') => {
+    const kit = pillar === 'maw' ? buildDevBTierKitForEndgameLevel(frontierLevel) : buildDevBTierKitForDarkDepth(darkDepth);
+    const weapon = kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
+    const castPlan = compileCastPlan(weapon, kit.openSlots);
+    const relics = kit.equippedRelics.filter((r) => r !== null);
+    const defenseProfile = compileDefenseProfile(kit.defenseGrid, relics);
+    const evalRes = evaluateBuildForAct(castPlan, weapon, 4, undefined, { areaLevelOverride: frontierLevel, isEndlessDark: true });
+    const defEval = evaluateDefenseMetrics(defenseProfile, frontierLevel);
+    return {
+      evalRes,
+      defEval,
+      loadout: {
+        castPlan,
+        defenseProfile,
+        ownedRelics: relics.map((r) => r.relicId),
+        loadoutSummary: `Case audit kit Lv${frontierLevel}`,
+        weaponIlvl: weapon.itemLevel,
+        avgLoadoutIlvl: weapon.itemLevel,
+        buildTier: evalRes.tier,
+        buildDps: evalRes.singleTargetDps,
+        buildSwarmDps: evalRes.swarmDps,
+      },
+    };
+  };
+  const scenarios: Array<{
+    label: string;
+    stage: StageConfig;
+    frontier: { frontierLevel: number; pillar: BountyPillar };
+    mutator: BountyMutatorId;
+    overrides: Partial<StageSimOverrides>;
+  }> = [
+    {
+      label: 'Capstone M-5 Nyx V→Charybdis',
+      stage: capStage,
+      frontier: capFrontier,
+      mutator: step.mutatorIds[0],
+      overrides: {
+        bossRush: (step.bossRushKinds ?? []).map((kind, i) => ({
+          kind,
+          hpScale: step.bossHpScales?.[kind] ?? getBossRushRoundHpScale(i + 1, step.bossRushKinds?.length ?? 2),
+          evoTier: step.bossEvolutionTiers?.[kind],
+        })),
+      },
+    },
+    { label: `Rook duel D-${darkDepth}`, stage: darkStage, frontier: darkFrontier, mutator: 'high_altitude', overrides: { finaleBossKind: 'boss_rook' } },
+    { label: `Vault King finale D-${darkDepth}`, stage: darkStage, frontier: darkFrontier, mutator: 'armored_fleet', overrides: { finaleBossKind: 'boss_vault_king' } },
+  ];
+  for (const sc of scenarios) {
+    const { evalRes, defEval, loadout } = buildLoadout(sc.frontier.frontierLevel, sc.frontier.pillar === 'maw' ? 'maw' : 'dark');
+    const scaling = computeBountyScalingForFrontier(sc.frontier, evalRes.tier, evalRes.ratioToActTarget, defEval.overallTier);
+    let clears = 0;
+    const runs: string[] = [];
+    for (const seed of seeds) {
+      const restore = installSeededRandom(seed);
+      try {
+        const roundHullLog: number[] = [];
+        const bossMetrics = { invulnSec: 0, staggerSec: 0, sanctuaryZonesSeen: 0, phasePeak: 1, damageBySource: {} as Record<string, number> };
+        const rec = simulateStage(sc.stage, opts, {
+          bossMetrics,
+          customLoadout: loadout,
+          enemyLevelOverride: scaling.enemyLevel,
+          enemyAttackLevelOverride: scaling.enemyAttackLevel,
+          bountyMutatorId: sc.mutator,
+          ...sc.overrides,
+          roundHullLog,
+        });
+        if (rec.outcome === 'clear') clears += 1;
+        const topSrc = Object.entries(bossMetrics.damageBySource)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 2)
+          .map(([k, v]) => `${k}=${v}`)
+          .join(',');
+        runs.push(
+          `${rec.outcome[0].toUpperCase()}(${rec.durationSec.toFixed(0)}s,min${rec.minHullPct}%${roundHullLog.length > 1 ? `,r2@${roundHullLog[1]}%` : ''}${topSrc ? `,${topSrc}` : ''})`
+        );
+      } finally {
+        restore();
+      }
+    }
+    console.log(
+      `  [${sc.label.padEnd(30)} ${evalRes.tier}/${defEval.overallTier}] ${sc.mutator.padEnd(21)} | HP ${scaling.enemyLevel} Atk ${scaling.enemyAttackLevel} | Clr=${clears}/${seeds.length} | ${runs.join(' ')}`
+    );
+  }
+}
+
 // ==================== DIRECT BOSS SANDBOX CLI VALIDATOR ====================
 
 function runBossSandboxCli(opts: PlaytestCliOptions): void {
@@ -3833,6 +4094,8 @@ function main(): void {
   if (opts.mode === 'bounty-audit') {
     try {
       runBountyBalanceAudit(opts);
+      runEndgameContractAudit(opts);
+      runCaseFileAudit(opts);
     } finally {
       restoreRandom();
     }

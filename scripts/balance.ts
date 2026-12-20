@@ -15,6 +15,7 @@ import {
   BOUNTY_MAX_ILVL_CAP,
   BOUNTY_MUTATORS,
   computeBountyScaling,
+  computeBountyScalingForFrontier,
   getBountyClearOrbChance,
   getBountyCombatOrbDropChance,
   sanitizeBountyContracts,
@@ -46,14 +47,29 @@ import {
   rollWeaponSlotsForArchetype,
   STANDARD_MAX_WEAPON_SLOTS,
   getWeaponMaxSlots,
+  applyModuleBonusStat,
+  rollModuleAffixValue,
 } from '../src/game/catalog';
+import { getMasterworkModuleValue, MASTERWORK_AFFIX_MULT } from '../src/game/masterwork';
 import {
   applyAddSocketToWeapon,
   applyRerollOrbToModule,
+  applyWeaponMasterworkStat,
+  WEAPON_MASTERWORK_VALUES,
   validateOrbOnModule,
   validateOrbOnPowerCube,
   validateOrbOnWeapon,
 } from '../src/game/craftOrbs';
+import { estimateLegacyToolsPerClear, estimateV2ToolsPerClear } from '../src/game/bountyRewards';
+import {
+  ENDGAME_CURRENCY_BAND,
+  ENDGAME_ECONOMY_ASSUMPTIONS,
+  estimateLightSealBand,
+  estimateMawShardBand,
+} from '../src/game/bountyEndgameEconomy';
+import { LIGHT_CONTRACT_SEAL_MULT, MAW_CONTRACT_SHARD_MULT } from '../src/game/bountyPillars';
+import { ALL_FACTION_IDS, FACTIONS } from '../src/game/factions';
+import type { BountyVariant } from '../src/game/types';
 import {
   compileMawUpgrades,
   createInitialMawProgress,
@@ -70,12 +86,9 @@ import {
   DROP_BIAS_WEIGHTS,
   ENDLESS_DARK_MAX_STAGE,
   ENDLESS_DARK_T2_START_DEPTH,
-  EXPERIMENTAL_UNLOCK_TIERS,
   getActConfig,
   getEndlessDarkStageConfig,
-  getExperimentalUnlockAct,
   getNextStageConfig,
-  getUnlockedExperimentalModuleIdsForAct,
   getUnlockedModuleIdsForAct,
   isEndlessDarkUnlocked,
   pickDropCategoryForBias,
@@ -875,6 +888,9 @@ function runInvariantAssertions(
       }
       if (m.archetypeId === 'whisker_seeker') {
         return (m.homingAdd ?? 0) * 10 + (m.homingMaxTurnDeg ?? 0) * 0.1;
+      }
+      if (m.archetypeId === 'delayed_afterburner') {
+        return m.afterburnerDamageBonus ?? 0;
       }
       return m.damageMult ?? 1;
     };
@@ -3815,47 +3831,34 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 54: Paced Experimental Unlock Ladder (Acts 1–5) + Wingtip Pods & Retro-Link Coupler
+  // Assertion 54: Phase 1 Graduation (All 16 Experimental Modules + Ball Lightning Folded Into Acts 1–4) + Wingtip Pods & Elemental Synergies
   {
-    const expA1 = getUnlockedExperimentalModuleIdsForAct(1);
-    const expA2 = getUnlockedExperimentalModuleIdsForAct(2);
-    const expA3 = getUnlockedExperimentalModuleIdsForAct(3);
-    const expA4 = getUnlockedExperimentalModuleIdsForAct(4);
-    const expA5 = getUnlockedExperimentalModuleIdsForAct(5);
-    const defaultA5 = getUnlockedModuleIdsForAct(5, false);
-    const fullA5 = getUnlockedModuleIdsForAct(5, true);
-
-    const stdA1 = getUnlockedModuleIdsForAct(1, false);
-    const stdA2 = getUnlockedModuleIdsForAct(2, false);
-    const stdA4 = getUnlockedModuleIdsForAct(4, false);
+    const stdA1 = getUnlockedModuleIdsForAct(1);
+    const stdA2 = getUnlockedModuleIdsForAct(2);
+    const stdA3 = getUnlockedModuleIdsForAct(3);
+    const stdA4 = getUnlockedModuleIdsForAct(4);
+    const stdA5 = getUnlockedModuleIdsForAct(5);
 
     const pacingOk =
-      EXPERIMENTAL_UNLOCK_TIERS.length === 5 &&
-      EXPERIMENTAL_MODULE_ARCHETYPES.length === 16 &&
-      expA1.length === 3 &&
-      expA2.length === 7 &&
-      expA3.length === 13 &&
-      expA4.length === 16 &&
-      expA5.length === 16 &&
+      EXPERIMENTAL_MODULE_ARCHETYPES.length === 0 &&
       stdA1.includes('corkscrew_rifling') &&
+      stdA1.includes('cable_bolas') &&
+      stdA1.includes('hoarfrost_needle') &&
+      stdA1.includes('vitriol_ampoule') &&
       !stdA1.includes('wingtip_pods') &&
+      !stdA1.includes('ball_lightning') &&
       stdA2.includes('wingtip_pods') &&
+      stdA2.includes('ball_lightning') &&
+      !stdA2.includes('brittle_primer') &&
+      stdA3.includes('brittle_primer') &&
+      !stdA3.includes('on_shatter_trigger') &&
+      stdA4.includes('on_shatter_trigger') &&
+      stdA4.includes('static_coil') &&
+      stdA4.includes('alkahest_catalyst') &&
       stdA4.includes('dive_siren') &&
       stdA4.includes('carbon_beam') &&
       stdA4.includes('propwash_chaff') &&
-      expA1.includes('cable_bolas') &&
-      expA1.includes('hoarfrost_needle') &&
-      expA1.includes('vitriol_ampoule') &&
-      !expA2.includes('brittle_primer') &&
-      expA3.includes('brittle_primer') &&
-      !expA3.includes('on_shatter_trigger') &&
-      expA4.includes('on_shatter_trigger') &&
-      expA4.includes('alkahest_catalyst') &&
-      getExperimentalUnlockAct('hoarfrost_needle') === 1 &&
-      getExperimentalUnlockAct('brittle_primer') === 3 &&
-      getExperimentalUnlockAct('on_shatter_trigger') === 4 &&
-      defaultA5.length === ALL_MODULE_ARCHETYPES.length &&
-      fullA5.length === ALL_MODULE_ARCHETYPES.length + EXPERIMENTAL_MODULE_ARCHETYPES.length;
+      stdA5.length === ALL_MODULE_ARCHETYPES.length;
 
     // Wingtip Pods: wingtip spatial pattern, strict <1.0x high-iLvl ceiling, competitive ST/Swarm sidegrade vs Double Shot
     const wpn4 = makeOpenWeapon('clockwork_rotary', 'ace', 4, 45);
@@ -3909,11 +3912,23 @@ function runInvariantAssertions(
       corrEval.singleTargetDps > 0 &&
       corrEval.swarmDps > 0;
 
-    const ok = pacingOk && wingtipOk && elemOk;
+    const voltPlan = compileCastPlan(elemWpn, {
+      0: createModuleItem('deadeye_lens', 'ace', false, 45),
+      1: createModuleItem('static_coil', 'ace', false, 45),
+      2: createModuleItem('ball_lightning', 'ace', false, 45),
+    });
+    const voltEval = evaluateCastPlan(voltPlan, elemWpn);
+    const voltOk =
+      voltPlan.blocks[0].projectileType === 'ball_lightning' &&
+      voltPlan.blocks[0].chargeOnHit >= 1 &&
+      voltEval.singleTargetDps > 0 &&
+      voltEval.swarmDps > 0;
+
+    const ok = pacingOk && wingtipOk && elemOk && voltOk;
     results.push({
-      name: 'Experimental Ordnance Pacing (Acts 1–5: 3→7→13→16→16), Graduated Core (SPN/WTP/SRN/RAY/CHF) & Cryo/Corrosive Synergies',
+      name: 'Phase 1 Graduated Act 1–4 Unlocks (All 52 Modules + Ball Lightning) & Cryo/Volt/Corrosive Synergies',
       passed: ok,
-      detail: `Tiers=[${expA1.length},${expA2.length},${expA3.length},${expA4.length},${expA5.length}] (Def=${defaultA5.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · Cryo(ST=${cryoEval.singleTargetDps}/SW=${cryoEval.swarmDps}) · Corr(ST=${corrEval.singleTargetDps}/SW=${corrEval.swarmDps})`,
+      detail: `Acts=[${stdA1.length},${stdA2.length},${stdA3.length},${stdA4.length},${stdA5.length}] (Total=${ALL_MODULE_ARCHETYPES.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · Cryo(ST=${cryoEval.singleTargetDps}/SW=${cryoEval.swarmDps}) · Volt(ST=${voltEval.singleTargetDps}/SW=${voltEval.swarmDps}) · Corr(ST=${corrEval.singleTargetDps}/SW=${corrEval.swarmDps})`,
     });
   }
 
@@ -4120,6 +4135,84 @@ function runInvariantAssertions(
       name: 'Experimental Mythics (4 Unique Mods · Prism Conduit · 3 Apex Weapons), Maw Bounty Escalation & Zero-Currency Boss Gates',
       passed: ok,
       detail: `Mods4=${mythicModsOk} · Prism(0base/+60%Adj/Limit1/ARM=${capMetArm.swarmArmorMitPct}%/EVA=${capMetEva.swarmEvadePct}%) · Weapons3=${mythicWpnBetter} · Orbs=${orbUpgradeMythicBlocked && orbRerollPreservesMythic && orbPrismBlocked} · BountyEsc(iLvl ${scR0.lootMaxIlvl}→${scR10.lootMaxIlvl}, Warden +${Math.round(scR0.wardenChanceBoost * 100)}%→+${Math.round(scR10.wardenChanceBoost * 100)}%) · FreeEternalLight=${zeroCurrencyGateOk}`,
+    });
+  }
+
+  // Warrant Board v2 payout volume (BOUNTY_FORGE_WORKSHOP.md §4.3, D4.2): ~1.8 tools/clear at R1–3.
+  {
+    const mix: Partial<Record<BountyVariant, number>> = {};
+    for (const id of ALL_FACTION_IDS) {
+      for (const [v, w] of Object.entries(FACTIONS[id].variantWeights) as Array<[BountyVariant, number]>) {
+        mix[v] = (mix[v] ?? 0) + w / (100 * ALL_FACTION_IDS.length);
+      }
+    }
+    let legacy = 0;
+    let v2r1 = 0;
+    let v2r4 = 0;
+    for (const [v, share] of Object.entries(mix) as Array<[BountyVariant, number]>) {
+      legacy += share * estimateLegacyToolsPerClear(v);
+      v2r1 += share * estimateV2ToolsPerClear(v, 1);
+      v2r4 += share * estimateV2ToolsPerClear(v, 2);
+    }
+    results.push({
+      name: 'Warrant Board v2 Payout Volume (Tools per Bounty Clear, analytic encounter model)',
+      passed: v2r1 >= 1.65 && v2r1 <= 1.95 && v2r1 > legacy,
+      detail: `Legacy=${legacy.toFixed(2)} · v2 R1–3=${v2r1.toFixed(2)} (target ~1.8) · v2 R4+ (2 advertised)=${v2r4.toFixed(2)}`,
+    });
+  }
+
+  // Phase 4: Bounties across the endgame (BOUNTY_FORGE_WORKSHOP.md §8).
+  {
+    const mix: Partial<Record<BountyVariant, number>> = {};
+    for (const id of ALL_FACTION_IDS) {
+      for (const [v, w] of Object.entries(FACTIONS[id].variantWeights) as Array<[BountyVariant, number]>) {
+        mix[v] = (mix[v] ?? 0) + w / (100 * ALL_FACTION_IDS.length);
+      }
+    }
+    const perPillar = (['dark', 'maw', 'light'] as const).map((pillar) => {
+      let v = 0;
+      for (const [variant, share] of Object.entries(mix) as Array<[BountyVariant, number]>) {
+        v += share * estimateV2ToolsPerClear(variant, 1, undefined, pillar);
+      }
+      return { pillar, v };
+    });
+    results.push({
+      name: 'Endgame Bounties: Tools per Clear by Pillar (encounter model re-checked per pillar)',
+      passed: perPillar.every((p) => p.v >= 1.55 && p.v <= 2.0),
+      detail: perPillar.map((p) => `${p.pillar}=${p.v.toFixed(2)}`).join(' · '),
+    });
+
+    const maw = estimateMawShardBand();
+    const light = estimateLightSealBand();
+    const a = ENDGAME_ECONOMY_ASSUMPTIONS;
+    const inBand = (u: number) => u >= ENDGAME_CURRENCY_BAND.min && u <= ENDGAME_CURRENCY_BAND.max;
+    console.log(
+      `[endgame-band] assumptions: A-tier clear rate ${a.contractClearRate * 100}% · Maw M-${a.maw.startDepth}→M-${a.maw.endDepth}, taunt ${a.maw.tauntTier}, Shard Yield ×${a.maw.shardYieldMult}, run ${maw.runSec}s, contract ${a.maw.contractSec}s · Light Crown ${a.light.crown} L-1..L-9 rotation, run ${light.runSec}s, contract ${a.light.contractSec}s`
+    );
+    results.push({
+      name: 'Endgame Bounties: Abyssal Shards/hour with vs without Bounties (A-tier, band 15–25%)',
+      passed: inBand(maw.uplift),
+      detail: `without=${Math.round(maw.hourlyWithout)}/h · with=${Math.round(maw.hourlyWith)}/h · +${(maw.uplift * 100).toFixed(1)}% · writs/run=${maw.writsPerRun.toFixed(2)} · +${Math.round(maw.extrasPerContract)} Shards/contract (×${MAW_CONTRACT_SHARD_MULT} jackpot; spec 1.5× → ${(estimateMawShardBand(1.5).uplift * 100).toFixed(1)}%)`,
+    });
+    results.push({
+      name: 'Endgame Bounties: Solar Seals/hour with vs without Bounties (A-tier, band 15–25%)',
+      passed: inBand(light.uplift),
+      detail: `without=${Math.round(light.hourlyWithout)}/h · with=${Math.round(light.hourlyWith)}/h · +${(light.uplift * 100).toFixed(1)}% · writs/run=${light.writsPerRun.toFixed(3)} · +${Math.round(light.extrasPerContract)} Seals/contract (×${LIGHT_CONTRACT_SEAL_MULT} stage Seals; spec 1× → ${(estimateLightSealBand(1).uplift * 100).toFixed(1)}%)`,
+    });
+
+    // Scaling ceilings per pillar.
+    const overclock = { ...compileMawUpgrades({ ...createInitialMawProgress(), upgrades: { bounty_escalation: 10 } }) };
+    const light140 = computeBountyScalingForFrontier({ frontierLevel: 140, pillar: 'light' }, 'S+', 4.4, 'S+', overclock);
+    const maw105 = computeBountyScalingForFrontier({ frontierLevel: 105, pillar: 'maw' }, 'A', 1.5, 'B');
+    results.push({
+      name: 'Endgame Bounties: Pillar Scaling Ceilings (loot ≤140, enemies ≤148, tier deltas kept)',
+      passed:
+        light140.lootMaxIlvl <= 140 &&
+        light140.finaleChaseMax <= 140 &&
+        light140.enemyLevel <= 148 &&
+        maw105.enemyLevel === 107 &&
+        maw105.lootMaxIlvl === 110,
+      detail: `Light140 S+ overclock: loot ${light140.lootMinIlvl}–${light140.lootMaxIlvl} (chase ${light140.finaleChaseMax}), enemy ${light140.enemyLevel}/${light140.enemyAttackLevel} · Maw M-15 A-tier: enemy ${maw105.enemyLevel}, loot ≤${maw105.lootMaxIlvl}`,
     });
   }
 
@@ -4822,6 +4915,81 @@ function main(): void {
   const top8ST = sortST(leg8Pool).slice(0, 8);
   const top8SW = sortSW(leg8Pool).slice(0, 8);
 
+  // Forge v2 Masterwork balance gate (BOUNTY_FORGE_WORKSHOP.md §6.5): no S+ archetype may exceed its
+  // current ceiling by more than 6% from one Masterwork stamp. Measured on the top ST/SW builds of every
+  // bracket by re-evaluating the identical build with each weapon option, plus one sealed module affix.
+  const MASTERWORK_GATE = 0.06;
+  // Masterwork is an endgame stamp (Sky Warden + Infusion Core + Socket Punch from Bounties), so the gate
+  // samples the Endless Dark brackets (5-slot iLvl 45, 8-slot iLvl 65), not the Act 1 starter sweep.
+  const masterworkSample = [
+    ...top5ST.slice(0, 3),
+    ...top5SW.slice(0, 3),
+    ...top8ST.slice(0, 4),
+    ...top8SW.slice(0, 4),
+  ];
+  const evalWith = (weapon: WeaponItem, b: EvaluatedBuild, tweak?: (slots: Record<number, ModuleItem | null>) => void) => {
+    const slots = buildOpenSlots(b.archetypes, b.rarity, b.itemLevel);
+    tweak?.(slots);
+    return evaluateCastPlan(compileCastPlan(weapon, slots), weapon);
+  };
+  const masterworkRows = masterworkSample.map((b) => {
+    const base = evalWith(b.weapon, b);
+    const opt = (stat: 'damage' | 'cadence' | 'overcharge') => {
+      const m = evalWith(applyWeaponMasterworkStat(b.weapon, stat), b);
+      return {
+        st: m.singleTargetDps / Math.max(1, base.singleTargetDps) - 1,
+        sw: m.swarmDps / Math.max(1, base.swarmDps) - 1,
+      };
+    };
+    // Sealed module affix, two baselines:
+    // - lone: the build's only affix is one 75th-pct Sky Warden +Dmg roll (worst case, inflates the share);
+    // - kitted: every module carries that +Dmg roll (a Sky Warden endgame rig), best single module sealed.
+    const pct = rollModuleAffixValue('modifier', 'damageMult', b.itemLevel, 'warden', undefined, 0.75);
+    const sealedPct = getMasterworkModuleValue('damageMult', pct);
+    const ratio = (a: { singleTargetDps: number; swarmDps: number }, z: { singleTargetDps: number; swarmDps: number }) => ({
+      st: a.singleTargetDps / Math.max(1, z.singleTargetDps) - 1,
+      sw: a.swarmDps / Math.max(1, z.swarmDps) - 1,
+    });
+    const affixable = b.archetypes
+      .map((id, i) => ({ id, i }))
+      .filter(({ id }) => {
+        const kind = MODULE_BLUEPRINTS[id]?.kind;
+        return kind === 'modifier' || kind === 'projectile';
+      })
+      .map(({ i }) => i);
+    let lone = { st: 0, sw: 0 };
+    let kitted = { st: 0, sw: 0 };
+    if (affixable.length > 0) {
+      const kittedBase = evalWith(b.weapon, b, (slots) => {
+        for (const i of affixable) if (slots[i]) applyModuleBonusStat(slots[i]!, 'damageMult', pct);
+      });
+      for (const sealIdx of affixable) {
+        const loneBase = evalWith(b.weapon, b, (slots) => {
+          if (slots[sealIdx]) applyModuleBonusStat(slots[sealIdx]!, 'damageMult', pct);
+        });
+        const loneSealed = evalWith(b.weapon, b, (slots) => {
+          if (slots[sealIdx]) applyModuleBonusStat(slots[sealIdx]!, 'damageMult', sealedPct);
+        });
+        const kSealed = evalWith(b.weapon, b, (slots) => {
+          for (const i of affixable) if (slots[i]) applyModuleBonusStat(slots[i]!, 'damageMult', i === sealIdx ? sealedPct : pct);
+        });
+        const l = ratio(loneSealed, loneBase);
+        const k = ratio(kSealed, kittedBase);
+        if (Math.max(l.st, l.sw) > Math.max(lone.st, lone.sw)) lone = l;
+        if (Math.max(k.st, k.sw) > Math.max(kitted.st, kitted.sw)) kitted = k;
+      }
+    }
+    const dmg = opt('damage');
+    const cad = opt('cadence');
+    const ovc = opt('overcharge');
+    const module = kitted;
+    const worst = Math.max(dmg.st, dmg.sw, cad.st, cad.sw, ovc.st, ovc.sw, module.st, module.sw);
+    return { b, base, dmg, cad, ovc, module, lone, worst };
+  });
+  const masterworkWorst = masterworkRows.reduce((m, r) => Math.max(m, r.worst), 0);
+  const masterworkGatePassed = masterworkWorst <= MASTERWORK_GATE + 1e-9;
+  const pctMw = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
+
   // 4. Module Meta Health across Top 20 of each bracket & role
   const topStSample = [
     ...sortST(std3Pool).slice(0, 20),
@@ -5514,6 +5682,17 @@ function main(): void {
     '| --- | --- | --- | --- |',
     ...endlessReachRows.map((r) => r.row),
     '',
+    '### 14E. Forge v2 Masterwork Gate (§6.5: ≤ +6% over the current ceiling per stamp)',
+    '',
+    `> Endless Dark brackets (5-slot iLvl 45, 8-slot iLvl 65). Weapon options: Damage ×${WEAPON_MASTERWORK_VALUES.damageMult} · Cadence ×${WEAPON_MASTERWORK_VALUES.cadenceMult} · Overcharge +${WEAPON_MASTERWORK_VALUES.overchargeAdd}. Module: a 75th-pct Sky Warden +Dmg affix sealed ×${MASTERWORK_AFFIX_MULT}, gated on a kitted rig (every module carries the roll); the lone-affix column is the inflated worst case, reported for honesty. Worst gated delta ${pctMw(masterworkWorst)} → **${masterworkGatePassed ? 'PASS' : 'FAIL'}**. Temper keeping affixes and Calibrator choice don't change base stats, so the affix-free sweeps above are unaffected.`,
+    '',
+    '| Build | Base ST / SW | Damage ST / SW | Cadence ST / SW | Overcharge ST / SW | Sealed Affix (kitted) ST / SW | Sealed Affix (lone) ST / SW |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+    ...masterworkRows.map(
+      (r) =>
+        `| ${r.b.label} | ${r.base.singleTargetDps} / ${r.base.swarmDps} | ${pctMw(r.dmg.st)} / ${pctMw(r.dmg.sw)} | ${pctMw(r.cad.st)} / ${pctMw(r.cad.sw)} | ${pctMw(r.ovc.st)} / ${pctMw(r.ovc.sw)} | ${pctMw(r.module.st)} / ${pctMw(r.module.sw)} | ${pctMw(r.lone.st)} / ${pctMw(r.lone.sw)} |`
+    ),
+    '',
     '### 14D. Multi-Stat Stacking Elasticity (Ace iLvl 60 · 8-Slot Clockwork Rotary)',
     '',
     '| Stacking Axis | Base (`RVT`) | 1× Stack | 2× Stack | 3× Stack |',
@@ -5586,6 +5765,16 @@ function main(): void {
   if (alerts.length > 0) {
     console.log(`\nBalance Alerts (${alerts.length}${lowOutlierAlerts.length > 0 ? ` · ${lowOutlierAlerts.length} LOW OUTLIER(S)` : ''}):`);
     alerts.forEach((al) => console.log(`  - ${al}`));
+  }
+  console.log(
+    `\nForge v2 Masterwork gate (≤ +${(MASTERWORK_GATE * 100).toFixed(0)}%): worst ${pctMw(masterworkWorst)} ${masterworkGatePassed ? 'PASS' : 'FAIL'} · Dmg ×${WEAPON_MASTERWORK_VALUES.damageMult} / Cad ×${WEAPON_MASTERWORK_VALUES.cadenceMult} / Ovc +${WEAPON_MASTERWORK_VALUES.overchargeAdd}`
+  );
+  {
+    const worstBy = (k: 'dmg' | 'cad' | 'ovc' | 'module' | 'lone') =>
+      masterworkRows.reduce((m, r) => Math.max(m, r[k].st, r[k].sw), 0);
+    console.log(
+      `  worst per option: Damage ${pctMw(worstBy('dmg'))} · Cadence ${pctMw(worstBy('cad'))} · Overcharge ${pctMw(worstBy('ovc'))} · Sealed affix kitted ${pctMw(worstBy('module'))} (lone worst case ${pctMw(worstBy('lone'))})`
+    );
   }
   console.log(`\nFull report written to BALANCE_REPORT.md\n`);
 

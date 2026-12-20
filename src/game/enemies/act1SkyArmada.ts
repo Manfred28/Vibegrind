@@ -83,8 +83,8 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
         e.vy = nextVy;
       }
     }
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 40);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 40, 50);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 40, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 40, 50, e.y);
     e.angle = isMiniCharging ? e.telegraphAngle : angleToPlayer;
 
     if (canFire && isInsideArena(ctx.world, e.x, e.y, 24)) {
@@ -368,17 +368,19 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
 /** Calico Yarn-Snare Ring tuning (gentle Act 1 introduction of the notched ring-mine family). */
 const CALICO_SNARE = {
   maxActivePerBomber: 1,
-  telegraphSec: 0.85,
-  startRadius: 18,
+  telegraphSec: 0.9,
+  startRadius: 40,
+  /** Small safe eye right in the very middle of the ring (clears startRadius - ringThickness/2 - PLAYER_HITBOX_RADIUS). */
+  centerSafeRadius: 26,
   maxRadius: 175,
   maxRadiusElite: 205,
-  expandSpeed: 132,
-  ringThickness: 11,
-  gapHalfAngle: 0.62, // ~71° walkable notch (oracle uses 52°)
-  gapHalfAngleElite: 0.52,
-  gapOffset: 0.62, // notch sits ~35° off Barnaby's straight line, so AFK gets clipped
+  expandSpeed: 122,
+  ringThickness: 10,
+  gapHalfAngle: 0.72, // ~82° walkable notch (oracle uses 52°)
+  gapHalfAngleElite: 0.6, // ~69° walkable notch for elite
+  gapOffset: 0.86, // notch sits just off Barnaby's straight line, so AFK gets clipped while a short nudge enters the gap
   standoffFromPlayer: 92,
-  /** Seconds of Barnaby's velocity to lead the mine by (ring reaches him ~1.4s after the drop). */
+  /** Seconds of Barnaby's velocity to lead the mine by (ring reaches him ~1.33s after the drop). */
   leadSec: 0.8,
 } as const;
 
@@ -405,6 +407,7 @@ function dropCalicoYarnSnare(
     x: mx,
     y: my,
     currentRadius: CALICO_SNARE.startRadius,
+    centerSafeRadius: CALICO_SNARE.centerSafeRadius,
     maxRadius: e.isElite ? CALICO_SNARE.maxRadiusElite : CALICO_SNARE.maxRadius,
     expandSpeed: CALICO_SNARE.expandSpeed,
     ringThickness: CALICO_SNARE.ringThickness,
@@ -416,7 +419,7 @@ function dropCalicoYarnSnare(
     accuracy: atk.accuracy,
     isBoss: Boolean(e.isMiniboss),
   });
-  spawnBlastRing(world, mx, my, 26, '#F5B041', false);
+  spawnBlastRing(world, mx, my, CALICO_SNARE.startRadius, '#F5B041', false);
 }
 export const calicoBomberHandler: EnemyArchetypeHandler = {
   kind: 'calico_bomber',
@@ -446,7 +449,7 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
     } else {
       e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
     }
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 60);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 60, e.x);
     e.y += e.vy * dt;
     e.angle = angleToPlayer;
 
@@ -622,8 +625,8 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
       e.vx = Math.max(-spdCap, Math.min(spdCap, dx * 2.2));
       e.vy = Math.max(-spdCap, Math.min(spdCap, dy * 2.2));
     }
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 56);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 56, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64, e.y);
     e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
 
     if (canFire && isInsideArena(ctx.world, e.x, e.y, 28)) {

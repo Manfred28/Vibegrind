@@ -58,6 +58,7 @@ export type UnitSpriteKey =
   | 'boss_nyx_awakened'
   | 'boss_nyx_ascendant'
   | 'boss_vault_king'
+  | 'boss_rook'
   | 'boss_maw_leviathan'
   | 'boss_maw_awakened'
   | 'boss_maw_frenzy'
@@ -414,6 +415,14 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
+  },
+  // Rook Calloway's Sable Lurcher reuses the rival's sprite with a lacquer overlay (D5.1).
+  boss_rook: {
+    src: './src/assets/images/cat_siamese_sniper_1795831764816.jpg',
+    articulatedKind: 'sniper_tuck',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.64,
   },
   boss_vault_king: {
     src: './src/assets/images/boss_vault_king_1796478950483.jpg',
@@ -1697,6 +1706,11 @@ function tracePlayerShapePath(
     ctx.arc(0, 0, 11.2 * s, -0.98, 0.98);
     ctx.arc(-4.6 * s, 0, 8.6 * s, 0.86, -0.86, true);
     ctx.closePath();
+  } else if (type === 'ball_lightning') {
+    // High-voltage storm orb with subtle plasma corona
+    ctx.beginPath();
+    ctx.arc(0, 0, 10.4 * s, 0, Math.PI * 2);
+    ctx.closePath();
   } else {
     // Sawtooth Disc: 10 aggressive forward-raked hooked ripper buzzsaw teeth
     const outer = 11.6 * s;
@@ -1745,9 +1759,9 @@ function bakePlayerStamp(
     glow.addColorStop(0, 'rgba(52, 211, 153, 0.72)');
     glow.addColorStop(0.5, 'rgba(245, 176, 65, 0.34)');
     glow.addColorStop(1, 'rgba(16, 185, 129, 0)');
-  } else if (type === 'arc') {
-    glow.addColorStop(0, 'rgba(125, 211, 252, 0.88)');
-    glow.addColorStop(0.48, 'rgba(56, 189, 248, 0.38)');
+  } else if (type === 'arc' || type === 'ball_lightning') {
+    glow.addColorStop(0, 'rgba(125, 211, 252, 0.92)');
+    glow.addColorStop(0.48, 'rgba(56, 189, 248, 0.44)');
     glow.addColorStop(1, 'rgba(14, 165, 233, 0)');
   } else if (type === 'flare') {
     glow.addColorStop(0, 'rgba(255, 251, 235, 0.92)');
@@ -2678,6 +2692,25 @@ function bakePlayerStamp(
     ctx.strokeStyle = '#D4A048';
     ctx.lineWidth = 1.45 * s;
     ctx.stroke();
+  } else if (type === 'ball_lightning') {
+    // 13b. BALL LIGHTNING — High-voltage cobalt-cyan plasma sphere ringed with brass Tesla coils
+    const orbGrad = ctx.createRadialGradient(-2.2 * s, -2.2 * s, 1.2 * s, 0, 0, 10.4 * s);
+    orbGrad.addColorStop(0, '#FFFFFF');
+    orbGrad.addColorStop(0.32, overcharged ? '#A7F3D0' : '#BAE6FD');
+    orbGrad.addColorStop(0.7, overcharged ? '#10B981' : '#0284C7');
+    orbGrad.addColorStop(1, '#1E3A8A');
+    ctx.fillStyle = orbGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#E0F2FE';
+    ctx.lineWidth = 1.2 * s;
+    ctx.stroke();
+    // Brass equatorial Tesla band
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 1.35 * s;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 10.2 * s, 3.4 * s, 0.45, 0, Math.PI * 2);
+    ctx.stroke();
   } else {
     // 14. SAWTOOTH DISC — High-RPM machined steel ripper buzzsaw with dark-ink teeth & bolted brass arbor
     const discGrad = ctx.createRadialGradient(-2.8 * s, -2.8 * s, 1.5 * s, 0, 0, 11.6 * s);
@@ -3360,6 +3393,7 @@ export function createSpriteAtlas(): SpriteAtlas {
     'vitriol',
     'caustic_bellows',
     'blight_wasp',
+    'ball_lightning',
   ];
   const player = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
   const playerOvercharged = {} as Record<ProjectileArchetype, HTMLCanvasElement>;

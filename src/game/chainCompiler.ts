@@ -95,6 +95,7 @@ interface PendingModifiers {
   staticChainJumps: number;
   staticChainRange: number;
   staticChainDamageMult: number;
+  chargeOnHit: number;
   rimeStacksAdd: number;
   shatterBonusMult: number;
   shatterSplintersAdd: number;
@@ -155,6 +156,7 @@ function createEmptyModifiers(): PendingModifiers {
     staticChainJumps: 0,
     staticChainRange: 0,
     staticChainDamageMult: 0,
+    chargeOnHit: 0,
     rimeStacksAdd: 0,
     shatterBonusMult: 0,
     shatterSplintersAdd: 0,
@@ -253,6 +255,7 @@ function getProjectileRawFloor(projectileType: CastNode['projectileType']): numb
   if (projectileType === 'caustic_bellows') return 0.2;
   if (projectileType === 'blight_wasp') return 0.2;
   if (projectileType === 'orbital') return 0.2;
+  if (projectileType === 'ball_lightning') return 0.22;
   if (projectileType === 'beam') return 0.16;
   if (projectileType === 'bolas') return 0.12;
   return 0.09;
@@ -438,6 +441,9 @@ function applyModifierToEnvelope(
       (item.staticChainDamageMult ?? 0.42) * statMult
     );
   }
+  if (item.chargeOnHit && item.chargeOnHit > 0) {
+    env.chargeOnHit = Math.min(2, env.chargeOnHit + item.chargeOnHit);
+  }
   if (item.rimeStacksOnHit && item.rimeStacksOnHit > 0) {
     env.rimeStacksAdd = Math.min(2, env.rimeStacksAdd + item.rimeStacksOnHit);
   }
@@ -569,9 +575,17 @@ function applyBackwardModifierToNode(
   if (item.speedMult) {
     node.speed = Math.max(115, Math.round(node.speed * item.speedMult));
   }
-  if (item.pierceAdd) node.pierce += item.pierceAdd;
+  if (item.pierceAdd) {
+    node.pierce += item.pierceAdd;
+    if (node.projectileType === 'ball_lightning' && node.ballZapTargets > 0) {
+      node.ballZapTargets = Math.min(6, node.ballZapTargets + item.pierceAdd);
+    }
+  }
   if (item.bounceAdd) node.bounces += item.bounceAdd;
   if (item.homingAdd) node.homing += item.homingAdd;
+  if (item.chargeOnHit && item.chargeOnHit > 0) {
+    node.chargeOnHit = Math.min(3, node.chargeOnHit + item.chargeOnHit);
+  }
   if (item.homingMaxTurnDeg) {
     node.homingMaxTurnRad = Number(
       (node.homingMaxTurnRad + (item.homingMaxTurnDeg * Math.PI) / 180).toFixed(4)
@@ -957,6 +971,22 @@ function buildNodeFromProjectile(
     staticChainJumps: env.staticChainJumps,
     staticChainRange: env.staticChainRange,
     staticChainDamageMult: Number(env.staticChainDamageMult.toFixed(4)),
+    chargeOnHit: Math.min(
+      3,
+      (proj.chargeOnHit ?? (projectileType === 'arc' || projectileType === 'ball_lightning' ? 1 : 0)) +
+        env.chargeOnHit
+    ),
+    ballZapInterval: proj.ballZapInterval ?? (projectileType === 'ball_lightning' ? 0.3 : 0),
+    ballZapRange:
+      proj.ballZapRange || projectileType === 'ball_lightning'
+        ? Math.min(185, Math.round((proj.ballZapRange ?? 120) * Math.sqrt(resolvedAoeMult)))
+        : 0,
+    ballZapTargets:
+      projectileType === 'ball_lightning'
+        ? Math.min(6, (proj.ballZapTargets ?? 2) + env.pierceAdd)
+        : 0,
+    ballZapDamageMult: proj.ballZapDamageMult ?? (projectileType === 'ball_lightning' ? 0.45 : 0),
+    ballMaxActive: proj.ballMaxActive ?? (projectileType === 'ball_lightning' ? 3 : 0),
     count: env.count,
     pattern:
       env.count > 1
@@ -1088,6 +1118,12 @@ function buildEmptyWeaponFallbackPrimer(
     staticChainJumps: 0,
     staticChainRange: 0,
     staticChainDamageMult: 0,
+    chargeOnHit: 0,
+    ballZapInterval: 0,
+    ballZapRange: 0,
+    ballZapTargets: 0,
+    ballZapDamageMult: 0,
+    ballMaxActive: 0,
     count: 1,
     pattern: 'single',
     wingtipSpanPx: 0,
@@ -1495,7 +1531,7 @@ function formatNodeTree(node: CastNode): string {
   if (node.chaffClearCap > 0) {
     tags.push(`${Math.round(node.chaffClearChance * 100)}% Clear ≤${node.chaffClearCap}`);
   }
-  if (node.rimeStacksOnHit > 0) tags.push(`Rime +${node.rimeStacksOnHit}`);
+  if (node.rimeStacksOnHit > 0) tags.push(`Chill +${node.rimeStacksOnHit}`);
   if (node.spireRadius > 0) tags.push(`Spire ${node.spireRadius}px`);
   if (node.pincerClapBonusMult > 0) tags.push(`Clap ${node.pincerClapBonusMult.toFixed(2)}×`);
   if (node.shatterBonusMult > 0) tags.push(`Shatter +${Math.round(node.shatterBonusMult * 100)}%`);
@@ -1508,6 +1544,8 @@ function formatNodeTree(node: CastNode): string {
   if (node.afterburnerDelay > 0) tags.push(`Boost +${Math.round(node.afterburnerDamageBonus * 100)}%`);
   if (node.concussiveVulnBonus > 0) tags.push(`Break +${Math.round(node.concussiveVulnBonus * 100)}%`);
   if (node.staticChainJumps > 0) tags.push(`Static ×${node.staticChainJumps}`);
+  if (node.chargeOnHit > 0) tags.push(`Charge +${node.chargeOnHit}`);
+  if (node.ballZapTargets > 0) tags.push(`Zap ×${node.ballZapTargets}`);
   if (node.fractureDuration > 0) tags.push(`Fracture +${Math.round(node.fractureBonusMult * 100)}%`);
   if (node.rippleStaggerSec > 0) tags.push('Ripple');
   if (node.pierceDamageRamp > 0) {

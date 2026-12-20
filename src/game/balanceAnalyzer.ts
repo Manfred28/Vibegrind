@@ -5,7 +5,14 @@ import {
   getCanonicalEnemyHp,
   getStageAreaLevel,
 } from './progression';
+import balanceCalibration from './balanceCalibration.generated.json';
 import { CastNode, CastPlan, CompiledDefenseProfile, WeaponItem } from './types';
+
+/**
+ * Generated live-to-static parity calibration (docs/decisions/0011-ordnance-niche-rules-and-schematics.md).
+ * Regenerate via `npm run scenario-audit -- --write-calibration`.
+ */
+export const BALANCE_CALIBRATION = balanceCalibration;
 
 export type PowerTier = 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
 export type SlotBracket = '3-slot' | '4-5-slot' | '6-8-slot' | '9-10-slot';
@@ -66,16 +73,18 @@ export function getSlotBracket(totalSlots: number): SlotBracket {
 }
 
 function getSingleTargetContactFactor(node: CastNode): number {
+  const cal = BALANCE_CALIBRATION.multicastContact;
   let factor: number;
   if (node.count <= 1 || node.pattern === 'single') {
-    factor = 1.0;
+    factor = cal.single ?? 1.0;
   } else if (node.pattern === 'ring') {
     // 360° nova hits only a slice of its ring against a single boss unless homing curves rounds back
-    factor = 0.28;
+    factor = cal.ring ?? 0.28;
   } else if (node.pattern === 'wingtip') {
     if (node.wingtipConvergeDeg > 0) {
       // Twin converging wingtip pylons cross at mid-range for stronger baseline boss contact than a diverging fan
-      factor = node.count <= 3 ? 0.93 : 0.85;
+      const baseWing = Math.min(0.93, cal.wingtip ?? 0.93);
+      factor = node.count <= 3 ? baseWing : Math.max(0.75, baseWing - 0.08);
     } else {
       // Stacked Wingtip + Multicast disables convergence and widens spread (+10°)
       factor = node.spreadDeg <= 12 ? 0.84 : node.spreadDeg <= 22 ? 0.72 : 0.62;
@@ -84,7 +93,8 @@ function getSingleTargetContactFactor(node: CastNode): number {
     // Ripple-Feed Twin fires sequentially straight down the aim line (zero auto-tracking)
     factor = 0.96;
   } else if (node.count <= 3) {
-    factor = node.spreadDeg <= 10 ? 0.94 : node.spreadDeg > 28 ? 0.72 : 0.82;
+    const baseFan = Math.max(0.81, Math.min(0.85, (cal.fan ?? 0.82) * 1.24));
+    factor = node.spreadDeg <= 10 ? 0.94 : node.spreadDeg > 28 ? Math.max(0.66, baseFan - 0.1) : baseFan;
   } else {
     factor = node.spreadDeg <= 12 ? 0.86 : 0.6;
   }
@@ -280,12 +290,31 @@ function getMaxFractureBonus(node: CastNode): number {
   return maxVal;
 }
 
+function nodeHasChargeSource(node: CastNode): boolean {
+  if (
+    node.chargeOnHit > 0 ||
+    node.projectileType === 'arc' ||
+    node.projectileType === 'ball_lightning'
+  ) {
+    return true;
+  }
+  for (const trig of node.triggers) {
+    if (nodeHasChargeSource(trig.payload)) return true;
+  }
+  return false;
+}
+
+function chainHasChargeSource(plan: CastPlan): boolean {
+  return plan.blocks.some((blk) => nodeHasChargeSource(blk));
+}
+
 interface ExperimentalEvalContext {
   hasBurnSource: boolean;
   hasSunderSource: boolean;
   hasFractureSource?: boolean;
   hasRimeSource?: boolean;
   hasCorrosiveSource?: boolean;
+  hasChargeSource?: boolean;
   hasCritShatter?: boolean;
   overchargeBonus?: number;
 }
@@ -508,26 +537,30 @@ function evaluateNodeSingleTarget(
     perHitDmg *= 1 + avgCleared * node.chaffDamagePerClear;
   }
 
-  // 16. Experimental Cryo Rime Shatter (strictly at 5 Rime stacks, on Crit vs Rimed, or Glacial Pincer Clap — NEVER on blast!)
-  let shatterRatePerHit = 0;
-  if (node.rimeStacksOnHit > 0 || node.projectileType === 'glacial_pincer') {
-    const effectiveCrit = Math.min(0.95, node.critChance);
-    const stackRate = Math.min(1, Math.max(0, node.rimeStacksOnHit) / 5);
-    const critShatterRate = ctx.hasRimeSource ? effectiveCrit * 0.65 : 0;
-    shatterRatePerHit =
-      node.projectileType === 'glacial_pincer'
-        ? 0.78
-        : Math.min(0.9, stackRate + (1 - stackRate) * critShatterRate);
-    const avgStacksConsumed =
-      node.projectileType === 'glacial_pincer'
-        ? 2.4
-        : Math.max(1.6, Math.min(4.8, 4.8 * (1 - effectiveCrit * 0.55)));
-    const shatterPotency =
-      (node.projectileType === 'glacial_pincer' ? (node.pincerShatterPotency || 1.3) : 1.0) *
-      (0.34 + (node.shatterBonusMult || 0));
-    // Shatter burst = storedPower (~avgStacksConsumed * hitDmg) * shatterPotency * shatterRatePerHit
-    perHitDmg += effectiveDamage * sigMult * avgStacksConsumed * shatterPotency * shatterRatePerHit;
+  // 15b. Ball Lightning: slow drifting storm orb (cap 3 active, 1 orb/cast w/ multicast compression), zaps within 120px every 0.30s at 0.45x
+  if (node.projectileType === 'ball_lightning') {
+    const maxOrbs = Math.max(1, node.ballMaxActive || 3);
+    const orbCastsPerSec = Math.max(0.2, cyclesPerSec * parentProcScale);
+    const reaimBonus = node.bounces > 0 ? 1 + Math.min(2, node.bounces) * 0.25 : 1;
+    const homingBonus = node.homing > 0 ? 1.18 : 1;
+    const fullLifeSec = (node.lifetime || 3.0) * reaimBonus;
+    const capLifeSec = maxOrbs / Math.max(0.2, orbCastsPerSec);
+    // Saturate monotonically when casting faster than maxOrbs/lifetime so slower cadence never increases modeled DPS
+    const activeRatio = Math.min(1, capLifeSec / fullLifeSec);
+    const dwellInRangeSec = Math.max(0.25, 1.55 * reaimBonus * homingBonus * activeRatio);
+    const zapInterval = Math.max(0.15, node.ballZapInterval || 0.3);
+    const zapMult = node.ballZapDamageMult || 0.45;
+    const expectedZaps = Math.max(0.8, dwellInRangeSec / zapInterval);
+    const multicastFold =
+      effectiveCount > 1
+        ? Math.min(2.6, 1 + (effectiveCount - 1) * 0.55) / effectiveCount
+        : 1;
+    perHitDmg = effectiveDamage * sigMult * expectedZaps * zapMult * multicastFold;
   }
+
+  // 16. Cryo Chill / Freeze / Shatter (Phase 1 §5.1):
+  // Bosses NEVER freeze (they become Frostbound for -25% bullet rate) so lone bosses do NOT take Shatter bursts.
+  const shatterRatePerHit = 0;
 
   // 17. Experimental Corrosive Hull Boil (at 5 stacks) & Alkahest Catalyst early Acid Boil (at 3+ stacks)
   if (node.corrosiveStacksOnHit > 0 || node.corrosiveBoilMult > 0) {
@@ -679,8 +712,10 @@ function evaluateNodeSingleTarget(
               ? Math.min(node.lifetime * 0.72, 240 / Math.max(150, node.speed))
               : node.projectileType === 'cryo_spire'
                 ? Math.min(node.lifetime || 2.3, 3 / Math.max(0.4, cyclesPerSec * Math.max(1, effectiveCount)))
-                : node.returnApexSec > 0 || node.bounces > 0
-                  ? node.lifetime * 0.82
+                : node.projectileType === 'ball_lightning'
+                  ? Math.min(node.lifetime || 3.2, (node.ballMaxActive || 3) / Math.max(0.3, cyclesPerSec * Math.max(1, effectiveCount)))
+                  : node.returnApexSec > 0 || node.bounces > 0
+                    ? node.lifetime * 0.82
                   : node.mineTriggerRadius > 0
                     ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
                     : Math.min(
@@ -881,6 +916,29 @@ function evaluateNodeSwarm(
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 2.5);
   } else if (node.projectileType === 'glacial_pincer') {
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 1.55 + Math.min(2, node.pierce) * 0.25);
+  } else if (node.projectileType === 'ball_lightning') {
+    const maxOrbs = Math.max(1, node.ballMaxActive || 3);
+    const orbCastsPerSec = Math.max(0.2, cyclesPerSec * parentProcScale);
+    const reaimBonus = node.bounces > 0 ? 1 + Math.min(2, node.bounces) * 0.22 : 1;
+    const fullLifeSec = (node.lifetime || 3.0) * reaimBonus;
+    const capLifeSec = maxOrbs / Math.max(0.2, orbCastsPerSec);
+    const activeRatio = Math.min(1, capLifeSec / fullLifeSec);
+    const dwellSec = Math.max(0.3, 1.85 * reaimBonus * activeRatio);
+    const zapInterval = Math.max(0.15, node.ballZapInterval || 0.3);
+    const zapMult = node.ballZapDamageMult || 0.45;
+    const multicastExtra = Math.max(0, Math.min(2, Math.round(effectiveCount) - 1));
+    const targetsPerZap = Math.min(
+      BENCHMARK_HP.swarmPackSize,
+      Math.max(1, (node.ballZapTargets || 2) + multicastExtra)
+    );
+    const multicastFold =
+      effectiveCount > 1
+        ? Math.min(2.6, 1 + (effectiveCount - 1) * 0.55) / effectiveCount
+        : 1;
+    pierceTargets = Math.min(
+      BENCHMARK_HP.swarmPackSize * 2.4,
+      (dwellSec / zapInterval) * zapMult * targetsPerZap * multicastFold * 0.85
+    );
   } else if (node.projectileType === 'blight_wasp') {
     // 3-hornet packs focus-fire Corroded foes and overkill in Swarm (~0.72 effective target contact per hornet)
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 0.72 + node.pierce * 0.45);
@@ -1014,23 +1072,33 @@ function evaluateNodeSwarm(
   // Clockwork Escort: flung gears + close-range orbiting cleave in Swarm
   const orbitalSwarmMult = node.projectileType === 'orbital' ? 1.18 : 1;
 
-  // Cryo Rime Shatter + ice splinters in Swarm (strictly 5 stacks, Crit vs Rimed, or Pincer Clap — NEVER blast)
+  // Lightning Charge Discharge (Phase 1 §5.2): crits on Charged targets arc 35% secondary damage to up to 1-3 neighbors (ORD-R12)
+  let chargeDischargeSwarmBonus = 0;
+  if ((ctx.hasChargeSource || node.chargeOnHit > 0) && node.critChance > 0) {
+    const critRate = Math.min(0.95, node.critChance);
+    const avgStacks = node.chargeOnHit > 0 ? 1.8 : 1.3;
+    // 35% of crit hit damage arced to ~avgStacks nearby swarm targets (reduced by Discharge consuming stacks)
+    chargeDischargeSwarmBonus = sigMult * critRate * 0.35 * avgStacks * 0.55;
+  }
+
+  // Cryo Frozen-only Shatter + ice splinters in Swarm (Phase 1 §5.1: 5 Chill -> Freeze, subject to DR, Shatter only on Frozen)
   let swarmShatterRate = 0;
   let cryoShatterSwarmBonus = 0;
   if (node.rimeStacksOnHit > 0 || node.projectileType === 'glacial_pincer') {
     const effectiveCrit = Math.min(0.95, node.critChance);
-    const stackRate = Math.min(1, Math.max(0, node.rimeStacksOnHit) / 5);
-    const critRate = ctx.hasRimeSource ? effectiveCrit * 0.62 : 0;
-    swarmShatterRate =
+    const freezeRate = Math.min(0.45, Math.max(0, node.rimeStacksOnHit) / 5);
+    const shatterTriggerProb =
       node.projectileType === 'glacial_pincer'
-        ? 0.72
-        : Math.min(0.85, stackRate * 0.72 + (1 - stackRate * 0.72) * critRate);
+        ? 0.65
+        : Math.min(0.85, 0.25 + effectiveCrit * 0.75);
+    // Diminishing returns (1, 0.5, 0.25, immune) dampen sustained Shatter frequency across 10s
+    swarmShatterRate = Math.min(0.35, freezeRate * shatterTriggerProb * 0.62);
     const shatterPotency =
       (node.projectileType === 'glacial_pincer' ? (node.pincerShatterPotency || 1.3) : 1.0) *
       (0.34 + (node.shatterBonusMult || 0));
     const extraShardsMult = 1 + (node.shatterSplintersAdd || 0) * 0.14;
     cryoShatterSwarmBonus =
-      sigMult * 2.1 * shatterPotency * extraShardsMult * swarmShatterRate * Math.min(2.2, pierceTargets);
+      sigMult * 1.65 * shatterPotency * extraShardsMult * swarmShatterRate * Math.min(2.0, pierceTargets);
   }
 
   // Corrosive Acid DoT + Vitriol splash + Contagion death spread + Alkahest Acid Boil in Swarms
@@ -1073,6 +1141,7 @@ function evaluateNodeSwarm(
       forkSwarmBonus +
       hoarfrostSwarmBonus +
       cryoShatterSwarmBonus +
+      chargeDischargeSwarmBonus +
       corrosiveSwarmBonus);
 
   let damage = contactedRounds * glaiveSwarmReachEff * damagePerContactedRound;
@@ -1464,6 +1533,7 @@ export function evaluateCastPlan(
     hasFractureSource: chainHasFractureSource(plan),
     hasRimeSource: chainHasRimeSource(plan),
     hasCorrosiveSource: chainHasCorrosiveSource(plan),
+    hasChargeSource: chainHasChargeSource(plan),
     hasCritShatter: plan.blocks.some((blk) => nodeHasCritSource(blk)),
     overchargeBonus: plan.overchargeBonus ?? 0.1,
   };

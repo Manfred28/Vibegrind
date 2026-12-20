@@ -1,9 +1,17 @@
 import { BOUNTY_VARIANT_LABELS } from '../../game/bounties';
-import { isStageOneComboTutorialReady } from '../../game/tutorialTriggers';
+import {
+  ARMOR_TUTORIAL_COPY,
+  BULLET_VISIBILITY_COPY,
+  DEFENSE_STAGE_COPY,
+  STAGE_ONE_COMBAT_COPY,
+} from '../../game/tutorialCopy';
 import type { HudSnapshot } from '../../game/types';
 import { BountySealIcon } from '../BountySealIcon';
+import { FactionCrest } from '../FactionCrest';
+import { FACTIONS } from '../../game/factions';
 import { BrassScripIcon } from '../BrassScripIcon';
 import { SkyEventIcon } from '../SkyEventIcon';
+import { Term } from '../Term';
 
 export interface HudEncounterStripProps {
   hud: HudSnapshot;
@@ -14,7 +22,6 @@ export interface HudEncounterStripProps {
   showBulletVisibilityBanner: boolean;
   tutorialStepText: string;
   defenseTutorialStepText: string;
-  armorTutorialStepText: string;
   onOpenHangar: () => void;
   onOpenBazaar?: () => void;
   onAdvanceBazaarWave?: () => void;
@@ -35,7 +42,6 @@ export function HudEncounterStrip({
   showBulletVisibilityBanner,
   tutorialStepText,
   defenseTutorialStepText,
-  armorTutorialStepText,
   onOpenHangar,
   onOpenBazaar,
   onAdvanceBazaarWave,
@@ -212,7 +218,7 @@ export function HudEncounterStrip({
               )}
               {hud.bountyInfo.variant === 'boss_rush' && (
                 <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-950/85 border border-amber-400/65 text-amber-200 shrink-0">
-                  RUSH {hud.bountyInfo.bossRushStage ?? 1}/3
+                  RUSH {hud.bountyInfo.bossRushStage ?? 1}/{hud.bountyInfo.bossRushRounds ?? 3}
                 </span>
               )}
               {hud.bountyInfo.variant === 'convoy_intercept' && (
@@ -271,10 +277,26 @@ export function HudEncounterStrip({
             <span className="font-mono-tabular text-[10px] text-[#E2E8F0] shrink-0">
               Escrow {hud.bountyInfo.escrowItemCount}
               {hud.bountyInfo.escrowOrbCount > 0
-                ? ` · ${hud.bountyInfo.escrowOrbCount} Orb`
+                ? ` · ${hud.bountyInfo.escrowOrbCount} Tool`
                 : ''}
             </span>
           </div>
+          {hasBoss && hud.bountyInfo.markName && (
+            <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-[#E9DFCB] min-w-0">
+              {hud.bountyInfo.factionId && (
+                <span
+                  className="w-3.5 h-3.5 shrink-0 rounded-[2px] overflow-hidden border"
+                  style={{ borderColor: `${FACTIONS[hud.bountyInfo.factionId].accentHex}99` }}
+                >
+                  <FactionCrest crestId={FACTIONS[hud.bountyInfo.factionId].crestId} />
+                </span>
+              )}
+              <span className="truncate">
+                <span className="font-mono-tabular uppercase tracking-wide text-[#A8977A]">Wanted</span>{' '}
+                the <em className="not-italic font-semibold text-[#FDE68A]">{hud.bountyInfo.markName}</em>
+              </span>
+            </div>
+          )}
           {!hasBoss && (
             <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-[#9AA5B8]">
               <span className="truncate">
@@ -470,16 +492,13 @@ export function HudEncounterStrip({
         )}
 
       {showTutorialBanner && (
-        <div className="pointer-events-auto mt-1 w-full bg-[#0B1220]/76 backdrop-blur-[2px] border border-sky-400/45 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 shadow-md shadow-black/35">
+        <div
+          data-testid="hud-stage1-briefing"
+          className="pointer-events-auto mt-1 w-full bg-[#0B1220]/76 backdrop-blur-[2px] border border-sky-400/45 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 shadow-md shadow-black/35"
+        >
           <div className="min-w-0 leading-snug">
             <span className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300 mr-1.5">
-              Flight Briefing{' '}
-              {isStageOneComboTutorialReady(hud)
-                ? '3/3'
-                : hud.dropsOnField > 0
-                  ? '2/3'
-                  : '1/3'}{' '}
-              ·
+              {STAGE_ONE_COMBAT_COPY.hudTitle} ·
             </span>
             <span className="text-[11px] text-[#F4EFE6]">
               {tutorialStepText}
@@ -498,10 +517,13 @@ export function HudEncounterStrip({
       )}
 
       {showDefenseTutorialBanner && (
-        <div className="pointer-events-auto mt-1 w-full bg-[#0B1220]/76 backdrop-blur-[2px] border border-emerald-400/45 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 shadow-md shadow-black/35">
+        <div
+          data-testid="hud-defense-pickup-line"
+          className="pointer-events-auto mt-1 w-full bg-[#0B1220]/76 backdrop-blur-[2px] border border-emerald-400/45 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 shadow-md shadow-black/35"
+        >
           <div className="min-w-0 leading-snug">
             <span className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-emerald-300 mr-1.5">
-              Defense Briefing ·
+              {DEFENSE_STAGE_COPY.hudLabel} ·
             </span>
             <span className="text-[11px] text-[#F4EFE6]">
               {defenseTutorialStepText}
@@ -513,22 +535,38 @@ export function HudEncounterStrip({
               onClick={onSkipDefenseTutorial}
               className="shrink-0 px-2 py-1 rounded bg-[#182234]/90 hover:bg-[#26324A] border border-[#334155] text-[10.5px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
             >
-              Skip
+              Got it
             </button>
           )}
         </div>
       )}
 
       {showArmorTutorialBanner && (
-        <div className="pointer-events-auto mt-1.5 w-full bg-[#111724]/95 border border-slate-300/60 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/50">
+        <div
+          data-testid="hud-armor-briefing"
+          className="pointer-events-auto mt-1.5 w-full bg-[#111724]/90 border border-slate-300/60 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/50"
+        >
           <div className="min-w-0">
             <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-slate-200">
               {(hud.stageArmorBreaks ?? 0) > 0
-                ? 'Armor Shell Briefing · Armor Broken!'
-                : 'Act 3 Briefing · Armored Hostiles'}
+                ? ARMOR_TUTORIAL_COPY.brokenFollowUp
+                : ARMOR_TUTORIAL_COPY.title}
             </div>
             <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
-              {armorTutorialStepText}
+              {(hud.stageArmorBreaks ?? 0) > 0 ? (
+                <span>
+                  <Term id="armor_broken">{ARMOR_TUTORIAL_COPY.termBroken}</Term>
+                  {ARMOR_TUTORIAL_COPY.brokenFollowUpSuffix}
+                </span>
+              ) : (
+                <span>
+                  {ARMOR_TUTORIAL_COPY.prefix}
+                  <Term id="armor_shell">{ARMOR_TUTORIAL_COPY.termShell}</Term>
+                  {ARMOR_TUTORIAL_COPY.middle}
+                  <Term id="armor_broken">{ARMOR_TUTORIAL_COPY.termBroken}</Term>
+                  {ARMOR_TUTORIAL_COPY.suffix}
+                </span>
+              )}
             </div>
           </div>
           {onDismissArmorTutorial && (
@@ -544,14 +582,13 @@ export function HudEncounterStrip({
       )}
 
       {showBulletVisibilityBanner && (
-        <div className="pointer-events-auto mt-1.5 w-full bg-[#0E1924]/95 border border-cyan-400/65 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/50">
+        <div className="pointer-events-auto mt-1.5 w-full bg-[#0E1924]/92 border border-cyan-400/65 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/50">
           <div className="min-w-0">
             <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-cyan-300">
-              Visual Clarity Tip · Dense Volley
+              {BULLET_VISIBILITY_COPY.title}
             </div>
             <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
-              Lots of friendly shots in the sky! Lower{' '}
-              <strong className="text-cyan-200">Bullet Opacity</strong> in Hangar so enemy fire stays crisp.
+              {BULLET_VISIBILITY_COPY.body}
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -560,7 +597,7 @@ export function HudEncounterStrip({
               onClick={onOpenHangar}
               className="px-2.5 py-1.5 rounded-md bg-cyan-400 hover:bg-cyan-300 text-[#07131E] text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
-              Adjust
+              Hangar
             </button>
             {onDismissBulletVisibilityTip && (
               <button

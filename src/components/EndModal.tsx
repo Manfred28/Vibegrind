@@ -1,3 +1,4 @@
+import { StrongboxExtrasNote, WritStampNote } from './WritStampNote';
 import {
   ArrowRight,
   Compass,
@@ -16,6 +17,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import { StageConfig } from '../game/campaign';
 import { getEternalLightCrownMeta } from '../game/eternalLight';
 import { MAW_CATALYST_SPECS, MAW_UPGRADE_SPECS } from '../game/mawUpgrades';
+import { FACTIONS, getFactionForVariant } from '../game/factions';
 import { getSortieFlightLogStamp } from '../game/radioChatter';
 import { RunStats } from '../game/types';
 import { AbyssalShardIcon } from './FinalMawModal';
@@ -99,9 +101,14 @@ export function EndModal({
     const mins = Math.floor(durationSec / 60);
     const secs = Math.floor(durationSec % 60);
     const timeLabel = `${mins}:${secs.toString().padStart(2, '0')}`;
+    const bountyFactionId = bountyOutcome
+      ? bountyOutcome.factionId ?? getFactionForVariant(bountyOutcome.variant)
+      : undefined;
     const flightStamp = getSortieFlightLogStamp({
       outcome: 'defeat',
       isBossStage: stage.isBossStage,
+      bountyFactionId,
+      bountyMarkName: bountyOutcome?.markName,
     });
 
     return (
@@ -133,6 +140,25 @@ export function EndModal({
               </p>
             </div>
           </div>
+
+          {bountyFactionId && bountyOutcome?.issuerLine && (
+            <div className="flex items-start gap-3 rounded-xl bg-[#140E12]/90 border border-[#4A2A33]/70 px-3 py-2.5">
+              <SpeakerPortrait
+                speakerId={FACTIONS[bountyFactionId].speakerId}
+                mood="neutral"
+                sizeClass="w-10 h-10 shrink-0"
+              />
+              <div className="min-w-0 text-xs leading-relaxed">
+                <div
+                  className="font-mono-tabular text-[11px] uppercase tracking-wider font-bold"
+                  style={{ color: FACTIONS[bountyFactionId].accentHex }}
+                >
+                  {FACTIONS[bountyFactionId].issuerName}
+                </div>
+                <p className="text-[#F1E7D6]">&ldquo;{bountyOutcome.issuerLine}&rdquo;</p>
+              </div>
+            </div>
+          )}
 
           {/* Flight Telemetry Stats */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -184,7 +210,12 @@ export function EndModal({
             }`}
           >
             {bountyOutcome ? (
-              bountyOutcome.contractPreserved ? (
+              bountyOutcome.caseFileStep ? (
+                <span>
+                  The strongbox was forfeited, but this <strong className="text-[#FDE047]">Case File</strong> step stays on
+                  your board. Story steps never expire: refit in the Hangar and serve it again.
+                </span>
+              ) : bountyOutcome.contractPreserved ? (
                 <span>
                   Bounty escrow loot was forfeited, but the contract stays active with{' '}
                   <strong className="text-[#FDE047]">
@@ -200,6 +231,18 @@ export function EndModal({
             ) : (
               <span>
                 All loot and Brass Scrip picked up during the sortie were hauled back safely to the Hangar.
+              </span>
+            )}
+            {bountyOutcome && (bountyOutcome.strongboxShards || bountyOutcome.strongboxSeals) ? (
+              <span className="block mt-1.5">
+                <StrongboxExtrasNote outcome={bountyOutcome} />
+              </span>
+            ) : null}
+            {bountyOutcome?.indemnityItems && bountyOutcome.indemnityItems.length > 0 && (
+              <span className="block mt-1.5 text-sky-200">
+                Underwriters Indemnity: {bountyOutcome.indemnityItems.length} strongbox item
+                {bountyOutcome.indemnityItems.length === 1 ? '' : 's'} returned to your Hangar (
+                {bountyOutcome.indemnityItems.map((d) => d.label).join(', ')}).
               </span>
             )}
           </div>
@@ -350,6 +393,8 @@ export function EndModal({
               </span>
             </div>
           )}
+
+          <WritStampNote stamp={stats.writStamp} />
 
           {maw.bossChaseDrops.length > 0 && (
             <div className="rounded-xl bg-[#0F1B26] border border-teal-400/40 px-3.5 py-2.5 space-y-1">
@@ -508,6 +553,8 @@ export function EndModal({
               <strong>{stats.lootCollected}</strong>
             </div>
           </div>
+
+          <WritStampNote stamp={stats.writStamp} />
 
           {light.newlyUnlockedMawIds && light.newlyUnlockedMawIds.length > 0 && (
             <div className="rounded-xl bg-[#0C1D24] border border-teal-400/70 px-3.5 py-3 space-y-1.5">
@@ -885,8 +932,8 @@ export function EndModal({
           <div className="mb-4 px-3 py-2 rounded-lg bg-[#231219] border border-rose-500/55 text-xs text-rose-100 leading-snug">
             <strong className="text-rose-300">Active Bounty Contract:</strong>{' '}
             {bountyRetriesAfterRetreat > 0
-              ? `Retreating forfeits this pass's Escrow and spends 1 attempt (${bountyRetriesAfterRetreat} ${bountyRetriesAfterRetreat === 1 ? 'retry' : 'retries'} will remain on the chart).`
-              : 'Retreating consumes this Bounty contract and forfeits all Escrow loot collected so far.'}
+              ? `Retreating forfeits this pass's strongbox and spends 1 attempt (${bountyRetriesAfterRetreat} ${bountyRetriesAfterRetreat === 1 ? 'retry' : 'retries'} will remain on the chart).`
+              : 'Retreating consumes this Bounty contract and forfeits everything in the strongbox so far.'}
           </div>
         )}
 

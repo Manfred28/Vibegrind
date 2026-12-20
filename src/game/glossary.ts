@@ -20,7 +20,17 @@ export type GlossaryTermId =
   | 'projectile'
   | 'modifier'
   | 'multicast'
-  | 'trigger';
+  | 'trigger'
+  | 'mark'
+  | 'writ'
+  | 'standing'
+  | 'strongbox'
+  | 'forge_tool'
+  | 'masterwork'
+  | 'case_file'
+  | 'void_decay'
+  | 'armor_shell'
+  | 'armor_broken';
 
 export interface GlossaryEntry {
   /** Short heading shown in bold at the top of the popover. */
@@ -78,9 +88,52 @@ export const HANGAR_GLOSSARY: Record<GlossaryTermId, GlossaryEntry> = {
     title: 'Trigger',
     body: 'When the shot before it hits (or kills, crits, fades...), it launches the projectile placed after it.',
   },
+  mark: {
+    title: 'Mark',
+    body: 'The named hull a Bounty contract is written against. The name is flavor only; the fight is the same.',
+  },
+  writ: {
+    title: 'Sealed Writ',
+    body: 'A warrant waiting to be opened on the Warrant Board. Unseal it to see 3 contracts from different issuers, then accept one. You can hold up to 5.',
+  },
+  standing: {
+    title: 'Standing',
+    body: "How much an issuer trusts you. Clearing their contracts raises it (it never goes down) and each rank unlocks perks, like a counter service or extra advertised tools.",
+  },
+  strongbox: {
+    title: 'Strongbox',
+    body: 'Everything you pick up during a Bounty is held in the strongbox. Clear the run to keep it all, plus the advertised tools; fail or retreat and it is lost.',
+  },
+  forge_tool: {
+    title: 'Forge Tool',
+    body: 'A single-use workshop tool (Temper Flux, Calibrator, Graft Torch and friends) spent in the Forge to improve gear. Earned from Bounties; spare ones trade at the Swap Table.',
+  },
+  masterwork: {
+    title: 'Masterwork',
+    body: "Buster's Winghound Seal stamped into a finished Sky Warden piece: one chosen affix (or weapon base stat) is strengthened for good. One per item.",
+  },
+  case_file: {
+    title: 'Case File',
+    body: "An issuer's personal story, posted free on the Warrant Board as you earn Standing. Three authored contracts; the last one recovers a page of Buster's Forge Notes. Failing one never loses it.",
+  },
+  void_decay: {
+    title: 'Void-Decay',
+    body: 'Endless Dark penalty when a module trails Area Level: -10% at 10 behind, -25% at 15, -40% at 20, and -60% at 30.',
+  },
+  armor_shell: {
+    title: 'Armor Shell',
+    body: 'Silver plating that halves incoming damage until broken. Piercing shots and Armor Shred crack it faster.',
+  },
+  armor_broken: {
+    title: 'Armor Broken',
+    body: 'A 4-second stun window after shattering an Armor Shell — the target takes +35% damage.',
+  },
 };
 
 /** Tokens inside formatted stat strings that should be auto-linked to the glossary. */
 export const GLOSSARY_INLINE_TOKENS: Array<{ token: string; id: GlossaryTermId }> = [
+  { token: 'Armor Broken', id: 'armor_broken' },
+  { token: 'Armor Shell', id: 'armor_shell' },
+  { token: 'Void-Decay', id: 'void_decay' },
   { token: 'Payload', id: 'payload' },
 ];

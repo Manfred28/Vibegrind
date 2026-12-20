@@ -13,8 +13,19 @@ import { HudOverlay } from './components/HudOverlay';
 import { RadioChatterOverlay } from './components/RadioChatterOverlay';
 import { RotateToLandscapeOverlay } from './components/RotateToLandscapeOverlay';
 import { TitleScreen } from './components/TitleScreen';
+import { WarrantDossierModal } from './components/WarrantDossierModal';
+import { WarrantBoardModal } from './components/WarrantBoardModal';
+import { appraiseOffer, getBurnRefund, getFactionRank, getHeldWritCount, getRerouteCost, MAX_HELD_WRITS } from './game/warrantBoard';
+import {
+  computeBountyScalingForFrontier,
+  getBountyMaxAttempts,
+  getContractScalingFrontier,
+  getMaxActiveBounties,
+} from './game/bounties';
+import { setWarrantTelemetryEnabled } from './game/telemetry';
+import { evaluateDefenseMetrics } from './game/defenseCompiler';
 import { SettingsProvider } from './contexts/SettingsContext';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AirMailBriefingSpec,
   resolveAirMailBriefingForStageLaunch,
@@ -22,6 +33,16 @@ import {
   resolveVoidInversionBriefing,
 } from './game/airMailBriefings';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
+import {
+  buildWarrantDossier,
+  FIRST_WARRANT_DOSSIER_ID,
+  selectContractsNeedingDossier,
+  shouldShowWarrantDossier,
+  buildCaseDossier,
+  type WarrantDossierSpec,
+} from './game/warrantDossier';
+import { getRookTipChatter } from './game/radioChatter';
+import { FACTIONS } from './game/factions';
 import {
   buildDevBTierKitForAct,
   buildDevBTierKitForDarkDepth,
@@ -38,23 +59,19 @@ import {
   StageConfig,
 } from './game/campaign';
 import { compileCastPlan } from './game/chainCompiler';
-import { getTotalCraftOrbCount } from './game/craftOrbs';
 import { compileDefenseProfile } from './game/defenseCompiler';
 import {
   formatEternalLightStageId,
   getHighestUnlockedLightStage,
   isApexSolariusStage,
 } from './game/eternalLight';
-import {
-  isDefenseTutorialReady,
-  isStageOneComboTutorialReady,
-} from './game/tutorialTriggers';
 import { computeFarmingRecommendation } from './game/farmingAdvisor';
 import type { PlaytestStageRecord } from './game/playtestTypes';
-import type { BountyVariant, RelicId } from './game/types';
+import type { BountyContract, BountyVariant, RelicId } from './game/types';
 import { usePlaytestLogger } from './hooks/usePlaytestLogger';
 import { useSavedProgress } from './hooks/useSavedProgress';
 import { useSortieLoadout } from './hooks/useSortieLoadout';
+import { useTutorials } from './hooks/useTutorials';
 import { useWinghoundEngine } from './hooks/useWinghoundEngine';
 import { useLandscapeGate } from './hooks/useLandscapeGate';
 
@@ -110,6 +127,7 @@ export default function App() {
     markVoidDecayTutorialCompleted,
     markBountyShopTutorialCompleted,
     markBountyTutorialCompleted,
+    markSpotlightSeen,
     resetAllTutorials,
     dismissFarmingTip,
     dismissBulletVisibilityTip,
@@ -120,10 +138,6 @@ export default function App() {
   const playtestLog = usePlaytestLogger(saved.telemetryEnabled);
   const [recentDefeat, setRecentDefeat] = useState<RecentDefeatSnapshot | null>(null);
   const [dismissedRecKey, setDismissedRecKey] = useState<string | null>(null);
-  const [bulletTipTriggered, setBulletTipTriggered] = useState(false);
-  const [armorTutorialTriggered, setArmorTutorialTriggered] = useState(false);
-  const [tutorialsJustReset, setTutorialsJustReset] = useState(false);
-  const [defenseTutorialCubePlaced, setDefenseTutorialCubePlaced] = useState(false);
   const [mawModalOpen, setMawModalOpen] = useState(false);
   const [mawModalInitialTab, setMawModalInitialTab] = useState<'console' | 'ledger'>('console');
   const [pendingBriefing, setPendingBriefing] = useState<{
@@ -135,6 +149,18 @@ export default function App() {
   } | null>(null);
   const [sandboxOverrideLoadout, setSandboxOverrideLoadout] =
     useState<TransientSandboxLoadout | null>(null);
+  // Warrant Board (Phase 2): opened from the Campaign Map.
+  const [warrantBoardOpen, setWarrantBoardOpen] = useState(false);
+  // Warrant Dossiers (§4.5): queued when a writ offer is accepted (a contract is created).
+  const [dossierQueue, setDossierQueue] = useState<WarrantDossierSpec[]>([]);
+  const [dossierSinceMs] = useState(() => Date.now());
+  const dossierQueuedIdsRef = useRef(new Set<string>());
+  const firstWarrantQueuedRef = useRef(false);
+  // Authored Case File launch dossier (Phase 5): shown before launching, once per step.
+  const [pendingCaseDossier, setPendingCaseDossier] = useState<{
+    dossier: WarrantDossierSpec;
+    stage: StageConfig;
+  } | null>(null);
 
   const handleRecordStageTelemetry = useCallback(
     (record: PlaytestStageRecord) => {
@@ -246,7 +272,6 @@ export default function App() {
     visualSettings,
     autoAimEnabled: saved.autoAimEnabled,
     radioChatterEnabled: saved.radioChatterEnabled,
-    experimentalOrdnance: saved.experimentalOrdnance,
     experimentalMythics: saved.experimentalMythics,
     castPlan: loadout.castPlan,
     equippedWeapon: loadout.equippedWeapon,
@@ -269,6 +294,14 @@ export default function App() {
     commitBountyEscrow: loadout.commitBountyEscrow,
     markFirstBountyOrbAwarded: loadout.markFirstBountyOrbAwarded,
     markFreeBountyGranted: loadout.markFreeBountyGranted,
+    warrantBoard: loadout.warrantBoard,
+    grantWarrantWrits: loadout.grantWarrantWrits,
+    recordWarrantContractResult: loadout.recordWarrantContractResult,
+    recordCaseStepClear: loadout.recordCaseStepClear,
+    recordWarrantRivalEvent: loadout.recordWarrantRivalEvent,
+    postRequisitionSlip: loadout.postRequisitionSlip,
+    rollStageWarrant: loadout.rollStageWarrant,
+    recordBountyStrongboxIlvl: loadout.recordBountyStrongboxIlvl,
     markChatterSeen: loadout.markChatterSeen,
     recordHighScores,
     toggleMute,
@@ -298,53 +331,6 @@ export default function App() {
     run.isTouchDevice,
     run.setCombatPaused
   );
-
-  const slottedModules = [
-    ...Object.values(loadout.equippedWeapon.lockedSlots),
-    ...Object.values(loadout.openSlots),
-  ].filter(Boolean);
-  const slottedModuleCount = slottedModules.length;
-  const hasSlottedOnHit = slottedModules.some(
-    (m) => m?.archetypeId === 'on_hit_trigger' || m?.triggerEvent === 'onHit'
-  );
-  const slottedCubeCount = loadout.defenseGrid.cells.filter(Boolean).length;
-
-  // Reliably auto-clear Stage 1-1 Ordnance tutorial as soon as player slots On Hit or clears 1-1
-  useEffect(() => {
-    if (tutorialsJustReset) return;
-    if (
-      !saved.tutorialCompleted &&
-      (hasSlottedOnHit || loadout.clearedStageIds.includes('act1-1'))
-    ) {
-      markTutorialCompleted();
-    }
-  }, [
-    hasSlottedOnHit,
-    loadout.clearedStageIds,
-    markTutorialCompleted,
-    saved.tutorialCompleted,
-    tutorialsJustReset,
-  ]);
-
-  // Reliably auto-clear Defense Bay tutorial once player slots their Energy Shield Power Cube or clears Stage 1-2
-  useEffect(() => {
-    if (tutorialsJustReset) return;
-    if (
-      !saved.defenseTutorialCompleted &&
-      (slottedCubeCount >= 1 ||
-        (loadout.cubeCargo.length === 0 &&
-          loadout.clearedStageIds.includes('act1-2')))
-    ) {
-      markDefenseTutorialCompleted();
-    }
-  }, [
-    loadout.clearedStageIds,
-    loadout.cubeCargo.length,
-    markDefenseTutorialCompleted,
-    saved.defenseTutorialCompleted,
-    slottedCubeCount,
-    tutorialsJustReset,
-  ]);
 
   const handleOpenHangarMidRun = useCallback(() => {
     run.openHangarMidRun();
@@ -486,9 +472,85 @@ export default function App() {
   const airMailBriefingsEnabled =
     saved.radioChatterEnabled && saved.playerGuidanceEnabled;
 
+  useEffect(() => {
+    const fresh = selectContractsNeedingDossier(
+      loadout.activeBounties,
+      dossierSinceMs,
+      dossierQueuedIdsRef.current
+    );
+    if (fresh.length === 0) return;
+    let firstWarrantPending =
+      !loadout.seenChatterIds.includes(FIRST_WARRANT_DOSSIER_ID) &&
+      !firstWarrantQueuedRef.current;
+    const specs: WarrantDossierSpec[] = [];
+    for (const contract of fresh) {
+      dossierQueuedIdsRef.current.add(contract.id);
+      // Authored Case File steps show their own dossier on launch instead (§4.5).
+      if (contract.caseStepId) continue;
+      const isFirstWarrant = firstWarrantPending;
+      if (!shouldShowWarrantDossier({ isFirstWarrant, briefingsEnabled: airMailBriefingsEnabled })) {
+        continue;
+      }
+      const issuerRank = contract.factionId
+        ? getFactionRank(loadout.warrantBoard, contract.factionId)
+        : 1;
+      specs.push(buildWarrantDossier(contract, { isFirstWarrant, issuerRank }));
+      if (isFirstWarrant) {
+        firstWarrantQueuedRef.current = true;
+        firstWarrantPending = false;
+      }
+    }
+    if (specs.length > 0) {
+      setDossierQueue((prev) => [...prev, ...specs]);
+    }
+  }, [
+    airMailBriefingsEnabled,
+    dossierSinceMs,
+    loadout.activeBounties,
+    loadout.seenChatterIds,
+    loadout.warrantBoard,
+  ]);
+
+  const visibleDossier = useMemo(() => {
+    if (run.phase !== 'CAMPAIGN_MAP' || pendingBriefing || mawModalOpen) return null;
+    return (
+      dossierQueue.find((d) => loadout.activeBounties.some((c) => c.id === d.contractId)) ?? null
+    );
+  }, [dossierQueue, loadout.activeBounties, mawModalOpen, pendingBriefing, run.phase]);
+
+  const dismissDossier = useCallback(
+    (dossier: WarrantDossierSpec, navigate: boolean) => {
+      if (dossier.seenId) loadout.markChatterSeen(dossier.seenId);
+      setDossierQueue((prev) => prev.filter((d) => d.id !== dossier.id));
+      if (navigate) {
+        setWarrantBoardOpen(false);
+        const stageCfg = getStageById(dossier.stageId);
+        if (stageCfg.isFinalMaw) {
+          setMawModalInitialTab('console');
+          setMawModalOpen(true);
+          return;
+        }
+        if (!stageCfg.isEndlessDark && !stageCfg.isEternalLight) {
+          loadout.selectAct(stageCfg.actNumber);
+        }
+        loadout.selectStage(stageCfg.id);
+      }
+    },
+    [loadout]
+  );
+
   const handleLaunchStageWithBriefing = useCallback(
     (stage: StageConfig) => {
       const hasBounty = loadout.activeBounties.some((b) => b.stageId === stage.id);
+      // Authored Case File dossier: once per step, even with briefings off (it carries the plot).
+      const authored = loadout.activeBounties.find((b) => b.stageId === stage.id && b.caseStepId);
+      if (authored) {
+        const caseDossier = buildCaseDossier(authored);
+        if (caseDossier?.seenId && !loadout.seenChatterIds.includes(caseDossier.seenId)) {
+          setPendingCaseDossier({ dossier: caseDossier, stage });
+          return;
+        }
+      }
       const briefing = resolveAirMailBriefingForStageLaunch({
         stage,
         seenChatterIds: loadout.seenChatterIds,
@@ -585,27 +647,64 @@ export default function App() {
     }
   }, [loadout, pendingBriefing, run]);
 
+  /**
+   * Dev: a pending writ whose offers are all of `variant` (Phase 2: dev cheats grant writs).
+   * On a fresh save this only marks Stage 1-1 cleared (no dev jump, so Brass Scrip survives).
+   */
   const handleDevSpawnBounty = useCallback(
     (variant: BountyVariant) => {
       setRecentDefeat(null);
-      let forcedStageId: string | undefined;
-      if (loadout.clearedStageIds.length === 0) {
-        loadout.applyDevDarkJump(1, 'act1-1');
-        forcedStageId = 'act1-1';
+      const cleared = loadout.devEnsureWarrantBoardUsable();
+      if (loadout.devGrantWarrantWrit(variant, cleared)) setWarrantBoardOpen(true);
+    },
+    [loadout]
+  );
+
+  const handleDevGrantWrit = useCallback(() => {
+    loadout.devEnsureWarrantBoardUsable();
+    loadout.devGrantWarrantWrit();
+  }, [loadout]);
+
+  useEffect(() => {
+    setWarrantTelemetryEnabled(saved.telemetryEnabled);
+  }, [saved.telemetryEnabled]);
+
+  const warrantBoardVisible =
+    loadout.warrantBoard.everHeld || loadout.activeBounties.length > 0;
+
+  /** Underwriters Appraisal: same scaling a launch would use (current build vs frontier). */
+  const appraiseWarrantOffer = useCallback(
+    (offer: BountyContract) => {
+      const frontier = getContractScalingFrontier(offer.stageId, highestUnlockedDarkDepth);
+      const frontierLv = frontier.frontierLevel;
+      const buildEval = getBuildTierForFrontier(frontierLv);
+      const defEval = evaluateDefenseMetrics(loadout.defenseProfile, frontierLv);
+      const scaling = computeBountyScalingForFrontier(
+        frontier,
+        buildEval.tier,
+        buildEval.powerRatio,
+        defEval.overallTier,
+        loadout.compiledMawBonuses
+      );
+      return appraiseOffer(offer, scaling);
+    },
+    [getBuildTierForFrontier, highestUnlockedDarkDepth, loadout]
+  );
+
+  const locateWarrantStage = useCallback(
+    (stageId: string) => {
+      setWarrantBoardOpen(false);
+      const stageCfg = getStageById(stageId);
+      // Maw contracts are served from the Final Maw console (they sit on a fixed depth).
+      if (stageCfg.isFinalMaw) {
+        setMawModalInitialTab('console');
+        setMawModalOpen(true);
+        return;
       }
-      const created = loadout.stampNewBounty({
-        forcedVariant: variant,
-        forcedStageId,
-        source: 'dev',
-        allowReplaceWhenForced: true,
-      });
-      if (created) {
-        const stageCfg = getStageById(created.stageId);
-        if (!stageCfg.isEndlessDark) {
-          loadout.selectAct(stageCfg.actNumber);
-        }
-        loadout.selectStage(stageCfg.id);
+      if (!stageCfg.isEndlessDark && !stageCfg.isEternalLight) {
+        loadout.selectAct(stageCfg.actNumber);
       }
+      loadout.selectStage(stageCfg.id);
     },
     [loadout]
   );
@@ -661,225 +760,39 @@ export default function App() {
       loadout.clearedStageIds
     );
 
-  const showStageOneTutorial =
-    !saved.tutorialCompleted &&
-    (tutorialsJustReset ||
-      (!hasSlottedOnHit && !loadout.clearedStageIds.includes('act1-1')));
-
-  const stageOneComboReady = isStageOneComboTutorialReady(run.hud);
-
-  const showDefenseTutorial = isDefenseTutorialReady({
-    defenseTutorialCompleted: saved.defenseTutorialCompleted,
-    tutorialsJustReset,
-    slottedCubeCount,
-    cubeCargoCount: loadout.cubeCargo.length,
-    isPlaying: run.phase === 'PLAYING',
+  const tutorials = useTutorials({
+    saved,
+    visualSettings,
+    phase: run.phase,
     hud: run.hud,
-  });
-
-  // Trigger the Bullet Visibility tip once the player's build puts 20+ friendly shots in the sky
-  useEffect(() => {
-    if (
-      !bulletTipTriggered &&
-      !saved.bulletVisibilityTipDismissed &&
-      visualSettings.playerProjectileOpacity > 0.75 &&
-      (run.hud.activePlayerBullets >= 20 || run.hud.peakBullets >= 26)
-    ) {
-      setBulletTipTriggered(true);
-    }
-  }, [
-    bulletTipTriggered,
-    run.hud.activePlayerBullets,
-    run.hud.peakBullets,
-    saved.bulletVisibilityTipDismissed,
-    visualSettings.playerProjectileOpacity,
-  ]);
-
-  const showBulletVisibilityTip =
-    bulletTipTriggered &&
-    !saved.bulletVisibilityTipDismissed &&
-    visualSettings.playerProjectileOpacity > 0.75;
-
-  // Trigger the Act 3 Armor Shell tutorial when the player first spots an armored hostile,
-  // and auto-clear once they have shattered 2 Armor Shells or cleared any Act 3+ stage.
-  useEffect(() => {
-    if (
-      !armorTutorialTriggered &&
-      !saved.armorTutorialCompleted &&
-      run.hud.hasArmoredEnemyOnField
-    ) {
-      setArmorTutorialTriggered(true);
-    }
-  }, [
-    armorTutorialTriggered,
-    run.hud.hasArmoredEnemyOnField,
-    saved.armorTutorialCompleted,
-  ]);
-
-  useEffect(() => {
-    if (saved.armorTutorialCompleted) return;
-    if (tutorialsJustReset) {
-      if ((run.hud.stageArmorBreaks ?? 0) >= 2) {
-        markArmorTutorialCompleted();
-      }
-      return;
-    }
-    const clearedAct3OrHigher = loadout.clearedStageIds.some(
-      (id) => id.startsWith('act3-') || id.startsWith('act4-') || id.startsWith('dark-')
-    );
-    if ((run.hud.stageArmorBreaks ?? 0) >= 2 || clearedAct3OrHigher) {
-      markArmorTutorialCompleted();
-    }
-  }, [
-    loadout.clearedStageIds,
-    markArmorTutorialCompleted,
-    run.hud.stageArmorBreaks,
-    saved.armorTutorialCompleted,
-    tutorialsJustReset,
-  ]);
-
-  const showArmorTutorial =
-    armorTutorialTriggered &&
-    !saved.armorTutorialCompleted &&
-    run.phase === 'PLAYING';
-
-  const showHudStageOneBanner =
-    showStageOneTutorial && run.hud.stageId === 'act1-1';
-  const hasActiveHudMenuTutorial =
-    run.phase === 'PLAYING' &&
-    !run.hud.boss &&
-    run.hud.bossLootWindowSec <= 0 &&
-    ((showHudStageOneBanner && stageOneComboReady) ||
-      (!showHudStageOneBanner && showDefenseTutorial) ||
-      (!showHudStageOneBanner &&
-        !showDefenseTutorial &&
-        !showArmorTutorial &&
-        showBulletVisibilityTip));
-
-  // Cleanly pause combat while any HUD spotlight / briefing tutorial is open, and resume on interaction or skip
-  useEffect(() => {
-    if (run.phase !== 'PLAYING') return;
-    run.setCombatPaused(showArmorTutorial || hasActiveHudMenuTutorial);
-  }, [hasActiveHudMenuTutorial, run.phase, run.setCombatPaused, showArmorTutorial]);
-
-  const handleHangarAssignSlot = useCallback(
-    (slotIndex: number, moduleId: string) => {
-      loadout.assignSlot(slotIndex, moduleId);
-      if (showStageOneTutorial) {
-        markTutorialCompleted();
-      }
-    },
-    [loadout, markTutorialCompleted, showStageOneTutorial]
-  );
-
-  const handleHangarQuickEquipModule = useCallback(
-    (moduleId: string) => {
-      loadout.quickEquipModule(moduleId);
-      if (showStageOneTutorial) {
-        markTutorialCompleted();
-      }
-    },
-    [loadout, markTutorialCompleted, showStageOneTutorial]
-  );
-
-  const handleHangarSwapSlots = useCallback(
-    (fromSlot: number, toSlot: number) => {
-      loadout.swapSlots(fromSlot, toSlot);
-      if (showStageOneTutorial && slottedModuleCount >= 2) {
-        markTutorialCompleted();
-      }
-    },
-    [loadout, markTutorialCompleted, showStageOneTutorial, slottedModuleCount]
-  );
-
-  const handleHangarAssignCubeCell = useCallback(
-    (cellIndex: number, cubeId: string) => {
-      const wasEmpty = !loadout.defenseGrid.cells[cellIndex];
-      const nextSlottedCount = slottedCubeCount + (wasEmpty ? 1 : 0);
-      const nextCargoCount = Math.max(0, loadout.cubeCargo.length - (wasEmpty ? 1 : 0));
-      loadout.assignCubeCell(cellIndex, cubeId);
-      if (showDefenseTutorial) {
-        setDefenseTutorialCubePlaced(true);
-        if (nextSlottedCount >= 1 || nextCargoCount === 0) {
-          markDefenseTutorialCompleted();
-        }
-      }
-    },
-    [
-      loadout,
-      markDefenseTutorialCompleted,
-      showDefenseTutorial,
-      slottedCubeCount,
-    ]
-  );
-
-  const handleHangarQuickEquipCube = useCallback(
-    (cubeId: string) => {
-      const hasEmptyCell = loadout.defenseGrid.cells.some((c) => !c);
-      const nextSlottedCount = slottedCubeCount + (hasEmptyCell ? 1 : 0);
-      const nextCargoCount = Math.max(
-        0,
-        loadout.cubeCargo.length - (hasEmptyCell ? 1 : 0)
-      );
-      loadout.quickEquipCube(cubeId);
-      if (showDefenseTutorial) {
-        setDefenseTutorialCubePlaced(true);
-        if (nextSlottedCount >= 1 || nextCargoCount === 0) {
-          markDefenseTutorialCompleted();
-        }
-      }
-    },
-    [
-      loadout,
-      markDefenseTutorialCompleted,
-      showDefenseTutorial,
-      slottedCubeCount,
-    ]
-  );
-
-  // If the player placed a Power Cube during the Defense tutorial and leaves Hangar
-  // (via button, Tab, or Escape), finish the tutorial so the Hangar highlight clears.
-  useEffect(() => {
-    if (run.phase === 'HANGAR') return;
-    if (defenseTutorialCubePlaced) {
-      if (showDefenseTutorial) {
-        markDefenseTutorialCompleted();
-      }
-      setDefenseTutorialCubePlaced(false);
-    }
-  }, [
-    defenseTutorialCubePlaced,
+    clearedStageIds: loadout.clearedStageIds,
+    equippedWeapon: loadout.equippedWeapon,
+    openSlots: loadout.openSlots,
+    cargo: loadout.cargo,
+    castPlan: loadout.castPlan,
+    defenseGrid: loadout.defenseGrid,
+    cubeCargo: loadout.cubeCargo,
+    craftOrbs: loadout.craftOrbs,
+    activeBounties: loadout.activeBounties,
+    warrantBoard: loadout.warrantBoard,
+    bazaarSession: run.bazaarSession,
+    enqueueChatter: run.enqueueChatter,
+    markTutorialCompleted,
     markDefenseTutorialCompleted,
-    run.phase,
-    showDefenseTutorial,
-  ]);
-
-  const handleResetTutorials = useCallback(() => {
-    resetAllTutorials();
-    setTutorialsJustReset(true);
-    setDefenseTutorialCubePlaced(false);
-    setArmorTutorialTriggered(false);
-    setBulletTipTriggered(false);
-  }, [resetAllTutorials]);
-
-  const showFarmingTip =
-    saved.playerGuidanceEnabled &&
-    !saved.farmingTipDismissed &&
-    loadout.clearedStageIds.includes('act1-2');
-
-  const showOrbTutorial =
-    !saved.orbTutorialCompleted && getTotalCraftOrbCount(loadout.craftOrbs) > 0;
-
-  const showVoidDecayTutorial =
-    !saved.voidDecayTutorialCompleted &&
-    Object.keys(loadout.castPlan.slotCalibrationLag ?? {}).length > 0;
-
-  const showBountyShopTutorial =
-    !saved.bountyShopTutorialCompleted &&
-    Boolean(run.bazaarSession?.warrantOffer);
-
-  const showBountyTutorial =
-    !saved.bountyTutorialCompleted && loadout.activeBounties.length > 0;
+    markArmorTutorialCompleted,
+    markOrbTutorialCompleted,
+    markVoidDecayTutorialCompleted,
+    markBountyShopTutorialCompleted,
+    markBountyTutorialCompleted,
+    markSpotlightSeen,
+    dismissBulletVisibilityTip,
+    resetAllTutorials,
+    assignSlot: loadout.assignSlot,
+    quickEquipModule: loadout.quickEquipModule,
+    swapSlots: loadout.swapSlots,
+    assignCubeCell: loadout.assignCubeCell,
+    quickEquipCube: loadout.quickEquipCube,
+  });
 
   const selectedStageHasBounty = loadout.activeBounties.some(
     (b) => b.stageId === run.currentSelectedStage.id
@@ -977,19 +890,49 @@ export default function App() {
             onDevFightCharybdis={handleDevFightCharybdis}
             onDevFightSolarius={handleDevFightSolarius}
             onDevSpawnBounty={handleDevSpawnBounty}
+            onDevGrantWrit={handleDevGrantWrit}
+            onDevAddStanding={() => loadout.devAddStandingToAll(20)}
+            onDevJumpCaseStep={(fileId, stepIndex) => {
+              setRecentDefeat(null);
+              loadout.devJumpToCaseFileStep(fileId, stepIndex);
+              setWarrantBoardOpen(true);
+            }}
+            onDevServeCaseFinale={() => {
+              // Dev: fly the accepted authored contract straight into its finale (e.g. the Rook duel).
+              const c = loadout.activeBounties.find((b) => b.caseStepId);
+              if (!c) return;
+              setRecentDefeat(null);
+              run.launchStage(getStageById(c.stageId), { startAtFinaleWave: true });
+            }}
+            onDevCompleteCaseFiles={() => {
+              setRecentDefeat(null);
+              loadout.devCompleteAllCaseFiles();
+              setWarrantBoardOpen(true);
+            }}
+            warrantBoardEntry={
+              warrantBoardVisible
+                ? {
+                    sealedWrits: loadout.warrantBoard.sealedWrits,
+                    pendingWrits: loadout.warrantBoard.pendingWrits.length,
+                    onOpen: () => setWarrantBoardOpen(true),
+                  }
+                : null
+            }
             onDevGrantTestOrbs={loadout.grantTestCraftOrbs}
-            onDevGrantExperimentalKit={loadout.grantExperimentalOrdnanceKit}
+            onDevGrantForgeNote={(id) => loadout.recoverForgeNote(id, 'dev')}
+            forgeNotesRecovered={loadout.forgeProgress.notesRecovered}
+            onDevGrantForgeKit={loadout.grantDevForgeKit}
             onDevGrantMythicKit={loadout.grantMythicPrototypeKit}
-            onResetTutorials={handleResetTutorials}
-            showBountyTutorial={showBountyTutorial}
-            onDismissBountyTutorial={markBountyTutorialCompleted}
+            onResetTutorials={tutorials.handleResetTutorials}
+            showBountyTutorial={tutorials.showBountyTutorial}
+            onDismissBountyTutorial={tutorials.handleDismissBountyTutorial}
             playtestRecordCount={playtestLog.recordCount}
             uploadedSessionCount={playtestLog.uploadedSessionCount}
             lastUploadError={playtestLog.lastUploadError}
             onExportPlaytestMd={playtestLog.exportMarkdown}
             onExportPlaytestJson={playtestLog.exportJson}
             onClearPlaytestLog={playtestLog.clearRecords}
-            showFarmingTip={showFarmingTip}
+            showFarmingTip={tutorials.showFarmingTip}
             onDismissFarmingTip={dismissFarmingTip}
             farmingRecommendation={mapFarmingRecommendation}
             onDismissRecommendation={
@@ -1003,9 +946,10 @@ export default function App() {
             lastSortieDebrief={run.lastSortieDebrief}
             stageLootCount={loadout.stageLootLog.length}
             onDismissDebrief={run.dismissSortieDebrief}
+            emphasizeDebriefHangar={tutorials.emphasizeDebriefHangar}
             sortieMode={run.sortieMode}
-            showBulletVisibilityTip={showBulletVisibilityTip}
-            onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
+            showBulletVisibilityTip={tutorials.showBulletVisibilityTip}
+            onDismissBulletVisibilityTip={tutorials.handleDismissBulletVisibilityTip}
             onChangeSortieMode={run.setSortieMode}
           />
         </div>
@@ -1036,15 +980,15 @@ export default function App() {
             onTogglePause={run.togglePause}
             onToggleMute={toggleMute}
             onFinishBossLootEarly={run.finishBossLootEarly}
-            showTutorial={showStageOneTutorial}
-            onSkipTutorial={markTutorialCompleted}
-            showDefenseTutorial={showDefenseTutorial}
-            onSkipDefenseTutorial={markDefenseTutorialCompleted}
-            showArmorTutorial={showArmorTutorial}
-            onDismissArmorTutorial={markArmorTutorialCompleted}
-            showBulletVisibilityTip={showBulletVisibilityTip}
-            onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
-            isPlaying={run.phase === 'PLAYING'}
+            showTutorial={tutorials.showStageOneCombatHint}
+            onSkipTutorial={tutorials.handleSkipStageOneBriefing}
+            showDefensePickupLine={tutorials.showDefensePickupHudLine}
+            showDefenseCalmHighlight={tutorials.showDefenseCalmHighlight}
+            onSkipDefenseTutorial={tutorials.handleSkipDefenseTutorial}
+            showArmorTutorial={tutorials.showArmorTutorial}
+            onDismissArmorTutorial={tutorials.handleDismissArmorTutorial}
+            showBulletVisibilityTip={tutorials.showBulletVisibilityTip}
+            onDismissBulletVisibilityTip={tutorials.handleDismissBulletVisibilityTip}
             activeChatter={run.activeChatter}
             onDismissChatter={run.dismissChatter}
             onSandboxJumpPhase={run.jumpSandboxBossPhase}
@@ -1063,6 +1007,8 @@ export default function App() {
           brassScrip={loadout.brassScrip}
           activeBountiesCount={loadout.activeBounties.length}
           maxActiveBounties={loadout.compiledMawBonuses.maxActiveBounties}
+          heldWrits={getHeldWritCount(loadout.warrantBoard)}
+          maxHeldWrits={MAX_HELD_WRITS}
           weapons={loadout.weapons}
           equippedWeapon={loadout.equippedWeapon}
           cargo={loadout.cargo}
@@ -1080,12 +1026,16 @@ export default function App() {
           onClose={run.closeBazaar}
           onDepartNextWave={run.advanceWaveFromBazaar}
           showExtraDetails={saved.showExtraDetails}
-          showBountyShopTutorial={showBountyShopTutorial}
-          onDismissBountyShopTutorial={markBountyShopTutorialCompleted}
+          showBountyShopTutorial={tutorials.showBountyShopTutorial}
+          onDismissBountyShopTutorial={tutorials.handleDismissBountyShopTutorial}
           onSkipBountyTutorial={() => {
-            markBountyShopTutorialCompleted();
-            markBountyTutorialCompleted();
+            tutorials.handleDismissBountyShopTutorial();
+            tutorials.handleDismissBountyTutorial();
           }}
+          craftOrbs={loadout.craftOrbs}
+          forgeNotes={loadout.forgeProgress.notesRecovered}
+          preferredClient={loadout.preferredClient}
+          onForgeSwap={loadout.performForgeSwap}
         />
       )}
 
@@ -1124,20 +1074,20 @@ export default function App() {
             inspectSandboxOverride?.defenseProfile ?? loadout.defenseProfile
           }
           onSelectWeapon={loadout.selectWeapon}
-          onAssignSlot={handleHangarAssignSlot}
-          onSwapSlots={handleHangarSwapSlots}
+          onAssignSlot={tutorials.handleHangarAssignSlot}
+          onSwapSlots={tutorials.handleHangarSwapSlots}
           onUnequipSlot={loadout.unequipSlot}
-          onQuickEquipModule={handleHangarQuickEquipModule}
+          onQuickEquipModule={tutorials.handleHangarQuickEquipModule}
           onToggleWeaponLock={loadout.toggleWeaponLock}
           onToggleModuleLock={loadout.toggleModuleLock}
           onToggleCubeLock={loadout.toggleCubeLock}
           onScrapWeapon={loadout.scrapWeapon}
           onScrapModule={loadout.scrapModule}
           onScrapCube={loadout.scrapCube}
-          onAssignCubeCell={handleHangarAssignCubeCell}
+          onAssignCubeCell={tutorials.handleHangarAssignCubeCell}
           onSwapCubeCells={loadout.swapCubeCells}
           onUnequipCubeCell={loadout.unequipCubeCell}
-          onQuickEquipCube={handleHangarQuickEquipCube}
+          onQuickEquipCube={tutorials.handleHangarQuickEquipCube}
           onAssignRelicSlot={loadout.assignRelicSlot}
           onUnequipRelicSlot={loadout.unequipRelicSlot}
           onQuickEquipRelic={loadout.quickEquipRelic}
@@ -1162,21 +1112,31 @@ export default function App() {
               ? () => handleLaunchStageWithBriefing(run.currentSelectedStage)
               : undefined
           }
-          showOrdnanceTutorial={showStageOneTutorial}
-          onSkipOrdnanceTutorial={markTutorialCompleted}
-          showDefenseTutorial={showDefenseTutorial}
-          onSkipDefenseTutorial={markDefenseTutorialCompleted}
+          firstHangarLesson={tutorials.firstHangarLesson}
+          seenSpotlights={tutorials.seenSpotlights}
+          onSpotlightShown={tutorials.onSpotlightShown}
+          onDismissSpotlight={tutorials.onDismissSpotlight}
           craftOrbs={loadout.craftOrbs}
           forgeUnlocked={loadout.forgeUnlocked}
-          showOrbTutorial={showOrbTutorial}
-          onDismissOrbTutorial={markOrbTutorialCompleted}
-          showVoidDecayTutorial={showVoidDecayTutorial}
-          onDismissVoidDecayTutorial={markVoidDecayTutorialCompleted}
+          showOrbTutorial={tutorials.showOrbTutorial}
+          onDismissOrbTutorial={tutorials.handleDismissOrbTutorial}
+          showVoidDecayTutorial={tutorials.showVoidDecayTutorial}
+          onDismissVoidDecayTutorial={tutorials.handleDismissVoidDecayTutorial}
           onApplyCraftOrbToWeapon={loadout.applyCraftOrbToWeapon}
           onApplyCraftOrbToLockedSlot={loadout.applyCraftOrbToLockedSlot}
           onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}
           onApplyCraftOrbLockUpgrade={loadout.applyCraftOrbLockUpgrade}
           onApplyCraftOrbToCube={loadout.applyCraftOrbToCube}
+          forgeV2={{
+            context: loadout.forgeContext,
+            brassScrip: loadout.brassScrip,
+            pendingCalibration: loadout.forgeProgress.pendingCalibration,
+            onStartCalibration: loadout.startCalibration,
+            onResolveCalibration: loadout.resolveCalibration,
+            onApplyGraft: loadout.applyGraft,
+            onApplyInfusion: loadout.applyInfusion,
+            onApplyMasterwork: loadout.applyMasterwork,
+          }}
           showExtraDetails={saved.showExtraDetails}
         />
         );
@@ -1197,6 +1157,12 @@ export default function App() {
           onMarkUnlocksSeen={loadout.markMawUnlocksSeen}
           onPurchaseUpgrade={loadout.purchaseMawUpgrade}
           onLaunchDescent={handleLaunchMawWithBriefing}
+          activeBounties={loadout.activeBounties}
+          maxAttempts={getBountyMaxAttempts(loadout.compiledMawBonuses)}
+          onServeContract={(stageId) => {
+            setMawModalOpen(false);
+            handleLaunchStageWithBriefing(getStageById(stageId));
+          }}
           onOpenHangar={() => {
             setMawModalOpen(false);
             run.openHangarFromMap();
@@ -1215,6 +1181,82 @@ export default function App() {
         />
       )}
 
+      {/* Warrant Board (Campaign Map only) */}
+      {warrantBoardOpen && run.phase === 'CAMPAIGN_MAP' && (
+        <WarrantBoardModal
+          board={loadout.warrantBoard}
+          activeBounties={loadout.activeBounties}
+          maxActiveBounties={getMaxActiveBounties(loadout.compiledMawBonuses)}
+          maxAttempts={getBountyMaxAttempts(loadout.compiledMawBonuses)}
+          brassScrip={loadout.brassScrip}
+          rerouteCost={getRerouteCost(loadout.warrantFrontierLevel)}
+          burnRefund={getBurnRefund(loadout.warrantFrontierLevel, loadout.compiledMawBonuses)}
+          onClose={() => setWarrantBoardOpen(false)}
+          onUnseal={() => {
+            const res = loadout.unsealSealedWrit();
+            // Rook's Tips (§5.3a): he introduces the extra offer over the radio.
+            if (res.ok && res.rookTip) {
+              run.enqueueChatter(
+                getRookTipChatter(FACTIONS[res.rookTip.factionId].shortName, res.rookTip.markName)
+              );
+            }
+            return res;
+          }}
+          caseFileViews={loadout.caseFileViews}
+          onAcceptCaseStep={(stepId, secondary) => {
+            const res = loadout.acceptCaseFileStep(stepId, secondary);
+            if (res.ok && tutorials.showBountyTutorial) {
+              tutorials.handleDismissBountyTutorial();
+            }
+            return res;
+          }}
+          onAccept={(writId, offerId, chosen) => {
+            const res = loadout.acceptWarrantOffer(writId, offerId, chosen);
+            if (res.ok && tutorials.showBountyTutorial) {
+              tutorials.handleDismissBountyTutorial();
+            }
+            return res;
+          }}
+          onBurn={loadout.burnBountyContract}
+          onReroute={loadout.rerouteWarrantWrit}
+          onBuyRequisition={loadout.buyRequisition}
+          onLocate={locateWarrantStage}
+          appraise={appraiseWarrantOffer}
+          craftOrbs={loadout.craftOrbs}
+          forgeNotes={loadout.forgeProgress.notesRecovered}
+          preferredClient={loadout.preferredClient}
+          onForgeSwap={loadout.performForgeSwap}
+          shardYieldMult={loadout.compiledMawBonuses.shardYieldMult}
+        />
+      )}
+
+      {/* Authored Case File dossier on launch (Phase 5): Launch sortie / Later */}
+      {pendingCaseDossier && run.phase === 'CAMPAIGN_MAP' && (
+        <WarrantDossierModal
+          key={pendingCaseDossier.dossier.id}
+          dossier={pendingCaseDossier.dossier}
+          onStamp={() => {
+            const { dossier, stage } = pendingCaseDossier;
+            if (dossier.seenId) loadout.markChatterSeen(dossier.seenId);
+            setPendingCaseDossier(null);
+            setWarrantBoardOpen(false);
+            setMawModalOpen(false);
+            run.launchStage(stage);
+          }}
+          onClose={() => setPendingCaseDossier(null)}
+        />
+      )}
+
+      {/* Warrant Dossier (pre-sortie only; never shown over combat) */}
+      {visibleDossier && (
+        <WarrantDossierModal
+          key={visibleDossier.id}
+          dossier={visibleDossier}
+          onStamp={() => dismissDossier(visibleDossier, true)}
+          onClose={() => dismissDossier(visibleDossier, false)}
+        />
+      )}
+
       {needsLandscape && <RotateToLandscapeOverlay />}
 
       {/* Pause Modal */}
@@ -1226,8 +1268,8 @@ export default function App() {
           onResume={run.togglePause}
           onReturnMap={run.retreatToCampaignMap}
           onReturnTitle={run.returnTitle}
-          showBulletVisibilityTip={showBulletVisibilityTip}
-          onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
+          showBulletVisibilityTip={tutorials.showBulletVisibilityTip}
+          onDismissBulletVisibilityTip={tutorials.handleDismissBulletVisibilityTip}
           isBountyRun={Boolean(run.hud.bountyInfo)}
           bountyRetriesAfterRetreat={
             run.hud.bountyInfo

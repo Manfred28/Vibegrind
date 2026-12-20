@@ -2,7 +2,6 @@ import {
   ALL_MODULE_ARCHETYPES,
   createModuleItem,
   createWeaponItem,
-  EXPERIMENTAL_MODULE_ARCHETYPES,
   MODULE_BLUEPRINTS,
 } from './catalog';
 import {
@@ -174,23 +173,51 @@ export interface ActConfig {
 // Act 3+: Full ordnance catalog unlocked.
 
 export const ACT_1_UNLOCKS = {
-  projectiles: ['rivet_bolt', 'flak_canister', 'arc_spark'],
+  projectiles: [
+    'rivet_bolt',
+    'flak_canister',
+    'arc_spark',
+    'cable_bolas',
+    'hoarfrost_needle',
+    'vitriol_ampoule',
+  ],
   triggers: ['on_kill_trigger'],
   modifiers: ['heavy_brass', 'piercing_nose', 'whisker_seeker', 'corkscrew_rifling'],
   multicasts: [] as string[],
 };
 
 export const ACT_2_NEW_UNLOCKS = {
-  projectiles: ['incendiary_flare', 'sawtooth_disc'],
+  projectiles: [
+    'incendiary_flare',
+    'sawtooth_disc',
+    'ball_lightning',
+    'clockwork_orbital',
+    'caustic_bellows',
+    'cryo_spire',
+  ],
   triggers: ['on_hit_trigger', 'fuse_timer_trigger'],
-  modifiers: ['rapid_breech', 'ricochet_rim', 'deadeye_lens'],
+  modifiers: ['rapid_breech', 'ricochet_rim', 'deadeye_lens', 'vitriol_coating'],
   multicasts: ['twin_barrel', 'wingtip_pods'],
 };
 
 export const ACT_3_NEW_UNLOCKS = {
-  projectiles: ['napalm_canister', 'clockwork_mine', 'magma_mortar'],
+  projectiles: [
+    'napalm_canister',
+    'clockwork_mine',
+    'magma_mortar',
+    'glacial_pincer',
+    'blight_wasp',
+  ],
   triggers: ['on_expire_trigger', 'on_crit_trigger'],
-  modifiers: ['heavy_drift', 'sniper_choke', 'thermal_overpressure'],
+  modifiers: [
+    'heavy_drift',
+    'sniper_choke',
+    'thermal_overpressure',
+    'thermite_jacket',
+    'concussive_rivet',
+    'delayed_afterburner',
+    'brittle_primer',
+  ],
   multicasts: ['tri_fan'],
 };
 
@@ -203,8 +230,8 @@ export const ACT_4_NEW_UNLOCKS = {
     'carbon_beam',
     'propwash_chaff',
   ],
-  triggers: ['on_bounce_trigger'],
-  modifiers: ['splitting_fork'],
+  triggers: ['on_bounce_trigger', 'on_shatter_trigger'],
+  modifiers: ['splitting_fork', 'static_coil', 'alkahest_catalyst'],
   multicasts: ['brass_nova'],
 };
 
@@ -231,117 +258,12 @@ const ACT_3_SET = new Set([
   ...ACT_3_NEW_UNLOCKS.multicasts,
 ]);
 
-// ==================== PACED EXPERIMENTAL ORDNANCE UNLOCKS (5 TIERS) ====================
-// When the Experimental Ordnance Pool toggle is ON, remaining experimental modules unlock progressively
-// alongside the campaign mechanics and synergies they pair with rather than flooding Act 1:
-//   Act 1 (+1): Twin-Target Tether rework (Cable-Cutter Bolas)
-//   Act 2 (+1): Cavern curtains & melee dives (Clockwork Escort)
-//   Act 3 (+4): Armor Shells & Thermal debut (Rivet-Drill, Thermite Jacket, Concussive Rivet, Delayed Afterburner)
-//   Act 4 (+2): High-slot locked puzzles & zone arcs (Static Coil, Retro-Link Coupler)
-//   Endless Dark / Act 5+ (+1): Fatigue shatter cascades (Brittle Primer)
-export interface ExperimentalUnlockTier {
-  actNumber: number;
-  label: string;
-  rationale: string;
-  moduleIds: string[];
-}
-
-export const EXPERIMENTAL_UNLOCK_TIERS: ExperimentalUnlockTier[] = [
-  {
-    actNumber: 1,
-    label: 'Act 1 · Early Toybox',
-    rationale: 'Early Cryo & Corrosive primers plus twin-target Tether geometry',
-    moduleIds: ['cable_bolas', 'hoarfrost_needle', 'vitriol_ampoule'],
-  },
-  {
-    actNumber: 2,
-    label: 'Act 2 · Cinder Caverns',
-    rationale: 'Escort orbitals, sweeping acid plumes, and elemental primer coatings',
-    moduleIds: ['clockwork_orbital', 'caustic_bellows', 'cryo_spire', 'vitriol_coating'],
-  },
-  {
-    actNumber: 3,
-    label: 'Act 3 · Molten Core',
-    rationale: 'Unlocks alongside Enemy Armor Shells, Glacial Pincers, and Blight-Wasp payoffs',
-    moduleIds: [
-      'glacial_pincer',
-      'blight_wasp',
-      'thermite_jacket',
-      'concussive_rivet',
-      'delayed_afterburner',
-      'brittle_primer',
-    ],
-  },
-  {
-    actNumber: 4,
-    label: 'Act 4 · Ashen Sanctum',
-    rationale: 'High-slot elemental triggers & chemical catalysts for multi-stage chains',
-    moduleIds: ['static_coil', 'on_shatter_trigger', 'alkahest_catalyst'],
-  },
-  {
-    actNumber: 5,
-    label: 'Endless Dark+ (Act 5+)',
-    rationale: 'All experimental Cryo & Corrosive ordnance unlocked for apex endgame testing',
-    moduleIds: [],
-  },
-];
-
-const EXPERIMENTAL_UNLOCK_ACT_BY_ID: Record<string, number> = (() => {
-  const map: Record<string, number> = {};
-  for (const tier of EXPERIMENTAL_UNLOCK_TIERS) {
-    for (const id of tier.moduleIds) {
-      map[id] = tier.actNumber;
-    }
-  }
-  return map;
-})();
-
-export function getExperimentalUnlockAct(archetypeId: string): number {
-  return EXPERIMENTAL_UNLOCK_ACT_BY_ID[archetypeId] ?? 5;
-}
-
-export function getUnlockedExperimentalModuleIdsForAct(actNumber: number): string[] {
+export function getUnlockedModuleIdsForAct(actNumber: number): string[] {
   const act = Math.max(1, Math.floor(actNumber));
-  const unlocked: string[] = [];
-  const seen = new Set<string>();
-  for (const tier of EXPERIMENTAL_UNLOCK_TIERS) {
-    if (tier.actNumber <= act) {
-      for (const id of tier.moduleIds) {
-        if (MODULE_BLUEPRINTS[id]?.isExperimental && !seen.has(id)) {
-          unlocked.push(id);
-          seen.add(id);
-        }
-      }
-    }
-  }
-  // Safety net: any future experimental module without an explicit tier unlocks in Endless Dark (Act 5+)
-  if (act >= 5) {
-    for (const id of EXPERIMENTAL_MODULE_ARCHETYPES) {
-      if (!seen.has(id)) {
-        unlocked.push(id);
-        seen.add(id);
-      }
-    }
-  }
-  return unlocked;
-}
-
-export function getUnlockedModuleIdsForAct(
-  actNumber: number,
-  includeExperimental = false
-): string[] {
-  const act = Math.max(1, Math.floor(actNumber));
-  const base =
-    act === 1
-      ? Array.from(ACT_1_SET)
-      : act === 2
-        ? Array.from(ACT_2_SET)
-        : act === 3
-          ? Array.from(ACT_3_SET)
-          : [...ALL_MODULE_ARCHETYPES];
-  return includeExperimental
-    ? [...base, ...getUnlockedExperimentalModuleIdsForAct(act)]
-    : base;
+  if (act === 1) return Array.from(ACT_1_SET);
+  if (act === 2) return Array.from(ACT_2_SET);
+  if (act === 3) return Array.from(ACT_3_SET);
+  return [...ALL_MODULE_ARCHETYPES];
 }
 
 export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
@@ -1488,7 +1410,7 @@ export function buildFinalMawStageConfig(depth: number): StageConfig {
     dropBias: 'boss',
     dropBiasLabel: isBoss ? 'Maw Boss Chase' : 'Abyssal Shards',
     dropBiasDetail: isBoss
-      ? 'Guaranteed Craft Orb(s), Specialized Weapon Chassis chance & 5× Shards'
+      ? 'Guaranteed Forge Tool(s), Specialized Weapon Chassis chance & 5× Shards'
       : 'Pure Abyssal Shard harvest (zero gear clutter)',
     finalePlusOneChance: 1.0,
     finaleChaseBonusMin: 2,

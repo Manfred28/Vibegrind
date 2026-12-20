@@ -211,8 +211,8 @@ export const hellImpHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 36);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 36, 42);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 36, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 36, 42, e.y);
     return 'keep';
   },
 
@@ -545,7 +545,7 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
       e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
     }
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 58);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 58, e.x);
     e.y += e.vy * dt;
     e.angle = angleToPlayer;
 
@@ -810,8 +810,8 @@ export const hellWarlockHandler: EnemyArchetypeHandler = {
       e.vy = Math.max(-cap, Math.min(cap, dy * 2.2));
     }
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64, e.y);
     e.angle = angleToPlayer;
 
     if (canFire && isInsideArena(ctx.world, e.x, e.y, 28)) {

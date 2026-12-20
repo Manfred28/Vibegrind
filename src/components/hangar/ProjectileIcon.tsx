@@ -17,6 +17,8 @@ const FRAME_STYLES: Record<ProjectileArchetype, string> = {
     'bg-gradient-to-br from-[#301912] via-[#21130E] to-[#140B08] border-orange-400/65 shadow-[inset_0_1px_0_rgba(254,215,170,0.24)]',
   arc:
     'bg-gradient-to-br from-[#10263D] via-[#0D1C2D] to-[#08121D] border-sky-400/65 shadow-[inset_0_1px_0_rgba(186,230,253,0.24)]',
+  ball_lightning:
+    'bg-gradient-to-br from-[#0F2B47] via-[#0C1E33] to-[#07111F] border-cyan-300/70 shadow-[inset_0_1px_0_rgba(186,230,253,0.3)]',
   sawtooth:
     'bg-gradient-to-br from-[#232B3A] via-[#171E2A] to-[#0F141D] border-slate-300/60 shadow-[inset_0_1px_0_rgba(241,245,249,0.24)]',
   napalm:
@@ -233,6 +235,43 @@ function renderProjectileGlyph(type: ProjectileArchetype, g: ProjGradIds) {
             points="25.5,0.8 26.6,3.4 29.2,4.5 26.6,5.6 25.5,8.2 24.4,5.6 21.8,4.5 24.4,3.4"
             fill="#FFFFFF"
           />
+        </>
+      );
+
+    case 'ball_lightning':
+      return (
+        <>
+          {/* Outer storm corona */}
+          <circle cx="16" cy="16" r="11.5" fill="#0EA5E9" opacity="0.24" />
+          <circle
+            cx="16"
+            cy="16"
+            r="9.2"
+            fill="none"
+            stroke="#38BDF8"
+            strokeWidth="1.4"
+            strokeDasharray="3 2.5"
+            opacity="0.82"
+          />
+          {/* Crackling radial plasma forks */}
+          <path
+            d="M16 4 L14.8 8 L17.2 9.5 M27.5 13.5 L23.5 14.8 L22 17 M16 28 L17.3 23.8 L14.8 22.3 M4.5 18.5 L8.5 17.2 L10 14.8"
+            fill="none"
+            stroke="#BAE6FD"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* Core electric sphere */}
+          <circle
+            cx="16"
+            cy="16"
+            r="6.2"
+            fill={`url(#${g.cyan})`}
+            stroke="#082F49"
+            strokeWidth="1.3"
+          />
+          <circle cx="16" cy="16" r="3.1" fill="#F0F9FF" />
         </>
       );
 

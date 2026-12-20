@@ -1,3 +1,5 @@
+import { WEAPON_MASTERWORK_OPTIONS } from '../../game/masterwork';
+import { MasterworkSeal } from './forge/ForgeToolPanels';
 import { Eye, Lock, Unlock } from 'lucide-react';
 import { useState } from 'react';
 import { getWeaponSalvageValue } from '../../game/bazaar';
@@ -142,8 +144,8 @@ export function WeaponChassisRack({
 
             const cardActionLabel = isSocketTargeting
               ? isValidOrbTarget
-                ? `Apply socket orb to ${wpn.name}`
-                : `${wpn.name} cannot accept socket orb`
+                ? `Apply Socket Punch to ${wpn.name}`
+                : `${wpn.name} cannot take a Socket Punch`
               : isEquipped
                 ? `Inspect mounted chassis ${wpn.name}`
                 : isInspected
@@ -318,6 +320,16 @@ export function WeaponChassisRack({
                           · {wpn.specialtySummary}
                         </span>
                       )}
+                    </div>
+                  )}
+
+                  {wpn.masterwork && wpn.masterworkStat && (
+                    <div className="pt-1 border-t border-amber-300/35 text-[10.5px] leading-snug inline-flex items-center gap-1.5 w-full">
+                      <MasterworkSeal />
+                      <span className="font-semibold text-amber-200">Masterwork</span>
+                      <span className="text-[#F3E6C8]">
+                        · {WEAPON_MASTERWORK_OPTIONS.find((o) => o.stat === wpn.masterworkStat)?.detail}
+                      </span>
                     </div>
                   )}
 

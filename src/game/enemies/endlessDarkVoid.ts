@@ -112,8 +112,8 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
     e.vx += (clampedVx - e.vx) * Math.min(1, 5.2 * dt);
     e.vy += (clampedVy - e.vy) * Math.min(1, 5.2 * dt);
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 46);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 54, 48);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 46, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 54, 48, e.y);
     e.angle = angleToPlayer;
 
     // 1) Resolve active Celestial Phase-Echo afterimage delayed crossfire shot!
@@ -406,8 +406,8 @@ export const voidMaineCoonHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 64);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.75, 54, 48);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 64, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.75, 54, 48, e.y);
     e.angle = angleToPlayer;
 
     if (canFire && isInsideArena(ctx.world, e.x, e.y, 30)) {
@@ -793,8 +793,8 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 54, 48);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 54, 48, e.y);
     return 'keep';
   },
 
@@ -1151,8 +1151,8 @@ export const eldritchMawcatHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 54, 48);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 54, 48, e.y);
     return 'keep';
   },
 
@@ -1466,8 +1466,8 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 58);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 54, 48);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 58, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 54, 48, e.y);
     return 'keep';
   },
 

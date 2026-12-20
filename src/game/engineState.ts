@@ -357,6 +357,16 @@ export interface PlayerBullet {
   staticChainJumps: number;
   staticChainRange: number;
   staticChainDamageMult: number;
+  // Lightning Charge & Ball Lightning runtime fields (Phase 1 / ORD-R12)
+  chargeOnHit: number;
+  ballZapTimer: number;
+  ballZapInterval: number;
+  ballZapRange: number;
+  ballZapTargets: number;
+  ballZapDamageMult: number;
+  ballReaimBounces: number;
+  // Root-shot lineage ID for ORD-R6 proc budget telemetry (0 when unattributed)
+  rootShotId: number;
   // Mythic Ordnance runtime fields
   fractureDuration: number;
   fractureBonusMult: number;
@@ -502,6 +512,7 @@ export interface SirenDrop {
   staticChainJumps: number;
   staticChainRange: number;
   staticChainDamageMult: number;
+  chargeOnHit: number;
   rimeStacksOnHit: number;
   shatterBonusMult: number;
   shatterSplintersAdd: number;
@@ -511,6 +522,7 @@ export interface SirenDrop {
   corrosiveBoilMult: number;
   overcharged: boolean;
   depth: number;
+  rootShotId: number;
   sourceArchetype: ProjectileArchetype;
   triggers: TriggerBinding[];
   angle: number;
@@ -638,7 +650,9 @@ export type EnemyKind =
   | 'boss_nyx_void'
   | 'boss_maw_leviathan'
   | 'boss_solarius_light'
-  | 'boss_vault_king';
+  | 'boss_vault_king'
+  /** Rook Calloway's Sable Lurcher: the roaming "Calloway's Ante" duel boss (Phase 5). */
+  | 'boss_rook';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -973,8 +987,10 @@ export interface HaloMineHazard {
   ringThickness: number;
   /** Center angle of the walkable safe breach gap in radians. */
   gapAngle: number;
-  /** Half-angle width of the safe breach gap (radians, e.g. ~0.45-0.58 rad). */
+  /** Half-angle width of the safe breach gap (radians, e.g. ~0.45-0.72 rad). */
   gapHalfAngle: number;
+  /** Optional small safe zone radius in the very middle of the ring ("eye of the snare"). */
+  centerSafeRadius?: number;
   damage: number;
   accuracy: number;
   isBoss?: boolean;
@@ -1072,6 +1088,17 @@ export interface EnemyUnit {
   rimeStacks?: number;
   rimeTimer?: number;
   rimeStoredPower?: number;
+  /** Phase 1 Ice CC: remaining freeze duration (non-bosses only). */
+  frozenTimer?: number;
+  /** Phase 1 Ice DR: 0, 1, 2 -> duration multipliers [1, 0.5, 0.25]; >=3 -> immune until freezeDrTimer expires. */
+  freezeDrLevel?: number;
+  freezeDrTimer?: number;
+  /** Phase 1 Boss Ice CC: Frostbound reduced bullet-emission window (1.5s) + 6s immunity. */
+  frostboundTimer?: number;
+  frostboundImmunityTimer?: number;
+  /** Phase 1 Lightning crit-spread: Charge stacks (max 3, 4s decay). */
+  chargeStacks?: number;
+  chargeTimer?: number;
   corrodedStacks?: number;
   corrodedTimer?: number;
   corrodedDps?: number;
@@ -1219,7 +1246,55 @@ export interface EnemyUnit {
   rivalEscapeTimer?: number;
   rivalMaxEscapeTimer?: number;
   rivalChasingLootId?: number;
+  /** "Calloway's Ante" step 2: boosted snatch aggression (faster, longer stay, quicker volleys). */
+  rivalRaid?: boolean;
   tetherPartnerId?: number;
+  /** Rook Calloway duel state (`boss_rook`, Phase 5). See `enemies/rookDuelBoss.ts`. */
+  rook?: RookDuelState;
+}
+
+/** One telegraphed strafing lane (a strip of width `halfWidth * 2` from A to B). */
+export interface RookLane {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  halfWidth: number;
+}
+
+/** A decoy crate Rook drops in Phase 1; it bursts into a needle ring when he dives through it. */
+export interface RookDecoyCrate {
+  x: number;
+  y: number;
+  /** Seconds until it bursts on its own if Rook never reaches it. */
+  fuse: number;
+  maxFuse: number;
+}
+
+export interface RookDuelState {
+  mode: 'enter' | 'prowl' | 'dive_tell' | 'dive' | 'lane_tell' | 'strafe' | 'regroup';
+  /** Seconds left in the current mode. */
+  timer: number;
+  modeMax: number;
+  /** Prowl orbit angle around the arena centre. */
+  orbit: number;
+  /** Current dive line (edge entry -> through the locked target -> out the far edge). */
+  dive?: { edge: SpawnEdge; ax: number; ay: number; bx: number; by: number; t: number; dur: number };
+  /** Dives left in the current chain. */
+  divesLeft: number;
+  lanes: RookLane[];
+  laneIndex: number;
+  /** Strafe progress along the current lane, 0..1. */
+  laneT: number;
+  decoys: RookDecoyCrate[];
+  /** Attack cycle counter (drives the phase's pattern order). */
+  cycle: number;
+  /** Seconds between aimed card volleys while prowling. */
+  volleyTimer: number;
+  /** True while repositioning off-screen: no body contact (never an untelegraphed ram). */
+  intangible: boolean;
+  /** Increments with every new dive or lane telegraph (boss-audit reads it). */
+  tellSerial: number;
 }
 
 export interface VolatileBlastHazard {
@@ -1431,7 +1506,8 @@ export type EngineActBossKind =
   | 'boss_nyx_void'
   | 'boss_maw_leviathan'
   | 'boss_solarius_light'
-  | 'boss_vault_king';
+  | 'boss_vault_king'
+  | 'boss_rook';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -1716,6 +1792,20 @@ export interface EngineWorldState {
   fpsSmoothed: number;
   hudEmitAccum: number;
   totalTime: number;
+  /** Monotonic root-shot ID counter for ORD-R6 proc budget telemetry. */
+  nextRootShotId: number;
+  /** Lightweight resettable combat metrics consumed by scenarioAudit (ORD-R6 / ORD-R3). */
+  metrics: {
+    rootShotsFired: number;
+    childVolleysByRootShot: Map<number, number>;
+    statusAppsTotal: number;
+    enemyShotsFired: number;
+    contactHits: number;
+    bulletsSlowed: number;
+    regularEnemySec: number;
+    regularFrozenSec: number;
+    hullDamageTaken: number;
+  };
 }
 
 /**
@@ -1778,6 +1868,14 @@ export function resetPlayerBulletExperimentalFields(slot: PlayerBullet): void {
   slot.staticChainJumps = 0;
   slot.staticChainRange = 0;
   slot.staticChainDamageMult = 0;
+  slot.chargeOnHit = 0;
+  slot.ballZapTimer = 0;
+  slot.ballZapInterval = 0;
+  slot.ballZapRange = 0;
+  slot.ballZapTargets = 0;
+  slot.ballZapDamageMult = 0;
+  slot.ballReaimBounces = 0;
+  slot.rootShotId = 0;
   slot.fractureDuration = 0;
   slot.fractureBonusMult = 0;
   slot.pierceDamageRamp = 0;
@@ -1922,6 +2020,14 @@ export function createDefaultPlayerBullet(): PlayerBullet {
     staticChainJumps: 0,
     staticChainRange: 0,
     staticChainDamageMult: 0,
+    chargeOnHit: 0,
+    ballZapTimer: 0,
+    ballZapInterval: 0,
+    ballZapRange: 0,
+    ballZapTargets: 0,
+    ballZapDamageMult: 0,
+    ballReaimBounces: 0,
+    rootShotId: 0,
     fractureDuration: 0,
     fractureBonusMult: 0,
     pierceDamageRamp: 0,
@@ -2051,6 +2157,7 @@ export function createInitialWorldState(): EngineWorldState {
       staticChainJumps: 0,
       staticChainRange: 0,
       staticChainDamageMult: 0,
+      chargeOnHit: 0,
       rimeStacksOnHit: 0,
       shatterBonusMult: 0,
       shatterSplintersAdd: 0,
@@ -2060,6 +2167,7 @@ export function createInitialWorldState(): EngineWorldState {
       corrosiveBoilMult: 0,
       overcharged: false,
       depth: 0,
+      rootShotId: 0,
       sourceArchetype: 'siren',
       triggers: [],
       angle: -Math.PI / 2,
@@ -2428,6 +2536,18 @@ export function createInitialWorldState(): EngineWorldState {
     fpsSmoothed: 60,
     hudEmitAccum: 0,
     totalTime: 0,
+    nextRootShotId: 1,
+    metrics: {
+      rootShotsFired: 0,
+      childVolleysByRootShot: new Map<number, number>(),
+      statusAppsTotal: 0,
+      enemyShotsFired: 0,
+      contactHits: 0,
+      bulletsSlowed: 0,
+      regularEnemySec: 0,
+      regularFrozenSec: 0,
+      hullDamageTaken: 0,
+    },
   };
 
   initWorldClouds(world);
@@ -2466,6 +2586,16 @@ export function clearWorldPools(world: EngineWorldState): void {
   world.apexCapacitorSurgeTimer = 0;
   world.apexCapacitorCritCounter = 0;
   world.delayedMythicCasts.length = 0;
+  world.nextRootShotId = 1;
+  world.metrics.rootShotsFired = 0;
+  world.metrics.childVolleysByRootShot.clear();
+  world.metrics.statusAppsTotal = 0;
+  world.metrics.enemyShotsFired = 0;
+  world.metrics.contactHits = 0;
+  world.metrics.bulletsSlowed = 0;
+  world.metrics.regularEnemySec = 0;
+  world.metrics.regularFrozenSec = 0;
+  world.metrics.hullDamageTaken = 0;
 }
 
 export function initWorldClouds(world: EngineWorldState): void {
@@ -2659,6 +2789,7 @@ export function spawnEnemyBullet(
       b.sickleCurved = false;
       b.chaffImmuneTimer = 0;
       world.activeEnemyBulletCount += 1;
+      world.metrics.enemyShotsFired += 1;
       return;
     }
   }
@@ -3191,6 +3322,10 @@ export function hasActiveBountyMutator(
   return b.contract.mutatorId === mutatorId || b.secondaryMutatorId === mutatorId;
 }
 
+export const HIGH_ALTITUDE_ZOOM = 0.875;
+const HIGH_ALTITUDE_PAD_X = Math.round((WORLD_W / HIGH_ALTITUDE_ZOOM - WORLD_W) / 2);
+const HIGH_ALTITUDE_PAD_Y = Math.round((WORLD_H / HIGH_ALTITUDE_ZOOM - WORLD_H) / 2);
+
 /**
  * Computes effective playable arena bounds & camera zoom from active Bounty geometry
  * mutators (`canyon_corridor`, `low_ceiling`, `high_altitude`) or Maw `crushing_depth` bargains.
@@ -3217,13 +3352,14 @@ export function computeArenaBounds(world: EngineWorldState): ArenaBounds {
     };
   }
   if (hasActiveBountyMutator(world, 'high_altitude')) {
-    // 1.25× wide theater: zoom out to 0.80 so [-160..1440] x [-90..810] fits cleanly in 1280×720
+    // ~1.14× wide theater: zoom out to 0.875 so [-91..1371] x [-51..771] fits in 1280×720
+    // (0.80 shrank sprites/bullets below the landscape-phone readability envelope).
     return {
-      minX: -160,
-      maxX: WORLD_W + 160,
-      minY: -90,
-      maxY: WORLD_H + 90,
-      cameraZoom: 0.8,
+      minX: -HIGH_ALTITUDE_PAD_X,
+      maxX: WORLD_W + HIGH_ALTITUDE_PAD_X,
+      minY: -HIGH_ALTITUDE_PAD_Y,
+      maxY: WORLD_H + HIGH_ALTITUDE_PAD_Y,
+      cameraZoom: HIGH_ALTITUDE_ZOOM,
       kind: 'high_altitude',
     };
   }

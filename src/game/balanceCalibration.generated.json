@@ -1,0 +1,104 @@
+{
+  "generatedAt": "2026-12-19T13:12:05.011Z",
+  "version": "1.17.0",
+  "multicastContact": {
+    "single": 1,
+    "fan": 0.82,
+    "ring": 0.28,
+    "wingtip": 0.93
+  },
+  "projectiles": {
+    "rivet": {
+      "bossLiveToStatic": 0.737,
+      "packFrontLiveToStatic": 0.9241
+    },
+    "flak": {
+      "bossLiveToStatic": 0.9252,
+      "packFrontLiveToStatic": 1.419
+    },
+    "flare": {
+      "bossLiveToStatic": 0.8985,
+      "packFrontLiveToStatic": 0.7593
+    },
+    "arc": {
+      "bossLiveToStatic": 0.844,
+      "packFrontLiveToStatic": 1.048
+    },
+    "sawtooth": {
+      "bossLiveToStatic": 0.8724,
+      "packFrontLiveToStatic": 0.835
+    },
+    "napalm": {
+      "bossLiveToStatic": 0.8636,
+      "packFrontLiveToStatic": 1.7646
+    },
+    "glaive": {
+      "bossLiveToStatic": 0.7629,
+      "packFrontLiveToStatic": 0.6999
+    },
+    "mine": {
+      "bossLiveToStatic": 1,
+      "packFrontLiveToStatic": 0.8302
+    },
+    "vortex": {
+      "bossLiveToStatic": 0.8817,
+      "packFrontLiveToStatic": 1.5574
+    },
+    "mortar": {
+      "bossLiveToStatic": 0.7437,
+      "packFrontLiveToStatic": 1.5838
+    },
+    "soul_lance": {
+      "bossLiveToStatic": 0.8936,
+      "packFrontLiveToStatic": 1.0677
+    },
+    "hoarfrost": {
+      "bossLiveToStatic": 0.7593,
+      "packFrontLiveToStatic": 0.8958
+    },
+    "cryo_spire": {
+      "bossLiveToStatic": 0.5935,
+      "packFrontLiveToStatic": 1.1961
+    },
+    "glacial_pincer": {
+      "bossLiveToStatic": 0.25,
+      "packFrontLiveToStatic": 0.824
+    },
+    "vitriol": {
+      "bossLiveToStatic": 0.88,
+      "packFrontLiveToStatic": 1.1939
+    },
+    "caustic_bellows": {
+      "bossLiveToStatic": 1.0692,
+      "packFrontLiveToStatic": 2.3494
+    },
+    "blight_wasp": {
+      "bossLiveToStatic": 0.8654,
+      "packFrontLiveToStatic": 0.9719
+    },
+    "bolas": {
+      "bossLiveToStatic": 1.0591,
+      "packFrontLiveToStatic": 1.2158
+    },
+    "beam": {
+      "bossLiveToStatic": 1.0456,
+      "packFrontLiveToStatic": 1.6787
+    },
+    "orbital": {
+      "bossLiveToStatic": 0.8945,
+      "packFrontLiveToStatic": 1.4379
+    },
+    "siren": {
+      "bossLiveToStatic": 0.25,
+      "packFrontLiveToStatic": 1.2776
+    },
+    "chaff": {
+      "bossLiveToStatic": 0.837,
+      "packFrontLiveToStatic": 1.3873
+    },
+    "ball_lightning": {
+      "bossLiveToStatic": 1.1664,
+      "packFrontLiveToStatic": 1.461
+    }
+  }
+}

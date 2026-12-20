@@ -1489,6 +1489,8 @@ export function renderHaloMines(
     ctx.save();
     ctx.translate(mine.x, mine.y);
 
+    const centerSafeR = mine.centerSafeRadius ?? 0;
+
     if (!isExpanding) {
       // Subtle telegraph preview of final reach + explicit walkable notch marker
       ctx.strokeStyle = `rgba(245, 198, 92, ${(0.25 + tTele * 0.35).toFixed(2)})`;
@@ -1499,11 +1501,39 @@ export function renderHaloMines(
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Inner pulsing halo seed
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.16)';
-      ctx.beginPath();
-      ctx.arc(0, 0, curRadius, 0, Math.PI * 2);
-      ctx.fill();
+      if (centerSafeR > 0) {
+        // Arming halo ring annulus outside the safe center eye
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.14)';
+        ctx.beginPath();
+        ctx.arc(0, 0, curRadius, 0, Math.PI * 2);
+        ctx.arc(0, 0, Math.min(centerSafeR, curRadius), 0, Math.PI * 2, true);
+        ctx.fill();
+
+        // Crisp small emerald safe zone in the very middle
+        ctx.fillStyle = 'rgba(110, 231, 183, 0.16)';
+        ctx.beginPath();
+        ctx.arc(0, 0, centerSafeR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(110, 231, 183, 0.78)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, centerSafeR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = 'rgba(110, 231, 183, 0.55)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Inner pulsing halo seed
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.16)';
+        ctx.beginPath();
+        ctx.arc(0, 0, curRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.strokeStyle = tTele > 0.72 ? '#FEF08A' : '#F5C65C';
       ctx.lineWidth = 2.6;
@@ -1512,6 +1542,23 @@ export function renderHaloMines(
       ctx.stroke();
     } else {
       const fadeOut = Math.max(0.15, 1 - Math.max(0, tExp - 0.78) / 0.22);
+
+      // Softly retain the center safe zone indicator during early expansion, then fade out cleanly
+      if (centerSafeR > 0 && tExp < 0.72) {
+        const centerFade = Math.max(0, 1 - Math.max(0, tExp - 0.32) / 0.4);
+        ctx.fillStyle = `rgba(110, 231, 183, ${(0.14 * centerFade).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, centerSafeR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(110, 231, 183, ${(0.65 * centerFade).toFixed(2)})`;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, centerSafeR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       // Outer golden halo corona
       ctx.strokeStyle = `rgba(245, 158, 11, ${(0.38 * fadeOut).toFixed(2)})`;

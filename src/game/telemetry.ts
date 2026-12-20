@@ -706,3 +706,217 @@ export function convertTelemetryDocsToPlaytestRecords(
     };
   });
 }
+
+// ==================== WARRANT BOARD EVENTS (BOUNTY_FORGE_WORKSHOP.md §4.8) ====================
+
+export type WarrantTelemetryEvent =
+  | 'writ_granted'
+  | 'writ_unsealed'
+  | 'contract_accepted'
+  | 'contract_burned'
+  | 'contract_result'
+  | 'rank_up'
+  /** Phase 5: an authored Case File step cleared (file, step, fileCompleted, note). */
+  | 'case_step_cleared';
+
+export interface WarrantTelemetryRecord {
+  kind: 'warrant_event';
+  event: WarrantTelemetryEvent;
+  props: Record<string, unknown>;
+  gameVersion: string;
+  balanceVersion: string;
+  sessionId: string;
+  timestampIso: string;
+}
+
+const WARRANT_EVENT_BUFFER_CAP = 200;
+const warrantEventBuffer: WarrantTelemetryRecord[] = [];
+let warrantTelemetryEnabled = false;
+
+/** Mirrors the player's `telemetryEnabled` setting (App syncs it on change). */
+export function setWarrantTelemetryEnabled(enabled: boolean): void {
+  warrantTelemetryEnabled = enabled;
+}
+
+/** Events recorded this session (newest last), for the playtest export and tests. */
+export function getRecentWarrantEvents(): readonly WarrantTelemetryRecord[] {
+  return warrantEventBuffer;
+}
+
+export function clearRecentWarrantEvents(): void {
+  warrantEventBuffer.length = 0;
+}
+
+/**
+ * Warrant Board telemetry (writ_unsealed, contract_accepted, contract_burned, contract_result,
+ * rank_up). Gated by `telemetryEnabled`. Events go to the session buffer and the optional
+ * `VITE_TELEMETRY_ENDPOINT` mirror; Firestore stage docs are not touched (its rules accept
+ * stage records only; a dedicated collection is tracked in BACKLOG.md).
+ */
+export function trackWarrantEvent(
+  event: WarrantTelemetryEvent,
+  props: Record<string, unknown>,
+  enabled: boolean = warrantTelemetryEnabled
+): WarrantTelemetryRecord | null {
+  if (!enabled) return null;
+  const record: WarrantTelemetryRecord = {
+    kind: 'warrant_event',
+    event,
+    props,
+    gameVersion: GAME_VERSION,
+    balanceVersion: BALANCE_VERSION,
+    sessionId: getAnonymousSessionId(),
+    timestampIso: new Date().toISOString(),
+  };
+  warrantEventBuffer.push(record);
+  if (warrantEventBuffer.length > WARRANT_EVENT_BUFFER_CAP) warrantEventBuffer.shift();
+  const webhookUrl = getOptionalWebhookEndpoint();
+  if (webhookUrl && typeof fetch === 'function') {
+    void fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+      keepalive: true,
+    }).catch(() => {
+      // Silent fallback
+    });
+  }
+  return record;
+}
+
+// ==================== FORGE V2 TELEMETRY (BOUNTY_FORGE_WORKSHOP.md §6.7) ====================
+
+export type ForgeTelemetryEvent =
+  | 'forge_craft'
+  | 'forge_swap'
+  | 'forge_note_recovered'
+  | 'masterwork_applied';
+
+export interface ForgeTelemetryRecord {
+  kind: 'forge_event';
+  event: ForgeTelemetryEvent;
+  props: Record<string, unknown>;
+  gameVersion: string;
+  balanceVersion: string;
+  sessionId: string;
+  timestampIso: string;
+}
+
+const FORGE_EVENT_BUFFER_CAP = 200;
+const forgeEventBuffer: ForgeTelemetryRecord[] = [];
+
+export function getRecentForgeEvents(): readonly ForgeTelemetryRecord[] {
+  return forgeEventBuffer;
+}
+
+export function clearRecentForgeEvents(): void {
+  forgeEventBuffer.length = 0;
+}
+
+// ==================== TUTORIAL & ONBOARDING TELEMETRY ====================
+
+export type TutorialTelemetryEvent =
+  | 'tutorial_shown'
+  | 'tutorial_step_completed'
+  | 'tutorial_skipped'
+  | 'tutorial_completed'
+  | 'tutorial_hint_revealed';
+
+export interface TutorialTelemetryProps {
+  tutorialId: string;
+  stepId: string;
+  durationMs?: number;
+  [key: string]: string | number | boolean | null | undefined;
+}
+
+export interface TutorialTelemetryRecord {
+  kind: 'tutorial_event';
+  event: TutorialTelemetryEvent;
+  props: TutorialTelemetryProps;
+  gameVersion: string;
+  balanceVersion: string;
+  sessionId: string;
+  timestampIso: string;
+}
+
+const tutorialEventBuffer: TutorialTelemetryRecord[] = [];
+const MAX_TUTORIAL_BUFFER = 200;
+
+export function trackTutorialEvent(
+  event: TutorialTelemetryEvent,
+  props: TutorialTelemetryProps,
+  enabled: boolean = warrantTelemetryEnabled
+): TutorialTelemetryRecord | null {
+  if (!enabled) return null;
+  const record: TutorialTelemetryRecord = {
+    kind: 'tutorial_event',
+    event,
+    props,
+    gameVersion: GAME_VERSION,
+    balanceVersion: BALANCE_VERSION,
+    sessionId: getAnonymousSessionId(),
+    timestampIso: new Date().toISOString(),
+  };
+  tutorialEventBuffer.push(record);
+  if (tutorialEventBuffer.length > MAX_TUTORIAL_BUFFER) {
+    tutorialEventBuffer.splice(0, tutorialEventBuffer.length - MAX_TUTORIAL_BUFFER);
+  }
+  const webhookUrl = getOptionalWebhookEndpoint();
+  if (webhookUrl && typeof fetch === 'function') {
+    void fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+      keepalive: true,
+    }).catch(() => {
+      // Silent fallback
+    });
+  }
+  return record;
+}
+
+export function getRecentTutorialEvents(): readonly TutorialTelemetryRecord[] {
+  return tutorialEventBuffer;
+}
+
+export function clearRecentTutorialEvents(): void {
+  tutorialEventBuffer.length = 0;
+}
+
+/**
+ * Forge telemetry: `forge_craft` (tool, target category, rarity, iLvl, choice: candidate index /
+ * kept current / hold used), `forge_swap` (given, received), `forge_note_recovered`,
+ * `masterwork_applied` (category, affix or weapon stat). Gated by `telemetryEnabled` (the same
+ * switch App syncs through `setWarrantTelemetryEnabled`); same buffer + optional endpoint
+ * mirror as the Warrant Board events.
+ */
+export function trackForgeEvent(
+  event: ForgeTelemetryEvent,
+  props: Record<string, unknown>,
+  enabled: boolean = warrantTelemetryEnabled
+): ForgeTelemetryRecord | null {
+  if (!enabled) return null;
+  const record: ForgeTelemetryRecord = {
+    kind: 'forge_event',
+    event,
+    props,
+    gameVersion: GAME_VERSION,
+    balanceVersion: BALANCE_VERSION,
+    sessionId: getAnonymousSessionId(),
+    timestampIso: new Date().toISOString(),
+  };
+  forgeEventBuffer.push(record);
+  if (forgeEventBuffer.length > FORGE_EVENT_BUFFER_CAP) forgeEventBuffer.shift();
+  const webhookUrl = getOptionalWebhookEndpoint();
+  if (webhookUrl && typeof fetch === 'function') {
+    void fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+      keepalive: true,
+    }).catch(() => {
+      // Silent fallback
+    });
+  }
+  return record;
+}

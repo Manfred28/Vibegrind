@@ -12,6 +12,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
+  getContractSealTooltip,
+  getContractVariantLabel,
 } from '../game/bounties';
 import {
   ActConfig,
@@ -115,7 +117,7 @@ function InlineStageStartButton({
       }`}
     >
       {bounty ? (
-        <BountySealIcon variant={bounty.variant} className="w-3.5 h-3.5 shrink-0" />
+        <BountySealIcon variant={bounty.variant} title={getContractSealTooltip(bounty)} className="w-3.5 h-3.5 shrink-0" />
       ) : (
         <Play className="w-3 h-3 fill-current shrink-0" />
       )}
@@ -903,11 +905,11 @@ export function DescentMapCanvas({
                               color: BOUNTY_VARIANT_LABELS[bounty.variant].accentHex,
                             }}
                           >
-                            <BountySealIcon variant={bounty.variant} className="w-3 h-3 shrink-0" />
+                            <BountySealIcon variant={bounty.variant} title={getContractSealTooltip(bounty)} className="w-3 h-3 shrink-0" />
                             <span>
                               {bounty.variant === 'standard'
                                 ? 'Bounty'
-                                : BOUNTY_VARIANT_LABELS[bounty.variant].badge}
+                                : getContractVariantLabel(bounty).badge}
                             </span>
                           </div>
                         )}
@@ -1067,7 +1069,7 @@ export function DescentMapCanvas({
                               >
                                 {bounty ? (
                                   <BountySealIcon
-                                    variant={bounty.variant}
+                                    variant={bounty.variant} title={getContractSealTooltip(bounty)}
                                     className="w-3.5 h-3.5 shrink-0"
                                   />
                                 ) : (
@@ -1294,7 +1296,7 @@ export function DescentMapCanvas({
                           color: BOUNTY_VARIANT_LABELS[bounty.variant].accentHex,
                         }}
                       >
-                        <BountySealIcon variant={bounty.variant} className="w-3 h-3 shrink-0" />
+                        <BountySealIcon variant={bounty.variant} title={getContractSealTooltip(bounty)} className="w-3 h-3 shrink-0" />
                         <span>Bounty</span>
                       </div>
                     )}
