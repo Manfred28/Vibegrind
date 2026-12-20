@@ -10,7 +10,6 @@
  * - A schematic module never drops, never appears in the Bazaar, and never comes out of any
  *   generator until the pilot owns its schematic (`isModuleInDropPool` is the only gate).
  * - Owning an *item* of a schematic module does not grant the schematic; owned items stay usable.
- * - Shelving an owned schematic removes it from drop pools again (a loot filter).
  *
  * This file must not import `catalog.ts` or `campaign.ts` (both import it).
  */
@@ -95,8 +94,6 @@ export function getPopulatedSchematicTierDepths(): number[] {
 export interface SchematicProgress {
   /** Owned schematic ids. */
   owned: string[];
-  /** Owned schematic ids excluded from drop pools. */
-  shelved: string[];
   /** Free claims remaining (granted for tiers cleared before they held schematics). */
   veteranPicks: number;
   /**
@@ -107,7 +104,7 @@ export interface SchematicProgress {
 }
 
 export function createInitialSchematicProgress(): SchematicProgress {
-  return { owned: [], shelved: [], veteranPicks: 0, seenSchematicIds: [] };
+  return { owned: [], veteranPicks: 0, seenSchematicIds: [] };
 }
 
 function sanitizeIdList(raw: unknown): string[] {
@@ -125,14 +122,13 @@ export function sanitizeSchematicProgress(raw: unknown): SchematicProgress {
   }
   const rec = raw as Record<string, unknown>;
   const owned = sanitizeIdList(rec.owned);
-  const shelved = sanitizeIdList(rec.shelved).filter((id) => owned.includes(id));
   const picks =
     typeof rec.veteranPicks === 'number' && Number.isFinite(rec.veteranPicks)
       ? Math.max(0, Math.min(SCHEMATIC_TIER_DEPTHS.length, Math.floor(rec.veteranPicks)))
       : 0;
   // Seen ids may include ids that no longer exist; keep only known ones.
   const seenSchematicIds = sanitizeIdList(rec.seenSchematicIds);
-  return { owned, shelved, veteranPicks: picks, seenSchematicIds };
+  return { owned, veteranPicks: picks, seenSchematicIds };
 }
 
 // ==================== TIERS ====================
@@ -198,7 +194,7 @@ export function isSchematicOwned(progress: SchematicProgress | null | undefined,
 
 /**
  * THE drop-pool gate. Non-schematic modules are always in the pool; a schematic module is in
- * the pool only when its schematic is owned and not shelved.
+ * the pool only when its schematic is owned.
  */
 export function isModuleInDropPool(
   archetypeId: string,
@@ -207,7 +203,7 @@ export function isModuleInDropPool(
   const s = SCHEMATIC_BY_ARCHETYPE.get(archetypeId);
   if (!s) return true;
   if (!progress) return false;
-  return progress.owned.includes(s.id) && !progress.shelved.includes(s.id);
+  return progress.owned.includes(s.id);
 }
 
 /** Filters a module archetype list through `isModuleInDropPool`. */
@@ -218,20 +214,18 @@ export function filterModulePoolBySchematics(
   return archetypeIds.filter((id) => isModuleInDropPool(id, progress));
 }
 
-/** Owned, unshelved schematic module archetypes (joined onto every drop pool). */
+/** Owned schematic module archetypes (joined onto every drop pool). */
 export function getActiveSchematicModuleIds(
   progress: SchematicProgress | null | undefined
 ): string[] {
   if (!progress) return [];
-  return SCHEMATICS.filter(
-    (s) => progress.owned.includes(s.id) && !progress.shelved.includes(s.id)
-  ).map((s) => s.archetypeId);
+  return SCHEMATICS.filter((s) => progress.owned.includes(s.id)).map((s) => s.archetypeId);
 }
 
 /** A progress record that owns every schematic (balance harnesses, dev unlock-all). */
 export function createAllOwnedSchematicProgress(): SchematicProgress {
   const ids = SCHEMATICS.map((s) => s.id);
-  return { owned: ids, shelved: [], veteranPicks: 0, seenSchematicIds: ids };
+  return { owned: ids, veteranPicks: 0, seenSchematicIds: ids };
 }
 
 // ==================== PRICING ====================
@@ -273,17 +267,6 @@ function roundPrice(raw: number): number {
 export function getSchematicPrice(schematic: SchematicDef): number {
   return roundPrice(SCHEMATIC_PRICE_CLEARS * estimateEndlessScripPerClear(schematic.tierDepth));
 }
-
-/** Scrip paid out when an advertised schematic is already owned at payout time. */
-export function getSchematicDuplicateRefund(schematic: SchematicDef): number {
-  return getSchematicPrice(schematic);
-}
-
-/**
- * Rarity of the module copy granted with a schematic. Ace: a deliberate purchase should land a
- * copy that holds its own in Endless Dark sockets without waiting on a lucky drop.
- */
-export const SCHEMATIC_GRANT_RARITY = 'ace' as const;
 
 // ==================== ACTIONS (pure) ====================
 
@@ -349,20 +332,6 @@ export function grantSchematic(
   return { progress: { ...progress, owned: [...progress.owned, id] }, duplicate: false };
 }
 
-export function setSchematicShelved(
-  progress: SchematicProgress,
-  id: string,
-  shelved: boolean
-): SchematicProgress {
-  if (!progress.owned.includes(id)) return progress;
-  const has = progress.shelved.includes(id);
-  if (shelved === has) return progress;
-  return {
-    ...progress,
-    shelved: shelved ? [...progress.shelved, id] : progress.shelved.filter((s) => s !== id),
-  };
-}
-
 /**
  * Candidates a warrant offer may advertise: unowned schematics from unlocked tiers, plus the
  * next locked populated tier (early access). Excludes ids in `exclude` (already advertised).
@@ -378,4 +347,39 @@ export function getBountySchematicCandidates(
     if (isSchematicTierUnlocked(s.tierDepth, clearedStageIds)) return true;
     return next !== null && s.tierDepth === next.depth;
   });
+}
+
+/**
+ * Which schematic a cleared warrant actually pays (never one the pilot already owns). The
+ * advertised schematic if still unowned; otherwise another unowned candidate (open tiers or the
+ * next tier, skipping ids promised by other contracts or pending writs, picked by `rng`); or
+ * `null` once every reachable schematic is owned, in which case the contract pays no schematic.
+ */
+export function resolveSchematicPayout(
+  progress: SchematicProgress,
+  advertisedId: string,
+  clearedStageIds: readonly string[],
+  promisedElsewhere: readonly string[] = [],
+  rng: () => number = Math.random
+): string | null {
+  if (SCHEMATIC_BY_ID.has(advertisedId) && !progress.owned.includes(advertisedId)) {
+    return advertisedId;
+  }
+  const candidates = getBountySchematicCandidates(progress, clearedStageIds, promisedElsewhere);
+  if (candidates.length === 0) return null;
+  return candidates[Math.floor(rng() * candidates.length)].id;
+}
+
+/**
+ * What an advertised warrant schematic will pay as things stand (for offer cards):
+ * 'advertised' if still unowned, 'substitute' if owned but another unowned schematic is reachable,
+ * or null once every reachable schematic is owned (the chip is hidden).
+ */
+export function previewSchematicPayout(
+  progress: SchematicProgress,
+  advertisedId: string,
+  clearedStageIds: readonly string[]
+): 'advertised' | 'substitute' | null {
+  if (SCHEMATIC_BY_ID.has(advertisedId) && !progress.owned.includes(advertisedId)) return 'advertised';
+  return getBountySchematicCandidates(progress, clearedStageIds).length > 0 ? 'substitute' : null;
 }

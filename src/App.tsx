@@ -1,3 +1,4 @@
+import { previewSchematicPayout } from './game/schematics';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -1136,7 +1137,6 @@ export default function App() {
             brassScrip: loadout.brassScrip,
             onBuy: loadout.buySchematic,
             onClaim: loadout.claimSchematic,
-            onToggleShelf: loadout.toggleSchematicShelved,
           }}
           forgeV2={{
             context: loadout.forgeContext,
@@ -1197,7 +1197,9 @@ export default function App() {
         <WarrantBoardModal
           board={loadout.warrantBoard}
           activeBounties={loadout.activeBounties}
-          ownedSchematicIds={loadout.schematics.owned}
+          previewSchematicPayout={(id) =>
+            previewSchematicPayout(loadout.schematics, id, loadout.clearedStageIds)
+          }
           maxActiveBounties={getMaxActiveBounties(loadout.compiledMawBonuses)}
           maxAttempts={getBountyMaxAttempts(loadout.compiledMawBonuses)}
           brassScrip={loadout.brassScrip}

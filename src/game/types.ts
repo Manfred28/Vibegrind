@@ -192,8 +192,8 @@ export interface BountyContract {
    */
   advertisedTools?: CraftOrbId[];
   /**
-   * Guaranteed Endless Dark Schematic paid on clear (decision record 0012), fixed at offer time.
-   * Paid as a duplicate Scrip refund if the pilot owns it by then.
+   * Endless Dark Schematic paid on clear (decision record 0012), fixed at offer time. Never paid
+   * if already owned: an unowned substitute is paid instead, or nothing once all are owned.
    */
   advertisedSchematic?: string;
   /** Authored Case File step id (Phase 5). */
@@ -400,8 +400,11 @@ export interface BountyOutcomeSummary {
   scriptedFirstOrb?: boolean;
   /** Guaranteed tools paid on clear (subset of `cacheOrbs`; v2 contracts only). */
   advertisedTools?: CraftOrbId[];
-  /** Advertised schematic paid on clear: granted, or converted to Scrip as a duplicate. */
-  schematicReward?: { schematicId: string; granted: boolean; refundScrip: number };
+  /**
+   * Schematic paid on clear (the advertised one, or an unowned substitute if it was acquired
+   * meanwhile). Absent when the pilot already owned every reachable schematic.
+   */
+  schematicReward?: { schematicId: string };
   /** Standing earned (clear only) and the faction's Standing afterwards. */
   standingGain?: number;
   standingAfter?: number;
@@ -1488,7 +1491,7 @@ export interface CampaignSaveState {
   warrantBoard?: WarrantBoardState;
   /** Forge v2 progress (save v5; read by Phase 3). */
   forgeProgress?: ForgeProgressState;
-  /** Endless Dark Schematics: owned / shelved schematic ids and veteran picks (save v6). */
+  /** Endless Dark Schematics: owned schematic ids and veteran picks (save v6). */
   schematics?: SchematicProgress;
 }
 

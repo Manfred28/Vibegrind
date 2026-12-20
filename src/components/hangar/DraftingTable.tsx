@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Archive, Lock, ScrollText, Sparkles } from 'lucide-react';
+import { Lock, ScrollText, Sparkles } from 'lucide-react';
 import { createModuleItem, MODULE_BLUEPRINTS } from '../../game/catalog';
 import { getModuleRole, SCENARIO_DISPLAY_LABELS } from '../../game/moduleRoles';
 import {
@@ -20,7 +20,6 @@ export interface DraftingTableBindings {
   brassScrip: number;
   onBuy: (schematicId: string) => { ok: boolean; reason?: string };
   onClaim: (schematicId: string) => { ok: boolean; reason?: string };
-  onToggleShelf: (schematicId: string) => void;
 }
 
 interface DraftingTableProps extends DraftingTableBindings {
@@ -43,7 +42,6 @@ function SchematicRow({
   readOnly,
   onBuy,
   onClaim,
-  onToggleShelf,
 }: {
   def: SchematicDef;
   progress: SchematicProgress;
@@ -52,13 +50,11 @@ function SchematicRow({
   readOnly: boolean;
   onBuy: (id: string) => void;
   onClaim: (id: string) => void;
-  onToggleShelf: (id: string) => void;
 }) {
   const bp = MODULE_BLUEPRINTS[def.archetypeId];
   const iconItem = useMemo(() => createModuleItem(def.archetypeId, 'ace', false, 41), [def.archetypeId]);
   const role = getModuleRole(def.archetypeId);
   const owned = progress.owned.includes(def.id);
-  const shelved = progress.shelved.includes(def.id);
   const price = getSchematicPrice(def);
   const [confirmClaim, setConfirmClaim] = useState(false);
 
@@ -105,32 +101,16 @@ function SchematicRow({
 
       <div className="flex flex-wrap items-center gap-2 mt-auto">
         {owned ? (
-          <>
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-200">
-              <ScrollText className="w-3.5 h-3.5" /> On file
-              {shelved ? ' · shelved (not dropping)' : ' · dropping'}
-            </span>
-            <button
-              type="button"
-              disabled={readOnly}
-              onClick={() => onToggleShelf(def.id)}
-              title={
-                shelved
-                  ? 'Put it back into drops and the Bazaar.'
-                  : 'Stop it from dropping. Copies you own are kept.'
-              }
-              className="ml-auto min-h-[36px] px-2.5 py-1 rounded-md border border-sky-300/40 text-[11px] text-sky-100 hover:bg-sky-500/15 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Archive className="w-3.5 h-3.5" /> {shelved ? 'Unshelve' : 'Shelve'}
-            </button>
-          </>
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-200">
+            <ScrollText className="w-3.5 h-3.5" /> On file · drops for you
+          </span>
         ) : unlocked ? (
           <>
             <button
               type="button"
               disabled={readOnly || brassScrip < price}
               onClick={() => onBuy(def.id)}
-              title={brassScrip < price ? REASON_TEXT.scrip : 'Buy the schematic. A copy goes to your cargo.'}
+              title={brassScrip < price ? REASON_TEXT.scrip : 'Buy the schematic. The module starts dropping for you.'}
               className="wh-btn-brass min-h-[36px] px-3 py-1 rounded-md text-[11.5px] font-display font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Buy · {price.toLocaleString()} Scrip
@@ -190,7 +170,6 @@ export function DraftingTable({
   brassScrip,
   onBuy,
   onClaim,
-  onToggleShelf,
   readOnly = false,
 }: DraftingTableProps) {
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -219,9 +198,8 @@ export function DraftingTable({
           )}
         </div>
         <p className="mt-1 text-[11.5px] text-[#B9CBDA]">
-          Endless Dark ordnance. A schematic puts its module into your drops and the Bazaar, and
-          the first copy comes with it. New tiers open as you clear deeper. Warrants sometimes pay
-          schematics too.
+          Endless Dark ordnance. A schematic puts its module into your drops and the Bazaar. New
+          tiers open as you clear deeper. Warrants sometimes pay schematics too.
         </p>
         {next && (
           <p className="mt-1 text-[11.5px] text-amber-100">
@@ -253,12 +231,11 @@ export function DraftingTable({
                   brassScrip={brassScrip}
                   readOnly={readOnly}
                   onBuy={(id) =>
-                    report(onBuy(id), `${MODULE_BLUEPRINTS[def.archetypeId]?.name} schematic bought. A copy is in your cargo.`)
+                    report(onBuy(id), `${MODULE_BLUEPRINTS[def.archetypeId]?.name} schematic bought. It now drops for you.`)
                   }
                   onClaim={(id) =>
-                    report(onClaim(id), `${MODULE_BLUEPRINTS[def.archetypeId]?.name} claimed. A copy is in your cargo.`)
+                    report(onClaim(id), `${MODULE_BLUEPRINTS[def.archetypeId]?.name} schematic claimed. It now drops for you.`)
                   }
-                  onToggleShelf={onToggleShelf}
                 />
               ))}
             </ul>

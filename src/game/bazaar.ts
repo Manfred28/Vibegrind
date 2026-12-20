@@ -295,7 +295,7 @@ export interface BazaarSession {
   /** Present ONLY in The Endless Dark (areaLevel >= 41) as a Brass Scrip sink. */
   warrantOffer?: BazaarWarrantOffer;
   /**
-   * Owned, unshelved schematic modules at generation time (joined onto the Act's campaign
+   * Owned schematic modules at generation time (joined onto the Act's campaign
    * pool by the schematic gate). Kept on the session so rerolls use the same pool.
    */
   schematicModuleIds?: string[];

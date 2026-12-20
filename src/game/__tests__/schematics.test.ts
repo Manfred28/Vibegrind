@@ -41,7 +41,8 @@ import {
   SCHEMATIC_TIER_DEPTHS,
   SCHEMATICS,
   type SchematicProgress,
-  setSchematicShelved,
+  previewSchematicPayout,
+  resolveSchematicPayout,
 } from '../schematics';
 import { createInitialWarrantBoard, isSchematicRewardStage, rollWritOffers } from '../warrantBoard';
 import type { ModuleItem, WeaponItem } from '../types';
@@ -136,21 +137,20 @@ describe('tiers', () => {
 });
 
 describe('drop pool gate', () => {
-  const owned = (ids: string[], shelved: string[] = []): SchematicProgress => ({
+  const owned = (ids: string[]): SchematicProgress => ({
     ...createInitialSchematicProgress(),
     owned: ids.map((a) => `schem_${a}`),
-    shelved: shelved.map((a) => `schem_${a}`),
   });
 
-  it('admits non-schematic modules always and schematic modules only when owned and unshelved', () => {
+  it('admits non-schematic modules always and schematic modules only when owned', () => {
     expect(isModuleInDropPool('rivet_bolt', null)).toBe(true);
     expect(isModuleInDropPool('hoarfrost_needle', null)).toBe(false);
+    expect(isModuleInDropPool('hoarfrost_needle', owned([]))).toBe(false);
     expect(isModuleInDropPool('hoarfrost_needle', owned(['hoarfrost_needle']))).toBe(true);
-    expect(isModuleInDropPool('hoarfrost_needle', owned(['hoarfrost_needle'], ['hoarfrost_needle']))).toBe(false);
   });
 
   it('builds Act pools with owned schematics joined on', () => {
-    const pool = getAllowedModuleIdsForAct(5, owned(['carbon_beam', 'cryo_spire'], ['cryo_spire']));
+    const pool = getAllowedModuleIdsForAct(5, owned(['carbon_beam']));
     expect(pool).toContain('carbon_beam');
     expect(pool).not.toContain('cryo_spire');
     expect(pool).not.toContain('hoarfrost_needle');
@@ -255,22 +255,14 @@ describe('buying, claiming and shelving', () => {
     expect(claimSchematicWithVeteranPick(createInitialSchematicProgress(), 'schem_carbon_beam', cleared)).toEqual({ ok: false, reason: 'no_picks' });
   });
 
-  it('shelves only owned schematics', () => {
-    const base = { ...createInitialSchematicProgress(), owned: ['schem_carbon_beam'] };
-    const shelved = setSchematicShelved(base, 'schem_carbon_beam', true);
-    expect(shelved.shelved).toEqual(['schem_carbon_beam']);
-    expect(setSchematicShelved(shelved, 'schem_carbon_beam', false).shelved).toEqual([]);
-    expect(setSchematicShelved(base, 'schem_cryo_spire', true)).toBe(base);
-  });
-
-  it('sanitizes unknown ids and shelved-but-unowned entries', () => {
+  it('sanitizes unknown ids and drops retired fields', () => {
     const s = sanitizeSchematicProgress({
       owned: ['schem_carbon_beam', 'bogus', 'schem_carbon_beam'],
-      shelved: ['schem_cryo_spire', 'schem_carbon_beam'],
+      shelved: ['schem_carbon_beam'],
       veteranPicks: -3,
       seenSchematicIds: ['x'],
     });
-    expect(s).toEqual({ owned: ['schem_carbon_beam'], shelved: ['schem_carbon_beam'], veteranPicks: 0, seenSchematicIds: [] });
+    expect(s).toEqual({ owned: ['schem_carbon_beam'], veteranPicks: 0, seenSchematicIds: [] });
   });
 });
 
@@ -318,6 +310,41 @@ describe('bounty schematic rewards', () => {
     // Early access does not open the rest of the tier.
     expect(purchaseSchematic(first.progress, 'schem_vitriol_coating', 1e12, cleared)).toEqual({ ok: false, reason: 'locked' });
     expect(grantSchematic(first.progress, 'schem_caustic_bellows').duplicate).toBe(true);
+  });
+
+  it('never pays an owned schematic: pays the advertised one, an unowned substitute, or nothing', () => {
+    const none = createInitialSchematicProgress();
+    expect(resolveSchematicPayout(none, 'schem_carbon_beam', cleared)).toBe('schem_carbon_beam');
+    expect(previewSchematicPayout(none, 'schem_carbon_beam', cleared)).toBe('advertised');
+
+    const hasBeam = { ...none, owned: ['schem_carbon_beam'] };
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const paid = resolveSchematicPayout(hasBeam, 'schem_carbon_beam', cleared, ['schem_brittle_primer'], seeded(seed));
+      expect(paid).not.toBeNull();
+      expect(hasBeam.owned).not.toContain(paid);
+      expect(paid).not.toBe('schem_brittle_primer');
+    }
+    expect(previewSchematicPayout(hasBeam, 'schem_carbon_beam', cleared)).toBe('substitute');
+
+    // Every reachable schematic owned (open tiers + next tier): nothing is paid or shown.
+    const reachable = getBountySchematicCandidates(none, cleared).map((sd) => sd.id);
+    const allReachable = { ...none, owned: reachable };
+    expect(resolveSchematicPayout(allReachable, 'schem_carbon_beam', cleared)).toBeNull();
+    expect(previewSchematicPayout(allReachable, 'schem_carbon_beam', cleared)).toBeNull();
+    const everything = createAllOwnedSchematicProgress();
+    expect(resolveSchematicPayout(everything, 'schem_carbon_beam', darkCleared(50))).toBeNull();
+  });
+
+  it('stops advertising schematics once every reachable one is owned', () => {
+    for (let seed = 1; seed <= 100; seed += 1) {
+      const { offers } = rollWritOffers(createInitialWarrantBoard(), {
+        clearedStageIds: [...CAMPAIGN_CLEARED, ...darkCleared(50)],
+        activeBounties: [],
+        rng: seeded(seed),
+        schematics: { progress: createAllOwnedSchematicProgress() },
+      });
+      expect(offers.every((o) => o.advertisedSchematic === undefined)).toBe(true);
+    }
   });
 
   it('advertises at most one schematic per writ, on endgame stages, never an owned one', () => {

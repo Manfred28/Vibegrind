@@ -76,8 +76,8 @@ export interface WarrantBoardModalProps {
   /** Case Files (Phase 5): one view per file (posted steps become free pinned offers). */
   caseFileViews?: readonly CaseFileView[];
   onAcceptCaseStep?: (stepId: string, secondaryMutatorId?: BountyMutatorId) => { ok: boolean; message?: string };
-  /** Owned Endless Dark Schematic ids (marks advertised schematics the pilot already owns). */
-  ownedSchematicIds?: readonly string[];
+  /** What an advertised schematic would pay now (`previewSchematicPayout`); null hides the chip. */
+  previewSchematicPayout?: (advertisedId: string) => 'advertised' | 'substitute' | null;
 }
 
 interface Feedback {
@@ -132,7 +132,7 @@ function StandingBar({ standing, accentHex }: { standing: number; accentHex: str
  * Scrolls as one column on phones (~844×390) and splits into two columns from `lg`.
  */
 export function WarrantBoardModal({
-  ownedSchematicIds = [],
+  previewSchematicPayout = () => 'advertised',
   board,
   activeBounties,
   maxActiveBounties,
@@ -325,7 +325,7 @@ export function WarrantBoardModal({
           {offer.advertisedSchematic && (
             <SchematicChip
               schematicId={offer.advertisedSchematic}
-              owned={ownedSchematicIds.includes(offer.advertisedSchematic)}
+              payout={previewSchematicPayout(offer.advertisedSchematic)}
             />
           )}
           {renderExtras(offer.stageId)}
@@ -754,7 +754,7 @@ export function WarrantBoardModal({
                               {c.advertisedSchematic && (
                                 <SchematicChip
                                   schematicId={c.advertisedSchematic}
-                                  owned={ownedSchematicIds.includes(c.advertisedSchematic)}
+                                  payout={previewSchematicPayout(c.advertisedSchematic)}
                                 />
                               )}
                               {authored ? (

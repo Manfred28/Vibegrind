@@ -456,7 +456,7 @@ export class WinghoundEngine {
     w.activeStageAlreadyCleared = Boolean(options?.stageAlreadyCleared);
     w.experimentalMythics = Boolean(options?.experimentalMythics);
     // Bounties unlock the full endgame module pool so Act 1-3 Bounty drops stay exciting
-    // Campaign unlocks for the Act (Bounties: the full campaign catalog) plus owned, unshelved
+    // Campaign unlocks for the Act (Bounties: the full campaign catalog) plus owned
     // Endless Dark Schematics. Unowned schematic modules never drop (schematics.ts).
     w.allowedModuleIds = getAllowedModuleIdsForAct(
       options?.activeBounty ? 5 : stage.actNumber,

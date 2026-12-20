@@ -170,21 +170,16 @@ import {
   loadCampaignSave,
   saveCampaignState,
 } from './useSavedProgress';
-import { ENDLESS_DARK_LEVEL_FLOOR } from '../game/progression';
 import {
   claimSchematicWithVeteranPick,
   createAllOwnedSchematicProgress,
   createInitialSchematicProgress,
-  getDarkDepthAreaLevel,
-  getSchematicById,
-  getSchematicDuplicateRefund,
   grantSchematic,
+  resolveSchematicPayout,
   purchaseSchematic,
   reconcileSchematicProgress,
   sanitizeSchematicProgress,
-  SCHEMATIC_GRANT_RARITY,
   SchematicProgress,
-  setSchematicShelved,
 } from '../game/schematics';
 
 export function resolveWeaponOpenSlots(
@@ -2448,41 +2443,15 @@ export function useSortieLoadout() {
     [setSchematics]
   );
 
-  /**
-   * Item level for the module copy that comes with a schematic: the pilot's frontier (deepest
-   * cleared Endless Dark depth, or a deeper endgame stage) or the equipped weapon's level,
-   * whichever is higher, so the copy is usable at once and never Calibration-Lagged.
-   */
-  const getSchematicGrantLevel = useCallback((): number => {
-    let frontier = ENDLESS_DARK_LEVEL_FLOOR;
-    for (const id of clearedStageIds) {
-      const m = /^dark-(\d+)$/.exec(id);
-      if (m) frontier = Math.max(frontier, getDarkDepthAreaLevel(parseInt(m[1], 10)));
-    }
-    frontier = Math.max(frontier, equippedWeaponRef.current?.itemLevel ?? 1);
-    return Math.max(1, Math.min(140, Math.floor(frontier)));
-  }, [clearedStageIds]);
-
-  const grantSchematicModuleCopy = useCallback(
-    (schematicId: string) => {
-      const def = getSchematicById(schematicId);
-      if (!def) return;
-      const copy = createModuleItem(def.archetypeId, SCHEMATIC_GRANT_RARITY, true, getSchematicGrantLevel());
-      setCargo((prev) => [copy, ...prev]);
-    },
-    [getSchematicGrantLevel, setCargo]
-  );
-
   const buySchematic = useCallback(
     (schematicId: string): { ok: boolean; reason?: string } => {
       const res = purchaseSchematic(schematicsRef.current, schematicId, brassScrip, clearedStageIds);
       if (!res.ok) return { ok: false, reason: res.reason };
       setBrassScrip((prev) => Math.max(0, prev - res.scripSpent));
       commitSchematics(res.progress);
-      grantSchematicModuleCopy(schematicId);
       return { ok: true };
     },
-    [brassScrip, clearedStageIds, commitSchematics, grantSchematicModuleCopy, setBrassScrip]
+    [brassScrip, clearedStageIds, commitSchematics, setBrassScrip]
   );
 
   const claimSchematic = useCallback(
@@ -2490,45 +2459,40 @@ export function useSortieLoadout() {
       const res = claimSchematicWithVeteranPick(schematicsRef.current, schematicId, clearedStageIds);
       if (!res.ok) return { ok: false, reason: res.reason };
       commitSchematics(res.progress);
-      grantSchematicModuleCopy(schematicId);
       return { ok: true };
     },
-    [clearedStageIds, commitSchematics, grantSchematicModuleCopy]
-  );
-
-  const toggleSchematicShelved = useCallback(
-    (schematicId: string) => {
-      const cur = schematicsRef.current;
-      commitSchematics(
-        setSchematicShelved(cur, schematicId, !cur.shelved.includes(schematicId))
-      );
-    },
-    [commitSchematics]
+    [clearedStageIds, commitSchematics]
   );
 
   /**
-   * Warrant payout: grants an advertised schematic (tier locks ignored: early access) plus its
-   * module copy, or converts a duplicate to Brass Scrip. Returns what happened for the debrief.
+   * Warrant payout (tier locks ignored: early access). Never pays a schematic the pilot already
+   * owns: if the advertised one was bought or claimed meanwhile, another unowned schematic is
+   * paid instead (skipping ones promised by other contracts or pending writs); once every
+   * reachable schematic is owned, the contract pays no schematic. Returns the id paid, or null.
    */
   const awardSchematicReward = useCallback(
-    (schematicId: string): { granted: boolean; refundScrip: number } => {
-      const def = getSchematicById(schematicId);
-      if (!def) return { granted: false, refundScrip: 0 };
-      const res = grantSchematic(schematicsRef.current, schematicId);
-      if (res.duplicate) {
-        const refund = getSchematicDuplicateRefund(def);
-        setBrassScrip((prev) => prev + refund);
-        setHasSavedCampaign(true);
-        return { granted: false, refundScrip: refund };
+    (advertisedId: string): string | null => {
+      const promised = new Set<string>();
+      for (const c of activeBounties) {
+        if (c.advertisedSchematic && c.advertisedSchematic !== advertisedId) promised.add(c.advertisedSchematic);
       }
-      commitSchematics(res.progress);
-      grantSchematicModuleCopy(schematicId);
-      return { granted: true, refundScrip: 0 };
+      for (const w of warrantBoardRef.current.pendingWrits) {
+        for (const o of w.offers) if (o.advertisedSchematic) promised.add(o.advertisedSchematic);
+      }
+      const payId = resolveSchematicPayout(
+        schematicsRef.current,
+        advertisedId,
+        clearedStageIds,
+        Array.from(promised)
+      );
+      if (!payId) return null;
+      commitSchematics(grantSchematic(schematicsRef.current, payId).progress);
+      return payId;
     },
-    [commitSchematics, grantSchematicModuleCopy, setBrassScrip]
+    [activeBounties, clearedStageIds, commitSchematics]
   );
 
-  /** Dev tool: owns every schematic without granting module copies. */
+  /** Dev tool: owns every schematic. */
   const devUnlockAllSchematics = useCallback(() => {
     commitSchematics(createAllOwnedSchematicProgress());
   }, [commitSchematics]);
@@ -2848,7 +2812,6 @@ export function useSortieLoadout() {
     schematics,
     buySchematic,
     claimSchematic,
-    toggleSchematicShelved,
     awardSchematicReward,
     devUnlockAllSchematics,
     // Campaign state

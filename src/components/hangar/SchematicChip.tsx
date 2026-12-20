@@ -10,27 +10,32 @@ export function getSchematicDisplayName(schematicId: string): string {
   return MODULE_BLUEPRINTS[def.archetypeId]?.name ?? def.archetypeId;
 }
 
-/** Blueprint-blue chip for an advertised warrant schematic. */
+/**
+ * Blueprint-blue chip for an advertised warrant schematic. Never shows one the pilot already owns:
+ * 'substitute' means the advertised one was acquired and another unowned schematic will be paid;
+ * null (every reachable schematic owned) hides the chip.
+ */
 export function SchematicChip({
   schematicId,
-  owned = false,
+  payout = 'advertised',
 }: {
   schematicId: string;
-  owned?: boolean;
+  payout?: 'advertised' | 'substitute' | null;
 }) {
+  if (payout === null) return null;
   const name = getSchematicDisplayName(schematicId);
+  const label = payout === 'advertised' ? `Schematic: ${name}` : 'Schematic: one you lack';
   return (
     <span
       title={
-        owned
-          ? `Schematic: ${name}. You already own it, so it pays out as Brass Scrip.`
-          : `Schematic: ${name}. Unlocks ${name} in drops, the Bazaar and the Drafting Table.`
+        payout === 'advertised'
+          ? `Schematic: ${name}. Unlocks ${name} in drops and the Bazaar.`
+          : 'You already have the advertised schematic, so this pays another one you do not have yet.'
       }
       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-300/60 bg-sky-500/15 text-[10.5px] font-semibold text-sky-100"
     >
       <ScrollText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-      <span className="whitespace-nowrap">Schematic: {name}</span>
-      {owned && <span className="text-sky-200/70 font-normal">(owned)</span>}
+      <span className="whitespace-nowrap">{label}</span>
     </span>
   );
 }
@@ -39,21 +44,13 @@ export function SchematicChip({
 export function SchematicRewardNote({ outcome }: { outcome: BountyOutcomeSummary }) {
   const reward = outcome.schematicReward;
   if (!reward) return null;
-  const name = getSchematicDisplayName(reward.schematicId);
   return (
     <span className="inline-flex items-center gap-1.5 text-sky-100">
       <ScrollText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-      {reward.granted ? (
-        <span>
-          Schematic secured: <strong>{name}</strong>. It now drops for you, and a copy is in your
-          cargo.
-        </span>
-      ) : (
-        <span>
-          Schematic <strong>{name}</strong> was already yours: paid out as{' '}
-          {reward.refundScrip.toLocaleString()} Brass Scrip.
-        </span>
-      )}
+      <span>
+        Schematic secured: <strong>{getSchematicDisplayName(reward.schematicId)}</strong>. It now
+        drops for you.
+      </span>
     </span>
   );
 }

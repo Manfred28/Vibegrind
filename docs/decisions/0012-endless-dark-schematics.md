@@ -28,14 +28,13 @@
    | D-45 | Alkahest Catalyst |
    | D-50 | reserved for the new archetypes in `docs/plans/ORDNANCE_EXPANSION_PLAN.md` |
 
-3. **One gate.** `isModuleInDropPool` admits a schematic module only when its schematic is owned and not shelved. Pools come from `getAllowedModuleIdsForAct(act, schematics)`: the engine stage pool, Bazaar shelves and rerolls (the pool is stored on the session), and bounty cache gear. Catalog generators called without a pool fall back to `DEFAULT_DROP_MODULE_ARCHETYPES`, which excludes every schematic module, including riveted slots on chassis whose lock affinity lists one. Owned items of schematic modules stay usable; owning an item never grants its schematic.
+3. **One gate.** `isModuleInDropPool` admits a schematic module only when its schematic is owned. Pools come from `getAllowedModuleIdsForAct(act, schematics)`: the engine stage pool, Bazaar shelves and rerolls (the pool is stored on the session), and bounty cache gear. Catalog generators called without a pool fall back to `DEFAULT_DROP_MODULE_ARCHETYPES`, which excludes every schematic module, including riveted slots on chassis whose lock affinity lists one. Owned items of schematic modules stay usable; owning an item never grants its schematic.
 4. **Acquisition.**
    - **Buy** at the Hangar **Drafting Table** tab for Brass Scrip. The price is `SCHEMATIC_PRICE_CLEARS (3.5) × ENDLESS_SCRIP_PER_CLEAR_UNITS (90) × 2^((areaLevel − 1)/10)` at the tier depth (D-5 = 6,650 → D-45 = 106,405 Scrip).
    - **Veteran picks**: one free claim per populated tier the pilot cleared before it held schematics. Tracked per schematic id (`seenSchematicIds`), so a later update that adds a schematic to an already-cleared tier grants exactly one more pick, and a normal clear never does.
-   - **Warrants**: about 20% of writs (`SCHEMATIC_OFFER_CHANCE`) advertise one schematic on an Endless Dark, Final Maw or Eternal Light contract, never on Act stages or Case File steps, max one per writ, never one already owned or already promised. Candidates include the next locked tier (early access to that schematic only). Paid on clear; if already owned by then, paid as its price in Scrip.
-   - Every acquisition grants one **Ace** copy at the pilot's frontier item level (deepest cleared Endless Dark depth or the equipped weapon's level, whichever is higher), so it is usable at once and never Calibration-Lagged.
-   - **Shelving** removes an owned schematic from drop pools (a loot filter).
-5. **Save v6.** `CampaignSaveState.schematics` (`owned`, `shelved`, `veteranPicks`, `seenSchematicIds`). The 5 → 6 step reconciles veteran picks from `clearedStageIds`; the sanitizer re-reconciles on every load (idempotent).
+   - **Warrants**: about 20% of writs (`SCHEMATIC_OFFER_CHANCE`) advertise one schematic on an Endless Dark, Final Maw or Eternal Light contract, never on Act stages or Case File steps, max one per writ, never one already owned or already promised. Candidates include the next locked tier (early access to that schematic only). Once every reachable schematic is owned, writs stop advertising them. **A warrant never pays a schematic the pilot already owns**: if the advertised one was bought or claimed before the clear, `resolveSchematicPayout` pays another unowned one (skipping ids promised by other contracts or pending writs); if none is left, the contract pays no schematic. Offer cards show "Schematic: one you lack" in the substitute case and hide the chip when nothing is left (`previewSchematicPayout`).
+   - A schematic only unlocks drops. No module copy is granted, and there is no shelving.
+5. **Save v6.** `CampaignSaveState.schematics` (`owned`, `veteranPicks`, `seenSchematicIds`). The 5 → 6 step reconciles veteran picks from `clearedStageIds`; the sanitizer re-reconciles on every load (idempotent).
 6. **Cable-Cutter Bolas cut.** Blueprint, `bolas` projectile type, tether pool and runtime, rendering, analyzer branch, role row, Act unlock and audit rows removed. Saved Bolas items convert to Arc Spark (same id, rarity, item level and salvage lock; affixes re-roll) via `RETIRED_MODULE_REPLACEMENTS`.
 7. **Scrip model.** `npm run scrip-audit` runs the B-tier preset at D-5..D-45 (7 seeds, `human_avg`), salvages every collected drop and adds 0.05 Baron purses per clear. It fails unless one schematic costs 3–4.5 clears of measured income. `scripts/balance.ts` pins the static price model (Assertion 54b).
 
@@ -43,11 +42,14 @@
 - **Why move existing modules rather than wait for new ones.** An empty shop would not fix the slog. The Ice and Acid families have the most rules (stacks, Freeze diminishing returns, Contagion, Hull Boil) and need 6+ sockets to pay off, which is exactly what Endless Dark weapons have. Moving them also shrinks the campaign catalog to a teachable size.
 - **Why Searchlight and Magneto-Snare.** "Not just experimental": both are standard modules with strong Endless Dark themes (a searchlight in the dark, Nyx's Gravity Well) and they keep the campaign's niche coverage intact. Delayed Afterburner and Clockwork Escort are advanced specialists that read better once a pilot knows the core lanes.
 - **Why Scrip and not a new currency.** The game already has Scrip, Forge tools, writs, Shards and Seals. Scrip is the one currency every Endless Dark clear pays.
-- **Why an Ace copy.** A deliberate purchase should be slottable at once; a Standard/Brass copy at depth would sit in cargo until a lucky drop.
+- **No free copy, no shelving (review feedback).** The schematic's job is to open the module to drops; the chase for good rolls stays with loot. Shelving was cut to keep the Drafting Table simple.
+- **No duplicate Scrip refunds.** A warrant should never hand over something already owned, so it substitutes an unowned schematic instead of paying Scrip, and simply stops offering once there is nothing left to give.
 - **Accepted cost.** Pilots who used Ice/Acid modules in the campaign lose new drops of them until they reach D-5 (existing items are kept). Pilots with the old experimental flag on lose nothing they own.
 
 ## Rejected Alternatives
 - **Schematic discounts as Bounty rewards**: replaced by schematics granted directly.
+- **Paying owned warrant schematics as Scrip**: dropped in favour of substitution or no payout.
+- **Granting a module copy with each schematic, and shelving**: cut after review.
 - **Bounty-exclusive schematics**: gates optional content too hard.
 - **Folding the experimental modules into campaign Acts** (Phase 1 interim state): left the Endless Dark with nothing to earn and made Act 1 crowded.
 - **Granting the schematic when a pilot already owns an item of the module**: would hand veterans the whole shop and remove the goal.
@@ -55,7 +57,7 @@
 
 ## Verification & Revisit Triggers
 - **Before / After Metrics**:
-  - `npm test`: 285/285 (new `schematics.test.ts`, 30 tests: catalog, Act pools, gate over every generator, Bazaar and rerolls, bounty caches, buy/claim/shelve, veteran picks, warrant advertising, contract sanitizer, pricing, v5 → v6 migration incl. Bolas conversion).
+  - `npm test`: 285/285 (new `schematics.test.ts`, 31 tests: catalog, Act pools, gate over every generator, Bazaar and rerolls, bounty caches, buy/claim, veteran picks, warrant advertising, never paying an owned schematic, contract sanitizer, pricing, v5 → v6 migration incl. Bolas conversion).
   - `npm run balance`: 60/61. The one FAIL (Endless Dark DevKits `D30:A(1.47×)` above the 1.45× band) is identical on `main`.
   - `npm run scrip-audit`: overall median 90 units per clear (per-depth medians 71–145), 3.50 clears per schematic, PASS.
   - `npm run bounty-audit`: output identical to `main` (schematic advertising only runs when ownership is passed in).

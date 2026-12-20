@@ -157,8 +157,8 @@ export interface UseWinghoundEngineParams {
   clearedStageIds: string[];
   /** Endless Dark Schematic ownership (drop pool gate for engine, Bazaar and bounty caches). */
   schematics: SchematicProgress;
-  /** Pays an advertised warrant schematic (grant + module copy, or duplicate Scrip refund). */
-  awardSchematicReward: (schematicId: string) => { granted: boolean; refundScrip: number };
+  /** Pays an advertised warrant schematic, never an owned one; returns the id paid or null. */
+  awardSchematicReward: (advertisedId: string) => string | null;
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
   seenChatterIds: string[];
@@ -1000,7 +1000,7 @@ export function useWinghoundEngine({
           const caseFile = recordCaseStepClearRef.current?.(bountyRun.contract, bountyRun.scaling.frontierLevel);
           // Advertised Endless Dark Schematic (decision record 0012), paid once on clear.
           const advertisedSchematic = bountyRun.contract.advertisedSchematic;
-          const schematicPayout = advertisedSchematic
+          const paidSchematicId = advertisedSchematic
             ? awardSchematicRewardRef.current(advertisedSchematic)
             : null;
 
@@ -1043,10 +1043,7 @@ export function useWinghoundEngine({
             cacheOrbs,
             scriptedFirstOrb,
             advertisedTools: advertisedTools.length > 0 ? advertisedTools : undefined,
-            schematicReward:
-              advertisedSchematic && schematicPayout
-                ? { schematicId: advertisedSchematic, ...schematicPayout }
-                : undefined,
+            schematicReward: paidSchematicId ? { schematicId: paidSchematicId } : undefined,
             standingGain: standingResult.gain,
             standingAfter: standingResult.standingAfter,
             rankUp:

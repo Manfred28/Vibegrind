@@ -255,7 +255,7 @@ export function getUnlockedModuleIdsForAct(actNumber: number): string[] {
 }
 
 /**
- * The drop pool for an Act: its campaign unlocks plus every owned, unshelved schematic module
+ * The drop pool for an Act: its campaign unlocks plus every owned schematic module
  * (the `isModuleInDropPool` gate). Every generator that picks module archetypes must use a pool
  * built here (or pass none, which falls back to the campaign catalog in `catalog.ts`).
  */
