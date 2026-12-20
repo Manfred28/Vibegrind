@@ -249,14 +249,6 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.085, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
       this.playNoiseBurst(now, 0.065, 0.07, 'bandpass', 3200, 2200, 3.2);
-    } else if (type === 'bolas') {
-      // Whipping taut cable twang + spinning twin-weight whoosh
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(320, now);
-      osc.frequency.exponentialRampToValueAtTime(510, now + 0.06);
-      gain.gain.setValueAtTime(0.12, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
-      this.playNoiseBurst(now, 0.08, 0.075, 'bandpass', 1400, 2400, 1.8);
     } else if (type === 'beam') {
       // Carbon-arc searchlight capacitor snap + searing optical crackle
       osc.type = 'sawtooth';

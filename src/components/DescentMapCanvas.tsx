@@ -1,3 +1,6 @@
+import { ScrollText } from 'lucide-react';
+import { MODULE_BLUEPRINTS } from '../game/catalog';
+import { getNextSchematicTier } from '../game/schematics';
 import {
   CheckCircle2,
   ChevronDown,
@@ -416,6 +419,7 @@ export function DescentMapCanvas({
     ? getVisibleDarkStageCount(highestUnlockedDark)
     : 0;
   const isEndlessSelected = Boolean(selectedStage.isEndlessDark);
+  const nextSchematicTier = useMemo(() => getNextSchematicTier(clearedStageIds), [clearedStageIds]);
 
   const frontierStage = useMemo(
     () => getLatestAccessibleStage(highestUnlockedAct, clearedStageIds),
@@ -653,6 +657,22 @@ export function DescentMapCanvas({
             </button>
           )}
         </nav>
+      )}
+
+      {/* NEXT ENDLESS DARK SCHEMATIC TIER (Drafting Table goal callout) */}
+      {isEndlessSelected && darkUnlocked && nextSchematicTier && (
+        <div
+          className="absolute left-1/2 -translate-x-1/2 top-3 sm:top-5 z-30 max-w-[min(70vw,420px)] inline-flex items-start gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1622]/92 border border-sky-400/45 text-[11.5px] leading-snug text-sky-100 shadow-lg shadow-black/55 backdrop-blur-xs"
+          title="Clearing this depth opens new schematics at the Hangar Drafting Table."
+        >
+          <ScrollText className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+          <span>
+            Next schematics: <strong>D-{nextSchematicTier.depth}</strong> ·{' '}
+            {nextSchematicTier.schematics
+              .map((sd) => MODULE_BLUEPRINTS[sd.archetypeId]?.name ?? sd.archetypeId)
+              .join(', ')}
+          </span>
+        </div>
       )}
 
       {/* DESKTOP / TABLET FULL-SCREEN VERTICAL SCROLLABLE MAP SECTIONS */}

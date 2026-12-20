@@ -1664,10 +1664,6 @@ function tracePlayerShapePath(
     ctx.quadraticCurveTo(-5.8 * s, 4.2 * s, -1.0 * s, 2.4 * s);
     ctx.lineTo(4.2 * s, 3.0 * s);
     ctx.closePath();
-  } else if (type === 'bolas') {
-    // Compact brass counterweight orb (live renderer draws full rotating twin-weight wire)
-    ctx.beginPath();
-    ctx.arc(0, 0, 5.6 * s, 0, Math.PI * 2);
   } else if (type === 'beam') {
     // Luminous Fresnel carbon-arc lens diamond
     ctx.beginPath();
@@ -2605,18 +2601,6 @@ function bakePlayerStamp(
     ctx.beginPath();
     ctx.arc(5.2 * s, 0, 1.3 * s, 0, Math.PI * 2);
     ctx.fill();
-  } else if (type === 'bolas') {
-    // Brass counterweight sphere with steel collar
-    const g = ctx.createRadialGradient(-1.5 * s, -1.5 * s, 0.8 * s, 0, 0, 5.6 * s);
-    g.addColorStop(0, '#FEF9C3');
-    g.addColorStop(0.55, overcharged ? '#34D399' : '#38BDF8');
-    g.addColorStop(1, '#0F172A');
-    ctx.fillStyle = g;
-    tracePlayerShapePath(ctx, type, overcharged);
-    ctx.fill();
-    ctx.strokeStyle = '#E0F2FE';
-    ctx.lineWidth = 1.0;
-    ctx.stroke();
   } else if (type === 'beam') {
     // 11. CARBON-ARC SEARCHLIGHT — Brass-framed Fresnel optical carbon-arc prism
     const beamGrad = ctx.createLinearGradient(-12 * s, 0, 12 * s, 0);
@@ -3382,7 +3366,6 @@ export function createSpriteAtlas(): SpriteAtlas {
     'vortex',
     'mortar',
     'soul_lance',
-    'bolas',
     'beam',
     'orbital',
     'siren',

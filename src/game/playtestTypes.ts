@@ -113,7 +113,6 @@ const PROJECTILE_LABELS: Record<ProjectileArchetype, string> = {
   vitriol: 'Vitriol Ampoule (VTR)',
   caustic_bellows: 'Caustic Bellows (CST)',
   blight_wasp: 'Blight-Wasp Hive (WSP)',
-  bolas: 'Cable-Cutter Bolas (BOL)',
   beam: 'Carbon-Arc Searchlight (RAY)',
   orbital: 'Clockwork Escort (ORB)',
   siren: 'Dive-Siren Shell (SRN)',

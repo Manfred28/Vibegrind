@@ -66,7 +66,6 @@ export const MAX_ARC_BOLTS = 44;
 export const MAX_BLAST_RINGS = 24;
 export const MAX_PLAYER_BEAMS = 24;
 export const MAX_SIREN_DROPS = 18;
-export const MAX_BOLA_TETHERS = 12;
 export const MAX_WEB_SLOW_ZONES = 6;
 export const NAPALM_TICK_INTERVAL = 0.25;
 export const VORTEX_TICK_INTERVAL = 0.3;
@@ -300,7 +299,6 @@ export interface PlayerBullet {
   armorShredMult: number;
   bounceTriggersUsed: number;
   // Experimental projectile & modifier runtime fields
-  bolaHalfSpan: number;
   spinAngle: number;
   orbitRadius: number;
   orbitAngularSpeed: number;
@@ -526,17 +524,6 @@ export interface SirenDrop {
   sourceArchetype: ProjectileArchetype;
   triggers: TriggerBinding[];
   angle: number;
-}
-
-export interface BolaTether {
-  active: boolean;
-  enemyAId: number;
-  enemyBId: number;
-  timer: number;
-  maxTimer: number;
-  sharePct: number;
-  snapDamage: number;
-  depth: number;
 }
 
 export interface ArcBolt {
@@ -1578,7 +1565,6 @@ export interface EngineWorldState {
   blastRings: BlastRing[];
   playerBeams: PlayerBeam[];
   sirenDrops: SirenDrop[];
-  bolaTethers: BolaTether[];
   activePlayerBulletCount: number;
   activeEnemyBulletCount: number;
   activeMineCount: number;
@@ -1813,7 +1799,6 @@ export interface EngineWorldState {
  * (zero allocations on the hot combat path).
  */
 export function resetPlayerBulletExperimentalFields(slot: PlayerBullet): void {
-  slot.bolaHalfSpan = 0;
   slot.spinAngle = 0;
   slot.orbitRadius = 0;
   slot.orbitAngularSpeed = 0;
@@ -1965,7 +1950,6 @@ export function createDefaultPlayerBullet(): PlayerBullet {
     wispDamageMult: 0,
     armorShredMult: 0,
     bounceTriggersUsed: 0,
-    bolaHalfSpan: 0,
     spinAngle: 0,
     orbitRadius: 0,
     orbitAngularSpeed: 0,
@@ -2174,20 +2158,6 @@ export function createInitialWorldState(): EngineWorldState {
     });
   }
 
-  const bolaTethers: BolaTether[] = [];
-  for (let i = 0; i < MAX_BOLA_TETHERS; i += 1) {
-    bolaTethers.push({
-      active: false,
-      enemyAId: -1,
-      enemyBId: -1,
-      timer: 0,
-      maxTimer: 1.8,
-      sharePct: 0.28,
-      snapDamage: 0,
-      depth: 0,
-    });
-  }
-
   const arcBolts: ArcBolt[] = [];
   for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
     arcBolts.push({
@@ -2352,7 +2322,6 @@ export function createInitialWorldState(): EngineWorldState {
     blastRings,
     playerBeams,
     sirenDrops,
-    bolaTethers,
     activePlayerBulletCount: 0,
     activeEnemyBulletCount: 0,
     activeMineCount: 0,
@@ -2573,9 +2542,6 @@ export function clearWorldPools(world: EngineWorldState): void {
   for (let i = 0; i < MAX_SIREN_DROPS; i += 1) {
     world.sirenDrops[i].active = false;
     world.sirenDrops[i].triggers = [];
-  }
-  for (let i = 0; i < MAX_BOLA_TETHERS; i += 1) {
-    world.bolaTethers[i].active = false;
   }
   world.activePlayerBulletCount = 0;
   world.activeEnemyBulletCount = 0;
@@ -3108,46 +3074,6 @@ export function acquireSirenDrop(world: EngineWorldState): SirenDrop | null {
   return null;
 }
 
-export function spawnOrRefreshBolaTether(
-  world: EngineWorldState,
-  enemyAId: number,
-  enemyBId: number,
-  duration: number,
-  sharePct: number,
-  snapDamage: number,
-  depth: number
-): void {
-  if (enemyAId === enemyBId || enemyAId <= 0 || enemyBId <= 0) return;
-  let freeSlot: BolaTether | null = null;
-  let oldestSlot = world.bolaTethers[0];
-  for (let i = 0; i < MAX_BOLA_TETHERS; i += 1) {
-    const t = world.bolaTethers[i];
-    if (t.active) {
-      if (
-        (t.enemyAId === enemyAId && t.enemyBId === enemyBId) ||
-        (t.enemyAId === enemyBId && t.enemyBId === enemyAId)
-      ) {
-        t.timer = duration;
-        t.maxTimer = duration;
-        t.sharePct = Math.max(t.sharePct, sharePct);
-        t.snapDamage = Math.max(t.snapDamage, snapDamage);
-        return;
-      }
-      if (t.timer < oldestSlot.timer) oldestSlot = t;
-    } else if (!freeSlot) {
-      freeSlot = t;
-    }
-  }
-  const slot = freeSlot ?? oldestSlot;
-  slot.active = true;
-  slot.enemyAId = enemyAId;
-  slot.enemyBId = enemyBId;
-  slot.timer = duration;
-  slot.maxTimer = duration;
-  slot.sharePct = sharePct;
-  slot.snapDamage = snapDamage;
-  slot.depth = depth;
-}
 
 export function spawnArcBolt(
   world: EngineWorldState,

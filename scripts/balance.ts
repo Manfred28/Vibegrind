@@ -35,11 +35,11 @@ import {
   createMythicModuleItem,
   createMythicWeaponItem,
   createWeaponItem,
-  EXPERIMENTAL_MODULE_ARCHETYPES,
   getLockedSlotIlvlBonus,
   getMaxRandomWeaponLocks,
   LOCKED_SLOT_ILVL_BONUS,
   MAX_WEAPON_SLOTS,
+  DEFAULT_DROP_MODULE_ARCHETYPES,
   MODULE_BLUEPRINTS,
   rollModuleDrop,
   rollWeaponDrop,
@@ -89,6 +89,8 @@ import {
   getActConfig,
   getEndlessDarkStageConfig,
   getNextStageConfig,
+  CAMPAIGN_MODULE_ARCHETYPES,
+  getAllowedModuleIdsForAct,
   getUnlockedModuleIdsForAct,
   isEndlessDarkUnlocked,
   pickDropCategoryForBias,
@@ -97,6 +99,13 @@ import {
   WEAPON_DROUGHT_LIMIT,
 } from '../src/game/campaign';
 import { ENEMY_ARCHETYPES } from '../src/game/enemyRegistry';
+import {
+  createAllOwnedSchematicProgress,
+  estimateEndlessScripPerClear,
+  getSchematicPrice,
+  SCHEMATIC_MODULE_IDS,
+  SCHEMATICS,
+} from '../src/game/schematics';
 import {
   ENEMY_BULLET_SPEED_MULT,
   MAX_ACTIVE_MINES,
@@ -2008,7 +2017,8 @@ function runInvariantAssertions(
       !act3Mods.includes('on_bounce_trigger') &&
       act4Mods.includes('soul_shard_lance') &&
       act4Mods.includes('on_bounce_trigger') &&
-      act4Mods.length === ALL_MODULE_ARCHETYPES.length &&
+      act4Mods.length === CAMPAIGN_MODULE_ARCHETYPES.length &&
+      act4Mods.every((id) => !SCHEMATIC_MODULE_IDS.has(id)) &&
       act1Mods.length < act2Mods.length &&
       act2Mods.length < act3Mods.length &&
       act3Mods.length < act4Mods.length;
@@ -2016,7 +2026,7 @@ function runInvariantAssertions(
     results.push({
       name: 'Act 3 Molten Core Biome (Lv 21–30, Boss Ignis) & Combo-Gated Act 1→4 Unlock Ladder',
       passed: ok,
-      detail: `Act 3=${act3Cfg.biomeId} (Lv ${act3Cfg.stages[0].areaLevel}–${act3Cfg.stages[3].areaLevel}, Boss=${act3Cfg.stages[3].finaleEnemyKind}) · Unlocks A1=${act1Mods.length} → A2=${act2Mods.length} → A3=${act3Mods.length} → A4=${act4Mods.length}/${ALL_MODULE_ARCHETYPES.length}`,
+      detail: `Act 3=${act3Cfg.biomeId} (Lv ${act3Cfg.stages[0].areaLevel}–${act3Cfg.stages[3].areaLevel}, Boss=${act3Cfg.stages[3].finaleEnemyKind}) · Unlocks A1=${act1Mods.length} → A2=${act2Mods.length} → A3=${act3Mods.length} → A4=${act4Mods.length}/${CAMPAIGN_MODULE_ARCHETYPES.length} campaign (+${SCHEMATIC_MODULE_IDS.size} schematics)`,
     });
   }
 
@@ -3831,7 +3841,7 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 54: Phase 1 Graduation (All 16 Experimental Modules + Ball Lightning Folded Into Acts 1–4) + Wingtip Pods & Elemental Synergies
+  // Assertion 54: Campaign vs Endless Dark Schematic arsenal (Phase 2) + Wingtip Pods & Elemental Synergies
   {
     const stdA1 = getUnlockedModuleIdsForAct(1);
     const stdA2 = getUnlockedModuleIdsForAct(2);
@@ -3839,26 +3849,25 @@ function runInvariantAssertions(
     const stdA4 = getUnlockedModuleIdsForAct(4);
     const stdA5 = getUnlockedModuleIdsForAct(5);
 
+    // Campaign teaches physical/Fire/Lightning; Ice, Acid and the advanced specialists are
+    // Endless Dark Schematics (never in any Act pool). Cable-Cutter Bolas is cut.
+    const schematicIds = SCHEMATICS.map((sd) => sd.archetypeId);
     const pacingOk =
-      EXPERIMENTAL_MODULE_ARCHETYPES.length === 0 &&
+      !ALL_MODULE_ARCHETYPES.includes('cable_bolas') &&
       stdA1.includes('corkscrew_rifling') &&
-      stdA1.includes('cable_bolas') &&
-      stdA1.includes('hoarfrost_needle') &&
-      stdA1.includes('vitriol_ampoule') &&
+      stdA1.includes('arc_spark') &&
       !stdA1.includes('wingtip_pods') &&
       !stdA1.includes('ball_lightning') &&
       stdA2.includes('wingtip_pods') &&
       stdA2.includes('ball_lightning') &&
-      !stdA2.includes('brittle_primer') &&
-      stdA3.includes('brittle_primer') &&
-      !stdA3.includes('on_shatter_trigger') &&
-      stdA4.includes('on_shatter_trigger') &&
+      stdA3.includes('thermite_jacket') &&
       stdA4.includes('static_coil') &&
-      stdA4.includes('alkahest_catalyst') &&
       stdA4.includes('dive_siren') &&
-      stdA4.includes('carbon_beam') &&
       stdA4.includes('propwash_chaff') &&
-      stdA5.length === ALL_MODULE_ARCHETYPES.length;
+      schematicIds.every((id) => !stdA5.includes(id)) &&
+      stdA5.length === ALL_MODULE_ARCHETYPES.length - schematicIds.length &&
+      getAllowedModuleIdsForAct(5, createAllOwnedSchematicProgress()).length ===
+        ALL_MODULE_ARCHETYPES.length;
 
     // Wingtip Pods: wingtip spatial pattern, strict <1.0x high-iLvl ceiling, competitive ST/Swarm sidegrade vs Double Shot
     const wpn4 = makeOpenWeapon('clockwork_rotary', 'ace', 4, 45);
@@ -3926,9 +3935,30 @@ function runInvariantAssertions(
 
     const ok = pacingOk && wingtipOk && elemOk && voltOk;
     results.push({
-      name: 'Phase 1 Graduated Act 1–4 Unlocks (All 52 Modules + Ball Lightning) & Cryo/Volt/Corrosive Synergies',
+      name: 'Campaign Act 1–4 Unlocks + Endless Dark Schematic Arsenal (Bolas cut) & Cryo/Volt/Corrosive Synergies',
       passed: ok,
-      detail: `Acts=[${stdA1.length},${stdA2.length},${stdA3.length},${stdA4.length},${stdA5.length}] (Total=${ALL_MODULE_ARCHETYPES.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · Cryo(ST=${cryoEval.singleTargetDps}/SW=${cryoEval.swarmDps}) · Volt(ST=${voltEval.singleTargetDps}/SW=${voltEval.swarmDps}) · Corr(ST=${corrEval.singleTargetDps}/SW=${corrEval.swarmDps})`,
+      detail: `Acts=[${stdA1.length},${stdA2.length},${stdA3.length},${stdA4.length},${stdA5.length}] (Total=${ALL_MODULE_ARCHETYPES.length}, Schematics=${schematicIds.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · Cryo(ST=${cryoEval.singleTargetDps}/SW=${cryoEval.swarmDps}) · Volt(ST=${voltEval.singleTargetDps}/SW=${voltEval.swarmDps}) · Corr(ST=${corrEval.singleTargetDps}/SW=${corrEval.swarmDps})`,
+    });
+  }
+
+  // Assertion 54b: Endless Dark Schematic pricing & pool gate (decision record 0012).
+  // Live income is measured by `npm run scrip-audit`; this pins the static price model.
+  {
+    const clearRatios = SCHEMATICS.map(
+      (sd) => getSchematicPrice(sd) / estimateEndlessScripPerClear(sd.tierDepth)
+    );
+    const ratioOk = clearRatios.every((r) => r >= 3 && r <= 4.5);
+    const sortedPrices = [...SCHEMATICS]
+      .sort((x, y) => x.tierDepth - y.tierDepth)
+      .map((sd) => getSchematicPrice(sd));
+    const monotonic = sortedPrices.every((p, i) => i === 0 || p >= sortedPrices[i - 1]);
+    const gateOk =
+      DEFAULT_DROP_MODULE_ARCHETYPES.every((id) => !SCHEMATIC_MODULE_IDS.has(id)) &&
+      SCHEMATICS.every((sd) => MODULE_BLUEPRINTS[sd.archetypeId] !== undefined);
+    results.push({
+      name: 'Endless Dark Schematics: 3–4.5 clears per schematic, prices rise with depth, unowned never drop',
+      passed: ratioOk && monotonic && gateOk,
+      detail: `Clears=[${Math.min(...clearRatios).toFixed(2)}–${Math.max(...clearRatios).toFixed(2)}] · D-5=${sortedPrices[0]} → D-${SCHEMATICS[SCHEMATICS.length - 1].tierDepth}=${sortedPrices[sortedPrices.length - 1]} Scrip · Gate=${gateOk}`,
     });
   }
 

@@ -44,6 +44,11 @@ import {
   WeaponItem,
 } from './types';
 import { getNewWaveModifierNamesForAct } from './waveModifiers';
+import {
+  getActiveSchematicModuleIds,
+  SCHEMATIC_MODULE_IDS,
+  SchematicProgress,
+} from './schematics';
 
 export type LootCategory = 'weapon' | 'module' | 'cube';
 
@@ -168,46 +173,29 @@ export interface ActConfig {
 }
 
 // ==================== TIGHT ACT-GATED ORDNANCE UNLOCKS ====================
-// Act 1: Rivet/Flak On-Kill core + half of unchosen plan combo (Arc Spark) & modifier (Homing Seeker).
-// Act 2: Other half of unchosen combo (Incendiary Flare) & modifier (Rapid Fire) + Sawtooth, On Hit, Fuse, Ricochet, Deadeye, Double Shot.
-// Act 3+: Full ordnance catalog unlocked.
+// The campaign (Acts 1–4) teaches the core lanes: physical, Fire and Lightning ordnance.
+// The Endless Dark arsenal (Ice and Acid families, Searchlight, Magneto-Snare, Delayed
+// Afterburner, Clockwork Escort) is gated behind Schematics (`schematics.ts`): it never
+// drops until the pilot owns the schematic, in any mode.
+// Act 1: Rivet/Flak/Arc On-Kill core. Act 2: Fire & Lightning openers, On Hit, Pulse Relay.
+// Act 3: zones, mines and armor answers. Act 4: the full campaign catalog.
 
 export const ACT_1_UNLOCKS = {
-  projectiles: [
-    'rivet_bolt',
-    'flak_canister',
-    'arc_spark',
-    'cable_bolas',
-    'hoarfrost_needle',
-    'vitriol_ampoule',
-  ],
+  projectiles: ['rivet_bolt', 'flak_canister', 'arc_spark'],
   triggers: ['on_kill_trigger'],
   modifiers: ['heavy_brass', 'piercing_nose', 'whisker_seeker', 'corkscrew_rifling'],
   multicasts: [] as string[],
 };
 
 export const ACT_2_NEW_UNLOCKS = {
-  projectiles: [
-    'incendiary_flare',
-    'sawtooth_disc',
-    'ball_lightning',
-    'clockwork_orbital',
-    'caustic_bellows',
-    'cryo_spire',
-  ],
+  projectiles: ['incendiary_flare', 'sawtooth_disc', 'ball_lightning'],
   triggers: ['on_hit_trigger', 'fuse_timer_trigger'],
-  modifiers: ['rapid_breech', 'ricochet_rim', 'deadeye_lens', 'vitriol_coating'],
+  modifiers: ['rapid_breech', 'ricochet_rim', 'deadeye_lens'],
   multicasts: ['twin_barrel', 'wingtip_pods'],
 };
 
 export const ACT_3_NEW_UNLOCKS = {
-  projectiles: [
-    'napalm_canister',
-    'clockwork_mine',
-    'magma_mortar',
-    'glacial_pincer',
-    'blight_wasp',
-  ],
+  projectiles: ['napalm_canister', 'clockwork_mine', 'magma_mortar'],
   triggers: ['on_expire_trigger', 'on_crit_trigger'],
   modifiers: [
     'heavy_drift',
@@ -215,23 +203,14 @@ export const ACT_3_NEW_UNLOCKS = {
     'thermal_overpressure',
     'thermite_jacket',
     'concussive_rivet',
-    'delayed_afterburner',
-    'brittle_primer',
   ],
   multicasts: ['tri_fan'],
 };
 
 export const ACT_4_NEW_UNLOCKS = {
-  projectiles: [
-    'gyro_glaive',
-    'magneto_snare',
-    'soul_shard_lance',
-    'dive_siren',
-    'carbon_beam',
-    'propwash_chaff',
-  ],
-  triggers: ['on_bounce_trigger', 'on_shatter_trigger'],
-  modifiers: ['splitting_fork', 'static_coil', 'alkahest_catalyst'],
+  projectiles: ['gyro_glaive', 'soul_shard_lance', 'dive_siren', 'propwash_chaff'],
+  triggers: ['on_bounce_trigger'],
+  modifiers: ['splitting_fork', 'static_coil'],
   multicasts: ['brass_nova'],
 };
 
@@ -258,12 +237,35 @@ const ACT_3_SET = new Set([
   ...ACT_3_NEW_UNLOCKS.multicasts,
 ]);
 
+/** Every module that is not gated behind a schematic (the full campaign catalog). */
+export const CAMPAIGN_MODULE_ARCHETYPES: readonly string[] = ALL_MODULE_ARCHETYPES.filter(
+  (id) => !SCHEMATIC_MODULE_IDS.has(id)
+);
+
+/**
+ * Campaign-unlocked modules for an Act (Act 4+ = the full campaign catalog). Never includes
+ * schematic modules; use `getAllowedModuleIdsForAct` to build an actual drop pool.
+ */
 export function getUnlockedModuleIdsForAct(actNumber: number): string[] {
   const act = Math.max(1, Math.floor(actNumber));
   if (act === 1) return Array.from(ACT_1_SET);
   if (act === 2) return Array.from(ACT_2_SET);
   if (act === 3) return Array.from(ACT_3_SET);
-  return [...ALL_MODULE_ARCHETYPES];
+  return [...CAMPAIGN_MODULE_ARCHETYPES];
+}
+
+/**
+ * The drop pool for an Act: its campaign unlocks plus every owned schematic module
+ * (the `isModuleInDropPool` gate). Every generator that picks module archetypes must use a pool
+ * built here (or pass none, which falls back to the campaign catalog in `catalog.ts`).
+ */
+export function getAllowedModuleIdsForAct(
+  actNumber: number,
+  schematics: SchematicProgress | null | undefined
+): string[] {
+  const base = getUnlockedModuleIdsForAct(actNumber);
+  const extra = getActiveSchematicModuleIds(schematics).filter((id) => !base.includes(id));
+  return [...base, ...extra];
 }
 
 export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
@@ -1925,7 +1927,7 @@ export function buildDevBTierKitForAct(
       createModuleItem('gyro_glaive', modRarity, false, gearLevel),
       createModuleItem('on_bounce_trigger', modRarity, false, gearLevel),
       createModuleItem('splitting_fork', modRarity, false, gearLevel),
-      createModuleItem('magneto_snare', modRarity, false, gearLevel),
+      createModuleItem('napalm_canister', modRarity, false, gearLevel),
       createModuleItem('brass_nova', modRarity, false, gearLevel)
     );
 
@@ -2064,7 +2066,7 @@ export function buildDevBTierKitForDarkDepth(depth: number): DevBTierKit {
   const cargo: ModuleItem[] = [
     createModuleItem('gyro_glaive', 'ace', false, gearLevel),
     createModuleItem('splitting_fork', 'ace', false, gearLevel),
-    createModuleItem('magneto_snare', 'ace', false, gearLevel),
+    createModuleItem('napalm_canister', 'ace', false, gearLevel),
     createModuleItem('brass_nova', 'ace', false, gearLevel),
     createModuleItem('tri_fan', 'ace', false, gearLevel),
   ];

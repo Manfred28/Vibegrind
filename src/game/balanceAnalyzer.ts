@@ -883,7 +883,6 @@ function evaluateNodeSwarm(
   // Special spatial geometry for experimental wide/instant archetypes:
   //  - beam: narrow vertical ray hits ~1.05 column cats + angled wall bounce sweeps
   //  - chaff: wide crescent sweeps ~2.0+ cats across lanes with pierce
-  //  - bolas: rotating steel-wire span adds extra adjacent cleave
   // See docs/decisions/0002-experimental-ordnance-and-maw-chassis-balance.md
   let pierceTargets: number;
   if (node.projectileType === 'beam') {
@@ -946,12 +945,6 @@ function evaluateNodeSwarm(
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 1 + node.pierce * 0.55);
   }
 
-  // Cable-Cutter Bolas: rotating wire width + Twin-Target Tether (28% shared dmg + snap burst on kill)
-  if (node.bolaHalfSpan > 0) {
-    const wireExtra = Math.min(0.55, Math.max(0, (node.bolaHalfSpan - 26) / 38));
-    const tetherSwarmBonus = node.pierce >= 1 ? 0.52 : 0;
-    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, pierceTargets + wireExtra + tetherSwarmBonus);
-  }
 
   // Radial airburst/blast splash calibrated to 60Hz swarm spacing (Sky-Mine 0.85x; Siren 0.72x; Flak 0.62x; Napalm/Mortar 0.48x)
   const isFlak = node.projectileType === 'flak';

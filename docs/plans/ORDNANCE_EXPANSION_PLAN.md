@@ -433,7 +433,13 @@ export function isModuleInDropPool(archetypeId, save): boolean; // the ONLY pool
 export function getSchematicPrice(def): number;
 ```
 
-**Tier table** (each phase adds its rows as its modules land):
+> **Shipped 2026-12-20 (decision record 0012), with two changes from this draft:**
+> 1. The tiers were seeded with existing modules rather than left empty: the Ice and Acid families plus Searchlight, Magneto-Snare, Delayed Afterburner and Clockwork Escort moved out of the campaign into D-5..D-45 (see `SCHEMATICS` in `src/game/schematics.ts`). The campaign keeps physical, Fire and Lightning ordnance. §5.3's "fold into campaign act tiers" is superseded for those 14 modules.
+> 2. Cable-Cutter Bolas was cut; saved Bolas items convert to Arc Spark on load.
+> 3. No module copy on acquisition, no shelving, and no duplicate Scrip refunds: a warrant pays an unowned substitute or nothing (decision record 0012). The `shelved`, copy and refund items below are superseded.
+> The rows below are where the Phase 3–5 archetypes go when they land (appended to the seeded tiers; D-50 is still empty). Veteran picks are tracked per schematic id (`seenSchematicIds`), not per tier depth.
+
+**Tier table for new archetypes** (each phase adds its rows as its modules land):
 
 | Depth | Schematics |
 |---|---|

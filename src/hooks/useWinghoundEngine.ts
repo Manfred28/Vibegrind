@@ -1,3 +1,4 @@
+import type { SchematicProgress } from '../game/schematics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MusicTrackId, soundEngine } from '../game/audio';
 import {
@@ -26,6 +27,7 @@ import {
 import { resolveBountyClearSpoils } from '../game/bountyRewards';
 import {
   buildFinalMawStageConfig,
+  getAllowedModuleIdsForAct,
   ENDLESS_DARK_MAX_STAGE,
   getStageById,
   getStageConfig,
@@ -153,6 +155,10 @@ export interface UseWinghoundEngineParams {
   ownedRelicIds: RelicId[];
   selectedStageId: string;
   clearedStageIds: string[];
+  /** Endless Dark Schematic ownership (drop pool gate for engine, Bazaar and bounty caches). */
+  schematics: SchematicProgress;
+  /** Pays an advertised warrant schematic, never an owned one; returns the id paid or null. */
+  awardSchematicReward: (advertisedId: string) => string | null;
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
   seenChatterIds: string[];
@@ -294,6 +300,8 @@ export function useWinghoundEngine({
   autoAimEnabled,
   radioChatterEnabled,
   experimentalMythics,
+  schematics,
+  awardSchematicReward,
   castPlan,
   equippedWeapon,
   openSlots,
@@ -403,6 +411,13 @@ export function useWinghoundEngine({
   markChatterSeenRef.current = markChatterSeen;
   const equippedWeaponRef = useRef(equippedWeapon);
   equippedWeaponRef.current = equippedWeapon;
+  const schematicsRef = useRef(schematics);
+  schematicsRef.current = schematics;
+  const awardSchematicRewardRef = useRef(awardSchematicReward);
+  awardSchematicRewardRef.current = awardSchematicReward;
+  useEffect(() => {
+    engineRef.current?.setSchematicProgress(schematics);
+  }, [schematics]);
   const experimentalMythicsRef = useRef(experimentalMythics);
   experimentalMythicsRef.current = experimentalMythics;
   const exceptionalDropQuippedRef = useRef(false);
@@ -958,6 +973,7 @@ export function useWinghoundEngine({
             mawBonuses: compiledMawBonusesRef.current,
             heistDoubled,
             contract: bountyRun.contract,
+            allowedModuleIds: getAllowedModuleIdsForAct(5, schematicsRef.current),
           });
           if (scriptedFirstOrb) {
             markFirstBountyOrbAwardedRef.current();
@@ -982,6 +998,11 @@ export function useWinghoundEngine({
           const slightedLine = slightedId ? getSlightedLine(slightedId) : undefined;
           // Phase 5: authored Case File step (progress, Scrip, Forge Note, debrief lines).
           const caseFile = recordCaseStepClearRef.current?.(bountyRun.contract, bountyRun.scaling.frontierLevel);
+          // Advertised Endless Dark Schematic (decision record 0012), paid once on clear.
+          const advertisedSchematic = bountyRun.contract.advertisedSchematic;
+          const paidSchematicId = advertisedSchematic
+            ? awardSchematicRewardRef.current(advertisedSchematic)
+            : null;
 
           // 4. Release & permanently commit all Escrow drops + Bounty Spoils + Orbs
           commitBountyEscrowRef.current(
@@ -1022,6 +1043,7 @@ export function useWinghoundEngine({
             cacheOrbs,
             scriptedFirstOrb,
             advertisedTools: advertisedTools.length > 0 ? advertisedTools : undefined,
+            schematicReward: paidSchematicId ? { schematicId: paidSchematicId } : undefined,
             standingGain: standingResult.gain,
             standingAfter: standingResult.standingAfter,
             rankUp:
@@ -1133,7 +1155,8 @@ export function useWinghoundEngine({
           stageIndex,
           areaLevel,
           compiledMawBonusesRef.current,
-          !freeBountyGrantedRef.current
+          !freeBountyGrantedRef.current,
+          schematicsRef.current
         );
         setBazaarSession(session);
         postRequisitionSlipRef.current(areaLevel);
@@ -1221,6 +1244,7 @@ export function useWinghoundEngine({
       showHitboxCore: visualSettings.showHitboxCore,
     });
     engine.setAutoAimEnabled(autoAimEnabled);
+    engine.setSchematicProgress(schematicsRef.current);
     engineRef.current = engine;
     return () => {
       engine.destroy();

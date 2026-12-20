@@ -94,6 +94,7 @@ export interface SettingsModalProps {
   onDevSpawnBounty: (variant: BountyVariant) => void;
   onDevGrantWrit?: () => void;
   onDevAddStanding?: () => void;
+  onDevUnlockAllSchematics?: () => void;
   /** Dev (Phase 5): post a Case File step (file + part). */
   onDevJumpCaseStep?: (fileId: CaseFileId, stepIndex: number) => void;
   /** Dev (Phase 5): close the four issuer files + Rook's arc (capstone testing). */
@@ -141,6 +142,7 @@ export function SettingsModal({
   onDevSpawnBounty,
   onDevGrantWrit,
   onDevAddStanding,
+  onDevUnlockAllSchematics,
   onDevJumpCaseStep,
   onDevCompleteCaseFiles,
   onDevServeCaseFinale,
@@ -1054,6 +1056,15 @@ export function SettingsModal({
                       className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#132018] hover:bg-[#1B2E22] border border-emerald-400/55 text-xs font-semibold text-emerald-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span>+20 Standing (all issuers)</span>
+                    </button>
+                  )}
+                  {onDevUnlockAllSchematics && (
+                    <button
+                      type="button"
+                      onClick={onDevUnlockAllSchematics}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#0B1622] hover:bg-[#12233A] border border-sky-400/55 text-xs font-semibold text-sky-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <span>Own all Schematics</span>
                     </button>
                   )}
                   <button

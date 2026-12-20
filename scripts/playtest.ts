@@ -1,4 +1,12 @@
 import fs from 'fs';
+import {
+  createAllOwnedSchematicProgress,
+  ENDLESS_SCRIP_PER_CLEAR_UNITS,
+  getSchematicPrice,
+  SCHEMATIC_PRICE_CLEARS,
+  SCHEMATICS,
+} from '../src/game/schematics';
+import { getCurrencyLevelScale, getItemSalvageValue } from '../src/game/bazaar';
 import path from 'path';
 import { evaluateBuildForAct, evaluateCastPlan } from '../src/game/balanceAnalyzer';
 import { BIOME_ACT_REGISTRY, DEFAULT_BIOME_ACT } from '../src/game/biomes';
@@ -11,6 +19,7 @@ import {
   getActConfig,
   getEndlessDarkStageConfig,
   getStageConfig,
+  getAllowedModuleIdsForAct,
   getUnlockedModuleIdsForAct,
   pickDropCategoryForBias,
   resolveModuleDroughtKind,
@@ -111,7 +120,7 @@ import {
 // ==================== CLI CONFIG & SEEDED PRNG ====================
 
 type GearPreset = 'act_matched_b' | 'ilvl1_carry' | 'undergeared_minus1';
-type PlaytestMode = 'campaign' | 'parity' | 'deep' | 'endless-audit' | 'bounty-audit';
+type PlaytestMode = 'campaign' | 'parity' | 'deep' | 'endless-audit' | 'bounty-audit' | 'scrip-audit';
 
 interface PlaytestCliOptions {
   mode: PlaytestMode;
@@ -214,7 +223,8 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
         val === 'parity' ||
         val === 'deep' ||
         val === 'endless-audit' ||
-        val === 'bounty-audit')
+        val === 'bounty-audit' ||
+        val === 'scrip-audit')
     ) {
       opts.mode = val;
     } else if (key === 'acts' && val) {
@@ -822,7 +832,11 @@ function simulateStage(
   const effectiveAttackLevel = overrides?.enemyAttackLevelOverride ?? effectiveAreaLevel;
 
   world.activeStage = stage;
-  world.allowedModuleIds = getUnlockedModuleIdsForAct(stage.isEndlessDark ? 4 : stage.actNumber);
+  // Endless Dark sims model a pilot who owns every schematic (upper bound on drop variety).
+  world.allowedModuleIds = getAllowedModuleIdsForAct(
+    stage.isEndlessDark ? 4 : stage.actNumber,
+    stage.isEndlessDark ? createAllOwnedSchematicProgress() : null
+  );
   world.biomeRegularKinds = biome.regularEnemyKinds;
   if (overrides?.bountyMutatorId) {
     world.activeBounty = {
@@ -3459,6 +3473,75 @@ function runDeepEndgameStressSuite(opts: PlaytestCliOptions): void {
   console.log(`[DeepPlaytest] Saved report: ${path.relative(process.cwd(), reportPath)}`);
 }
 
+// ==================== SCRIP PER CLEAR AUDIT (--mode=scrip-audit) ====================
+
+/**
+ * Measures Brass Scrip earned per Endless Dark depth clear (salvaging every collected drop at
+ * its sell value, plus the expected Gilded Baron purse) with the calibrated B-tier preset, and
+ * checks Schematic prices against it (decision record 0012). Reports income in units of the
+ * shared currency curve so `ENDLESS_SCRIP_PER_CLEAR_UNITS` can be read straight off the output.
+ */
+function runScripPerClearAudit(opts: PlaytestCliOptions): void {
+  const seeds = [42, 101, 202, 303, 404, 505, 606];
+  const depths = [5, 10, 15, 20, 25, 30, 35, 40, 45];
+  // The Baron appears at most once per stratum and never on a cleared stage: ~1 purse per
+  // 10 first clears, ~0 when farming. Budget 0.05 purses per clear.
+  const BARON_PURSES_PER_CLEAR = 0.05;
+  const BARON_PURSE_UNITS = 35;
+  const unitsAll: number[] = [];
+  console.log('\n=== SCRIP PER ENDLESS DARK CLEAR (B-tier preset · human_avg · salvage all collected drops) ===');
+  for (const depth of depths) {
+    const stage = getEndlessDarkStageConfig(depth);
+    const scale = getCurrencyLevelScale(stage.areaLevel);
+    const units: number[] = [];
+    let clears = 0;
+    for (const seed of seeds) {
+      const restore = installSeededRandom(seed);
+      try {
+        const rec = simulateStage(stage, opts, { customLoadout: buildDarkBTierLoadout(depth) });
+        if (rec.outcome !== 'clear') continue;
+        clears += 1;
+        let scrip = 0;
+        for (const d of rec.drops ?? []) {
+          if (!d.collected || d.kind === 'relic') continue;
+          scrip += getItemSalvageValue(d.itemLevel, d.rarity, d.kind);
+        }
+        units.push(scrip / scale + BARON_PURSES_PER_CLEAR * BARON_PURSE_UNITS);
+      } finally {
+        restore();
+      }
+    }
+    const med = units.length > 0 ? [...units].sort((a, b) => a - b)[Math.floor(units.length / 2)] : 0;
+    unitsAll.push(...units);
+    const schems = SCHEMATICS.filter((sd) => sd.tierDepth === depth);
+    const priceNote = schems
+      .map((sd) => {
+        const price = getSchematicPrice(sd);
+        const clearsNeeded = med > 0 ? price / (med * scale) : Infinity;
+        return `${sd.archetypeId} ${price} (${clearsNeeded.toFixed(2)} clears)`;
+      })
+      .join(' · ');
+    console.log(
+      `D-${depth}: clears ${clears}/${seeds.length} · median ${med.toFixed(0)} units (${Math.round(med * scale)} Scrip) · ${priceNote}`
+    );
+  }
+  const sorted = [...unitsAll].sort((a, b) => a - b);
+  const median = sorted.length > 0 ? sorted[Math.floor(sorted.length / 2)] : 0;
+  const impliedClears = (SCHEMATIC_PRICE_CLEARS * ENDLESS_SCRIP_PER_CLEAR_UNITS) / Math.max(1, median);
+  console.log(
+    `\nOverall median: ${median.toFixed(0)} units per clear (ENDLESS_SCRIP_PER_CLEAR_UNITS = ${ENDLESS_SCRIP_PER_CLEAR_UNITS}; implied clears per schematic = ${impliedClears.toFixed(2)})`
+  );
+  // Gate (decision record 0012): one schematic must cost 3–4.5 clears of measured income.
+  if (impliedClears < 3 || impliedClears > 4.5) {
+    console.log(
+      `FAIL: schematics cost ${impliedClears.toFixed(2)} clears (target 3–4.5). Set ENDLESS_SCRIP_PER_CLEAR_UNITS to ~${Math.round(median)}.`
+    );
+    process.exitCode = 1;
+  } else {
+    console.log('PASS: schematic prices within 3–4.5 clears of measured income.');
+  }
+}
+
 function runEndlessPresetAndStAudit(opts: PlaytestCliOptions): void {
   const seeds = [42, 101, 202, 303, 404];
   const presetDepths = [15, 25, 30, 35, 40, 45, 50];
@@ -4076,6 +4159,15 @@ function main(): void {
   if (opts.mode === 'deep') {
     try {
       runDeepEndgameStressSuite(opts);
+    } finally {
+      restoreRandom();
+    }
+    return;
+  }
+
+  if (opts.mode === 'scrip-audit') {
+    try {
+      runScripPerClearAudit(opts);
     } finally {
       restoreRandom();
     }

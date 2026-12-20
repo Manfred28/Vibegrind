@@ -1,3 +1,6 @@
+import { SchematicRewardNote } from './hangar/SchematicChip';
+import { getSchematicsForTier } from '../game/schematics';
+import { MODULE_BLUEPRINTS } from '../game/catalog';
 import { CaseFileDebriefNote } from './CaseFileDebriefNote';
 import type { CaseFileId } from '../game/caseFiles';
 import { StrongboxExtrasNote, WritStampNote } from './WritStampNote';
@@ -142,6 +145,7 @@ interface CampaignMapProps {
   onDevSpawnBounty: (variant: BountyVariant) => void;
   onDevGrantWrit?: () => void;
   onDevAddStanding?: () => void;
+  onDevUnlockAllSchematics?: () => void;
   /** Dev (Phase 5): post a Case File step (file + part). */
   onDevJumpCaseStep?: (fileId: CaseFileId, stepIndex: number) => void;
   /** Dev (Phase 5): close the four issuer files + Rook's arc (capstone testing). */
@@ -221,6 +225,7 @@ export function CampaignMap({
   onDevSpawnBounty,
   onDevGrantWrit,
   onDevAddStanding,
+  onDevUnlockAllSchematics,
   onDevJumpCaseStep,
   onDevCompleteCaseFiles,
   onDevServeCaseFinale,
@@ -695,6 +700,23 @@ export function CampaignMap({
                     <StrongboxExtrasNote outcome={bountyOutcome} />
                   </div>
                 ) : null}
+                {bountyOutcome?.schematicReward && (
+                  <div className="text-[11px] leading-snug">
+                    <SchematicRewardNote outcome={bountyOutcome} />
+                  </div>
+                )}
+                {isVictory &&
+                  stage.isEndlessDark &&
+                  stage.endlessDepth !== undefined &&
+                  getSchematicsForTier(stage.endlessDepth).length > 0 && (
+                    <div className="text-[11px] leading-snug text-sky-100">
+                      New schematics at the Drafting Table:{' '}
+                      {getSchematicsForTier(stage.endlessDepth)
+                        .map((sd) => MODULE_BLUEPRINTS[sd.archetypeId]?.name ?? sd.archetypeId)
+                        .join(', ')}
+                      .
+                    </div>
+                  )}
                 {stats.writStamp && stats.writStamp.rolled > 0 && (
                   <WritStampNote stamp={stats.writStamp} compact />
                 )}
@@ -1062,6 +1084,7 @@ export function CampaignMap({
           onDevSpawnBounty={onDevSpawnBounty}
           onDevGrantWrit={onDevGrantWrit}
           onDevAddStanding={onDevAddStanding}
+          onDevUnlockAllSchematics={onDevUnlockAllSchematics}
           onDevJumpCaseStep={onDevJumpCaseStep}
           onDevCompleteCaseFiles={onDevCompleteCaseFiles}
           onDevServeCaseFinale={onDevServeCaseFinale}

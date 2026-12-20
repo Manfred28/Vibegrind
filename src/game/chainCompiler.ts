@@ -257,7 +257,6 @@ function getProjectileRawFloor(projectileType: CastNode['projectileType']): numb
   if (projectileType === 'orbital') return 0.2;
   if (projectileType === 'ball_lightning') return 0.22;
   if (projectileType === 'beam') return 0.16;
-  if (projectileType === 'bolas') return 0.12;
   return 0.09;
 }
 
@@ -890,9 +889,6 @@ function buildNodeFromProjectile(
     ),
     forkCount: env.forkCount,
     forkDamageMult: env.forkDamageMult,
-    bolaHalfSpan: proj.bolaHalfSpan
-      ? Math.min(68, Math.round(proj.bolaHalfSpan * Math.sqrt(resolvedAoeMult)))
-      : 0,
     beamRange: proj.beamRange
       ? Math.min(1320, Math.round(proj.beamRange * Math.sqrt(env.lifetimeMult)))
       : 0,
@@ -1076,7 +1072,6 @@ function buildEmptyWeaponFallbackPrimer(
     armorShredMult: 0,
     forkCount: 0,
     forkDamageMult: 0,
-    bolaHalfSpan: 0,
     beamRange: 0,
     beamWidth: 0,
     orbitRadius: 0,
@@ -1524,7 +1519,6 @@ function formatNodeTree(node: CastNode): string {
   }
   if (node.wispCount > 0) tags.push(`Wisps ×${node.wispCount}`);
   if (node.forkCount > 0) tags.push(`Fork ×${node.forkCount}`);
-  if (node.bolaHalfSpan > 0) tags.push(`Wire ${node.bolaHalfSpan * 2}px`);
   if (node.beamRange > 0) tags.push(`Beam ${node.beamRange}px`);
   if (node.orbitRadius > 0) tags.push(`Orbit ×${node.orbitMaxActive}`);
   if (node.sirenDropDelay > 0) tags.push(`Drop ${node.sirenDropDelay.toFixed(2)}s`);

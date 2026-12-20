@@ -170,6 +170,17 @@ import {
   loadCampaignSave,
   saveCampaignState,
 } from './useSavedProgress';
+import {
+  claimSchematicWithVeteranPick,
+  createAllOwnedSchematicProgress,
+  createInitialSchematicProgress,
+  grantSchematic,
+  resolveSchematicPayout,
+  purchaseSchematic,
+  reconcileSchematicProgress,
+  sanitizeSchematicProgress,
+  SchematicProgress,
+} from '../game/schematics';
 
 export function resolveWeaponOpenSlots(
   currentWeapon: WeaponItem,
@@ -295,6 +306,7 @@ function buildFreshCampaignState(): CampaignSaveState {
     eternalLightProgress: createDefaultEternalLightProgress(),
     warrantBoard: createInitialWarrantBoard(),
     forgeProgress: createInitialForgeProgress(),
+    schematics: reconcileSchematicProgress(createInitialSchematicProgress(), []),
   };
 }
 
@@ -350,6 +362,10 @@ function normalizeInitialCampaignState(raw: CampaignSaveState): NormalizedCampai
     eternalLightProgress: sanitizeEternalLightProgress(raw.eternalLightProgress),
     warrantBoard: sanitizeWarrantBoard(raw.warrantBoard),
     forgeProgress: sanitizeForgeProgress(raw.forgeProgress),
+    schematics: reconcileSchematicProgress(
+      sanitizeSchematicProgress(raw.schematics),
+      raw.clearedStageIds ?? []
+    ),
   };
 }
 
@@ -416,6 +432,7 @@ export function useSortieLoadout() {
     eternalLightProgress,
     warrantBoard,
     forgeProgress,
+    schematics,
   } = campaign;
 
   const setHighestUnlockedAct = useFieldSetter('highestUnlockedAct');
@@ -447,6 +464,9 @@ export function useSortieLoadout() {
   const setEternalLightProgress = useFieldSetter('eternalLightProgress');
   const setWarrantBoard = useFieldSetter('warrantBoard');
   const setForgeProgress = useFieldSetter('forgeProgress');
+  const setSchematics = useFieldSetter('schematics');
+  const schematicsRef = useRef(schematics);
+  schematicsRef.current = schematics;
   // Latest Warrant Board for synchronous read-modify-write from engine callbacks.
   const warrantBoardRef = useRef(warrantBoard);
   warrantBoardRef.current = warrantBoard;
@@ -2046,6 +2066,24 @@ export function useSortieLoadout() {
     [caseContext, warrantBoard]
   );
 
+
+  /**
+   * Schematic advertising inputs for a writ roll: ownership plus every schematic already promised
+   * by an active contract or another pending writ (so one schematic is never advertised twice).
+   */
+  const getWritSchematicParams = useCallback(
+    (skipWritId?: string) => {
+      const exclude = new Set<string>();
+      for (const c of activeBounties) if (c.advertisedSchematic) exclude.add(c.advertisedSchematic);
+      for (const w of warrantBoardRef.current.pendingWrits) {
+        if (w.id === skipWritId) continue;
+        for (const o of w.offers) if (o.advertisedSchematic) exclude.add(o.advertisedSchematic);
+      }
+      return { progress: schematicsRef.current, exclude: Array.from(exclude) };
+    },
+    [activeBounties]
+  );
+
   const unsealSealedWrit = useCallback((): {
     ok: boolean;
     message?: string;
@@ -2056,6 +2094,7 @@ export function useSortieLoadout() {
       activeBounties,
       pillarStageIds,
       excludeFactionIds: pendingCaseFactionIds,
+      schematics: getWritSchematicParams(),
     });
     if (!res.ok) {
       return {
@@ -2076,7 +2115,7 @@ export function useSortieLoadout() {
       rookTip: Boolean(res.rookTip),
     });
     return { ok: true, rookTip: res.rookTip };
-  }, [activeBounties, clearedStageIds, commitWarrantBoard, pendingCaseFactionIds, pillarStageIds]);
+  }, [activeBounties, clearedStageIds, commitWarrantBoard, getWritSchematicParams, pendingCaseFactionIds, pillarStageIds]);
 
   const acceptWarrantOffer = useCallback(
     (
@@ -2150,6 +2189,7 @@ export function useSortieLoadout() {
         activeBounties,
         pillarStageIds,
         excludeFactionIds: pendingCaseFactionIds,
+        schematics: getWritSchematicParams(writId),
       });
       if (!res.ok) {
         return {
@@ -2162,7 +2202,7 @@ export function useSortieLoadout() {
       soundEngine.playCoinClink();
       return { ok: true };
     },
-    [activeBounties, brassScrip, clearedStageIds, commitWarrantBoard, pendingCaseFactionIds, pillarStageIds, warrantFrontierLevel]
+    [activeBounties, brassScrip, clearedStageIds, commitWarrantBoard, getWritSchematicParams, pendingCaseFactionIds, pillarStageIds, warrantFrontierLevel]
   );
 
   /** Treasury R3 Requisition: spend the slip from the last Endless Dark Bazaar visit. */
@@ -2392,6 +2432,70 @@ export function useSortieLoadout() {
   );
 
   const markCampaignSaved = useCallback(() => setHasSavedCampaign(true), []);
+
+  // ==================== ENDLESS DARK SCHEMATICS (decision record 0012) ====================
+  const commitSchematics = useCallback(
+    (next: SchematicProgress) => {
+      schematicsRef.current = next;
+      setSchematics(next);
+      setHasSavedCampaign(true);
+    },
+    [setSchematics]
+  );
+
+  const buySchematic = useCallback(
+    (schematicId: string): { ok: boolean; reason?: string } => {
+      const res = purchaseSchematic(schematicsRef.current, schematicId, brassScrip, clearedStageIds);
+      if (!res.ok) return { ok: false, reason: res.reason };
+      setBrassScrip((prev) => Math.max(0, prev - res.scripSpent));
+      commitSchematics(res.progress);
+      return { ok: true };
+    },
+    [brassScrip, clearedStageIds, commitSchematics, setBrassScrip]
+  );
+
+  const claimSchematic = useCallback(
+    (schematicId: string): { ok: boolean; reason?: string } => {
+      const res = claimSchematicWithVeteranPick(schematicsRef.current, schematicId, clearedStageIds);
+      if (!res.ok) return { ok: false, reason: res.reason };
+      commitSchematics(res.progress);
+      return { ok: true };
+    },
+    [clearedStageIds, commitSchematics]
+  );
+
+  /**
+   * Warrant payout (tier locks ignored: early access). Never pays a schematic the pilot already
+   * owns: if the advertised one was bought or claimed meanwhile, another unowned schematic is
+   * paid instead (skipping ones promised by other contracts or pending writs); once every
+   * reachable schematic is owned, the contract pays no schematic. Returns the id paid, or null.
+   */
+  const awardSchematicReward = useCallback(
+    (advertisedId: string): string | null => {
+      const promised = new Set<string>();
+      for (const c of activeBounties) {
+        if (c.advertisedSchematic && c.advertisedSchematic !== advertisedId) promised.add(c.advertisedSchematic);
+      }
+      for (const w of warrantBoardRef.current.pendingWrits) {
+        for (const o of w.offers) if (o.advertisedSchematic) promised.add(o.advertisedSchematic);
+      }
+      const payId = resolveSchematicPayout(
+        schematicsRef.current,
+        advertisedId,
+        clearedStageIds,
+        Array.from(promised)
+      );
+      if (!payId) return null;
+      commitSchematics(grantSchematic(schematicsRef.current, payId).progress);
+      return payId;
+    },
+    [activeBounties, clearedStageIds, commitSchematics]
+  );
+
+  /** Dev tool: owns every schematic. */
+  const devUnlockAllSchematics = useCallback(() => {
+    commitSchematics(createAllOwnedSchematicProgress());
+  }, [commitSchematics]);
   const forgeActions = useForgeActions({
     craftOrbs,
     brassScrip,
@@ -2705,6 +2809,11 @@ export function useSortieLoadout() {
   );
 
   return {
+    schematics,
+    buySchematic,
+    claimSchematic,
+    awardSchematicReward,
+    devUnlockAllSchematics,
     // Campaign state
     hasSavedCampaign,
     highestUnlockedAct,

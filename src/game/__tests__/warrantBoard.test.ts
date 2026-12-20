@@ -482,7 +482,7 @@ describe('save v5 migration', () => {
     const migrated = migrateCampaignSave(v4);
     expect(migrated).not.toBeNull();
     expect(migrated!.version).toBe(CAMPAIGN_SAVE_VERSION);
-    expect(CAMPAIGN_SAVE_VERSION).toBe(5);
+    expect(CAMPAIGN_SAVE_VERSION).toBe(6);
     const c = migrated!.activeBounties![0];
     expect(c.factionId).toBe('underwriters');
     expect(c.markName).toBeTruthy();

@@ -52,8 +52,6 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push(
         `${clearPct}% Clear ≤${mod.chaffClearCap} Shots (+${Math.round((mod.chaffDamagePerClear ?? 0.22) * 100)}%)`
       );
-    } else if (mod.bolaHalfSpan && mod.bolaHalfSpan > 0) {
-      coreLines.push('Wire Cleave');
     } else if (mod.spireRadius && mod.spireRadius > 0) {
       coreLines.push(`Frost Pylon (${mod.spireRadius}px · Max 2)`);
     } else if (mod.pincerArcSpanPx && mod.pincerArcSpanPx > 0) {
