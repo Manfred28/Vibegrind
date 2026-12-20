@@ -23,6 +23,7 @@
     "playtest:parity": "tsx scripts/playtest.ts --mode=parity",
     "playtest:deep": "tsx scripts/playtest.ts --mode=deep",
     "bounty-audit": "tsx scripts/playtest.ts --mode=bounty-audit",
+    "scrip-audit": "tsx scripts/playtest.ts --mode=scrip-audit",
     "lint:types": "tsc --noEmit"
   },
   "dependencies": {

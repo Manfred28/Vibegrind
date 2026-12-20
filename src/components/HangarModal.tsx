@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, CheckCircle2, Hammer, Lock, Rocket, Sparkles } from 'lucide-react';
+import { DraftingTable, type DraftingTableBindings } from './hangar/DraftingTable';
+import { ArrowLeft, ArrowRight, CheckCircle2, Hammer, Lock, Rocket, ScrollText, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { evaluateBuildForAct } from '../game/balanceAnalyzer';
 import { compileCastPlan } from '../game/chainCompiler';
@@ -120,6 +121,8 @@ interface HangarModalProps {
     slotIndex: number
   ) => { ok: boolean; message: string };
   forgeV2?: ForgeV2Bindings;
+  /** Endless Dark Schematic shop (Drafting Table bay); omitted = tab hidden. */
+  drafting?: DraftingTableBindings;
   onApplyCraftOrbToModule?: (
     orbId: CraftOrbId,
     moduleId: string,
@@ -198,6 +201,7 @@ export function HangarModal({
   onApplyCraftOrbToLockedSlot,
   onApplyCraftOrbToModule,
   forgeV2,
+  drafting,
   onApplyCraftOrbLockUpgrade,
   onApplyCraftOrbToCube,
   showExtraDetails = false,
@@ -211,7 +215,12 @@ export function HangarModal({
     relicCargo.length > 0 ||
     equippedRelics.some(Boolean);
 
-  const [activeBay, setActiveBay] = useState<'ordnance' | 'defense' | 'forge'>(
+  // Drafting Table: shown once the Endless Dark is open or any schematic is on file.
+  const isDraftingVisible = Boolean(
+    drafting &&
+      (drafting.clearedStageIds.includes('act4-4') || drafting.progress.owned.length > 0)
+  );
+  const [activeBay, setActiveBay] = useState<'ordnance' | 'defense' | 'forge' | 'drafting'>(
     'ordnance'
   );
   const [focusForgeRelicId, setFocusForgeRelicId] = useState<string | null>(null);
@@ -283,8 +292,9 @@ export function HangarModal({
     }
   }, [activeBay, equippedWeapon.id, inspectedWeaponId, weapons]);
 
-  const handleSwitchBay = (nextBay: 'ordnance' | 'defense' | 'forge') => {
+  const handleSwitchBay = (nextBay: 'ordnance' | 'defense' | 'forge' | 'drafting') => {
     if (nextBay === 'forge' && !isForgeVisible) return;
+    if (nextBay === 'drafting' && !isDraftingVisible) return;
     if (nextBay === 'defense' && !seenSpotlights.includes('hangar_defense_tab')) {
       onDismissSpotlight?.('hangar_defense_tab', false);
     }
@@ -787,7 +797,9 @@ export function HangarModal({
       ? 'Ordnance & Barrel Rigging'
       : activeBay === 'defense'
         ? 'Airframe Bulkhead Bay'
-        : 'Brass Anvil & Forge Corner';
+        : activeBay === 'drafting'
+          ? 'Drafting Table · Endless Dark Schematics'
+          : 'Brass Anvil & Forge Corner';
 
   return (
     <div
@@ -992,6 +1004,29 @@ export function HangarModal({
                   )}
                 </button>
               )}
+              {isDraftingVisible && (
+                <button
+                  type="button"
+                  onClick={() => handleSwitchBay('drafting')}
+                  className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    activeBay === 'drafting'
+                      ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
+                      : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
+                  }`}
+                >
+                  <ScrollText className="w-3.5 h-3.5 shrink-0" />
+                  <span>Drafting</span>
+                  {drafting && drafting.progress.veteranPicks > 0 && (
+                    <span
+                      className={`text-[10px] font-mono-tabular ${
+                        activeBay === 'drafting' ? 'text-[#160E05]/80' : 'text-amber-300'
+                      }`}
+                    >
+                      ({drafting.progress.veteranPicks})
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
 
             {/* Desktop Primary CTA */}
@@ -1041,7 +1076,9 @@ export function HangarModal({
             onPoke={() => sayBarnaby('poke')}
           />
 
-          {isForgeVisible && activeBay === 'forge' ? (
+          {isDraftingVisible && drafting && activeBay === 'drafting' ? (
+            <DraftingTable readOnly={readOnly} {...drafting} />
+          ) : isForgeVisible && activeBay === 'forge' ? (
             <ForgeWorkbench
               readOnly={readOnly}
               craftOrbs={craftOrbs}

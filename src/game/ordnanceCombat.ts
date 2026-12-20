@@ -12,7 +12,6 @@ import {
   GRID_ROWS,
   hasActiveBountyMutator,
   MAX_ACTIVE_MINES,
-  MAX_BOLA_TETHERS,
   MAX_FIRE_ZONES,
   MAX_SIREN_DROPS,
   MAX_SPAWNS_PER_FRAME,
@@ -30,7 +29,6 @@ import {
   spawnExplosionParticles,
   spawnFireZone,
   spawnFloatingText,
-  spawnOrRefreshBolaTether,
   spawnParticle,
   spawnPlayerBeam,
   spawnVortexZone,
@@ -2082,7 +2080,6 @@ export function emitCastNode(
     slot.bounceTriggersUsed = 0;
 
     // Experimental projectile & modifier runtime fields
-    slot.bolaHalfSpan = node.bolaHalfSpan;
     slot.spinAngle = angle + Math.PI * 0.5;
     slot.orbitRadius = node.orbitRadius;
     slot.orbitAngularSpeed = node.orbitAngularSpeed;
@@ -2574,7 +2571,6 @@ function spawnForkChildren(
     slot.wispDamageMult = 0;
     slot.armorShredMult = b.armorShredMult;
     slot.bounceTriggersUsed = 0;
-    slot.bolaHalfSpan = b.bolaHalfSpan > 0 ? Math.round(b.bolaHalfSpan * 0.78) : 0;
     slot.spinAngle = childAngle + Math.PI * 0.5;
     slot.concussiveVulnBonus = b.concussiveVulnBonus;
     slot.staticChainJumps = Math.max(0, b.staticChainJumps - 1);
@@ -3405,25 +3401,6 @@ function applyBulletHit(
     true,
     armorBonusMult
   );
-  if (!b.isShrapnel && hitDamage > 0) {
-    // Cable-Cutter Bolas Twin-Target Tether: echo shared direct damage across any taut steel wire!
-    for (let ti = 0; ti < MAX_BOLA_TETHERS; ti += 1) {
-      const tether = world.bolaTethers[ti];
-      if (!tether.active) continue;
-      let partnerId = -1;
-      if (tether.enemyAId === e.id) partnerId = tether.enemyBId;
-      else if (tether.enemyBId === e.id) partnerId = tether.enemyAId;
-      if (partnerId === -1) continue;
-      const partner = world.enemies.find((u) => u.id === partnerId && u.hp > 0);
-      if (!partner) continue;
-      const shared = Math.max(1, Math.round(hitDamage * tether.sharePct));
-      dealEnemyDamage(world, partner, shared, 'bolas', tether.depth, 'secondary', false, 1);
-      partner.hitFlash = Math.max(partner.hitFlash, 0.06);
-      if (partner.hp <= 0) {
-        onEnemyDeath(partner);
-      }
-    }
-  }
   e.hitFlash = isCrit ? 0.11 : 0.08;
   soundEngine.playHit();
 
@@ -4574,11 +4551,6 @@ export function updatePlayerBullets(
       spawnExplosionParticles(world, b.x, b.y, '#FB923C', 5);
     }
 
-    // Cable-Cutter Bolas continuous spin
-    if (b.bolaHalfSpan > 0) {
-      b.spinAngle += dt * 11.5;
-    }
-
     // Check rhythmic Pulse Relay (onTimer) triggers mid-flight (up to maxPulses per shot)
     tickBulletPulseTriggers(world, b, dt, onEnemyDeath, 26, true);
 
@@ -5102,46 +5074,7 @@ export function updatePlayerBullets(
 
     let consumed = false;
 
-    if (b.bolaHalfSpan > 0) {
-      // Cable-Cutter Bolas: spinning twin-weight wire segment collision across full span!
-      const cosS = Math.cos(b.spinAngle) * b.bolaHalfSpan;
-      const sinS = Math.sin(b.spinAngle) * b.bolaHalfSpan;
-      const x1 = b.x - cosS;
-      const y1 = b.y - sinS;
-      const x2 = b.x + cosS;
-      const y2 = b.y + sinS;
-
-      for (let ei = 0; ei < world.enemies.length; ei += 1) {
-        const e = world.enemies[ei];
-        if (e.hp <= 0 || e.id === b.lastHitEnemyId || b.hitEnemyIds.includes(e.id)) continue;
-        const hitR = e.radius + 5.5;
-        if (pointToSegmentDistSq(e.x, e.y, x1, y1, x2, y2) <= hitR * hitR) {
-          b.lastHitEnemyId = e.id;
-          b.hitEnemyIds.push(e.id);
-          applyBulletHit(world, b, e, onEnemyDeath);
-          if (b.hitEnemyIds.length >= 2) {
-            const prevId = b.hitEnemyIds[b.hitEnemyIds.length - 2];
-            spawnOrRefreshBolaTether(
-              world,
-              prevId,
-              e.id,
-              1.8,
-              0.28,
-              Math.max(4, Math.round(b.damage * 0.65)),
-              b.depth
-            );
-          }
-          if (b.pierce > 0) {
-            b.pierce -= 1;
-            b.piercesCompleted += 1;
-            b.homingTurnUsedRad = 0;
-          } else {
-            consumed = true;
-            break;
-          }
-        }
-      }
-    } else if (b.chaffClearCap > 0 || b.bellowsMaxRadius > 0) {
+    if (b.chaffClearCap > 0 || b.bellowsMaxRadius > 0) {
       // Propwash Chaff Wave & expanding Caustic Bellows: wide sweep check across enemy list (can cross grid boundaries)
       for (let ei = 0; ei < world.enemies.length; ei += 1) {
         const e = world.enemies[ei];
@@ -5928,39 +5861,6 @@ export function updateFireZonesAndStatus(
             onEnemyDeath(e);
           }
         }
-      }
-    }
-  }
-
-  // Cable-Cutter Bolas Twin-Target Tethers: decay timer and trigger Snap Burst if one bound target falls
-  for (let ti = 0; ti < MAX_BOLA_TETHERS; ti += 1) {
-    const t = world.bolaTethers[ti];
-    if (!t.active) continue;
-    t.timer -= dt;
-    if (t.timer <= 0) {
-      t.active = false;
-      continue;
-    }
-    let enemyA: EnemyUnit | undefined;
-    let enemyB: EnemyUnit | undefined;
-    for (let ei = 0; ei < world.enemies.length; ei += 1) {
-      const u = world.enemies[ei];
-      if (u.id === t.enemyAId) enemyA = u;
-      else if (u.id === t.enemyBId) enemyB = u;
-    }
-    const aAlive = Boolean(enemyA && enemyA.hp > 0);
-    const bAlive = Boolean(enemyB && enemyB.hp > 0);
-    if (aAlive && bAlive) continue;
-    // One or both fell — snap the wire!
-    t.active = false;
-    const survivor = aAlive ? enemyA : bAlive ? enemyB : undefined;
-    if (survivor && t.snapDamage > 0) {
-      dealEnemyDamage(world, survivor, t.snapDamage, 'bolas', t.depth, 'secondary', false, 1.25);
-      survivor.hitFlash = Math.max(survivor.hitFlash, 0.12);
-      spawnBlastRing(world, survivor.x, survivor.y, Math.max(22, survivor.radius + 10), '#7DD3FC', false);
-      spawnExplosionParticles(world, survivor.x, survivor.y, '#FDE68A', 5);
-      if (survivor.hp <= 0) {
-        onEnemyDeath(survivor);
       }
     }
   }

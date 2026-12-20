@@ -30,7 +30,6 @@ export function renderLootDrops(
     vortex: '#0EA5E9',
     mortar: '#EA580C',
     soul_lance: '#FB7185',
-    bolas: '#CBD5E1',
     beam: '#FEF08A',
     orbital: '#FBBF24',
     siren: '#F43F5E',

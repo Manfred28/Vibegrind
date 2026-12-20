@@ -65,7 +65,6 @@ describe('bullet defaults & fuse behavior registry', () => {
     dirty.corrosiveStacksOnHit = 2;
     dirty.bellowsMaxRadius = 64;
     dirty.waspCorrodedBonusPerStack = 0.14;
-    dirty.bolaHalfSpan = 28;
     dirty.orbitDetached = true;
     dirty.afterburnerIgnited = true;
     dirty.isMythicGhost = true;

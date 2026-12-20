@@ -1,3 +1,4 @@
+import { getSchematicById } from './schematics';
 import { getStageById } from './campaign';
 import { parseEternalLightStageId } from './eternalLight';
 import {
@@ -965,6 +966,7 @@ export function sanitizeBountyContracts(
       | 'factionId'
       | 'markName'
       | 'advertisedTools'
+      | 'advertisedSchematic'
       | 'caseStepId'
       | 'offerLine'
       | 'contested'
@@ -985,6 +987,7 @@ export function sanitizeBountyContracts(
       factionId?: unknown;
       markName?: unknown;
       advertisedTools?: unknown;
+      advertisedSchematic?: unknown;
       caseStepId?: unknown;
       offerLine?: unknown;
       contested?: unknown;
@@ -1084,6 +1087,7 @@ function sanitizeShortLine(raw: unknown): string | undefined {
 function sanitizeContractV2Fields(
   c: {
     advertisedTools?: unknown;
+    advertisedSchematic?: unknown;
     caseStepId?: unknown;
     offerLine?: unknown;
     contested?: unknown;
@@ -1095,6 +1099,9 @@ function sanitizeContractV2Fields(
   const out: Partial<BountyContract> = {};
   const tools = sanitizeToolList(c.advertisedTools);
   if (tools) out.advertisedTools = tools;
+  if (typeof c.advertisedSchematic === 'string' && getSchematicById(c.advertisedSchematic)) {
+    out.advertisedSchematic = c.advertisedSchematic;
+  }
   if (typeof c.caseStepId === 'string' && c.caseStepId.length > 0) {
     out.caseStepId = c.caseStepId.slice(0, 64);
   }

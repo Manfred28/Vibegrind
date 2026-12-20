@@ -1,3 +1,4 @@
+import { SchematicChip } from './hangar/SchematicChip';
 import { BookOpen, Flame, FolderOpen, Lock, MailOpen, Navigation, RefreshCw, Scale, Shuffle, Stamp, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -75,6 +76,8 @@ export interface WarrantBoardModalProps {
   /** Case Files (Phase 5): one view per file (posted steps become free pinned offers). */
   caseFileViews?: readonly CaseFileView[];
   onAcceptCaseStep?: (stepId: string, secondaryMutatorId?: BountyMutatorId) => { ok: boolean; message?: string };
+  /** Owned Endless Dark Schematic ids (marks advertised schematics the pilot already owns). */
+  ownedSchematicIds?: readonly string[];
 }
 
 interface Feedback {
@@ -129,6 +132,7 @@ function StandingBar({ standing, accentHex }: { standing: number; accentHex: str
  * Scrolls as one column on phones (~844×390) and splits into two columns from `lg`.
  */
 export function WarrantBoardModal({
+  ownedSchematicIds = [],
   board,
   activeBounties,
   maxActiveBounties,
@@ -318,6 +322,12 @@ export function WarrantBoardModal({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-[10.5px] text-[#A8977A]">Pays:</span>
           <ToolChips tools={offer.advertisedTools ?? []} />
+          {offer.advertisedSchematic && (
+            <SchematicChip
+              schematicId={offer.advertisedSchematic}
+              owned={ownedSchematicIds.includes(offer.advertisedSchematic)}
+            />
+          )}
           {renderExtras(offer.stageId)}
           {renderStandingGain(offer)}
         </div>
@@ -740,6 +750,12 @@ export function WarrantBoardModal({
                                 <ToolChips tools={c.advertisedTools} size="w-3.5 h-3.5" />
                               ) : (
                                 <span className="text-[10.5px] text-[#A8977A]">Legacy writ: random tool payout</span>
+                              )}
+                              {c.advertisedSchematic && (
+                                <SchematicChip
+                                  schematicId={c.advertisedSchematic}
+                                  owned={ownedSchematicIds.includes(c.advertisedSchematic)}
+                                />
                               )}
                               {authored ? (
                                 <span className="text-[10.5px] font-mono-tabular text-amber-100 px-1.5 py-0.5 rounded border border-amber-300/50 bg-amber-500/10">

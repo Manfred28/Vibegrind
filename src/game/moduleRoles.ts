@@ -195,14 +195,6 @@ export const MODULE_ROLES: Record<string, ModuleRole> = {
   },
 
   // ==================== PROJECTILES (GRADUATING & PHASE 1) ====================
-  cable_bolas: {
-    archetypeId: 'cable_bolas',
-    role: 'specialist',
-    strongIn: ['boss_adds', 'pack_front'],
-    weakIn: ['boss', 'snipers'],
-    identity: 'Tethers pairs of nearby enemies together, shearing between linked targets.',
-    lever: 'Target-count dependency (2+ foes) · geometry cost',
-  },
   clockwork_orbital: {
     archetypeId: 'clockwork_orbital',
     role: 'specialist',

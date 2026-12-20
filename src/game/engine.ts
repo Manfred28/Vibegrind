@@ -1,3 +1,4 @@
+import type { SchematicProgress } from './schematics';
 import { soundEngine } from './audio';
 import { getBaronKillPurse } from './bazaar';
 import { BIOME_ACT_REGISTRY, BiomeActConfig, DEFAULT_BIOME_ACT } from './biomes';
@@ -21,7 +22,7 @@ import {
   buildFinalMawStageConfig,
   getEndlessDarkStratum,
   getStageConfig,
-  getUnlockedModuleIdsForAct,
+  getAllowedModuleIdsForAct,
   pickDropCategoryForBias,
   StageConfig,
 } from './campaign';
@@ -405,6 +406,13 @@ export class WinghoundEngine {
     return this.world.activeBounty?.secondaryMutatorId ?? null;
   }
 
+  /** Pilot's schematic ownership; feeds the per-stage module drop pool. */
+  private schematicProgress: SchematicProgress | null = null;
+
+  public setSchematicProgress(progress: SchematicProgress | null): void {
+    this.schematicProgress = progress;
+  }
+
   public startStage(
     stage: StageConfig,
     plan: CastPlan,
@@ -448,9 +456,12 @@ export class WinghoundEngine {
     w.activeStageAlreadyCleared = Boolean(options?.stageAlreadyCleared);
     w.experimentalMythics = Boolean(options?.experimentalMythics);
     // Bounties unlock the full endgame module pool so Act 1-3 Bounty drops stay exciting
-    w.allowedModuleIds = options?.activeBounty
-      ? getUnlockedModuleIdsForAct(5)
-      : getUnlockedModuleIdsForAct(stage.actNumber);
+    // Campaign unlocks for the Act (Bounties: the full campaign catalog) plus owned, unshelved
+    // Endless Dark Schematics. Unowned schematic modules never drop (schematics.ts).
+    w.allowedModuleIds = getAllowedModuleIdsForAct(
+      options?.activeBounty ? 5 : stage.actNumber,
+      this.schematicProgress
+    );
     w.biomeRegularKinds = this.biome.regularEnemyKinds;
     w.totalStageWaves = stage.totalWaves;
     if (baronHistory) {

@@ -1,3 +1,4 @@
+import { getBountySchematicCandidates, type SchematicProgress } from './schematics';
 /**
  * Warrant Board: Sealed Writs, offers, Standing, Contested Claims and Faction Counters
  * (BOUNTY_FORGE_WORKSHOP.md §3.2, §4, §7). Phase 2.
@@ -405,6 +406,45 @@ export interface RollOffersParams {
    * offered on its own, so writs skip them (keeping at least 2 offers on a writ).
    */
   excludeFactionIds?: readonly FactionId[];
+  /**
+   * Endless Dark Schematics (decision record 0012). When present, an offer on an Endless Dark,
+   * Final Maw or Eternal Light stage may advertise one schematic (max 1 per writ). `exclude`
+   * lists schematics already advertised on active contracts or other pending writs.
+   */
+  schematics?: { progress: SchematicProgress; exclude?: readonly string[] };
+}
+
+/** Chance that an eligible writ offers a schematic on one of its endgame contracts. */
+export const SCHEMATIC_OFFER_CHANCE = 0.2;
+
+/** Whether a contract stage may carry an advertised schematic (Endless Dark, Maw, Spire). */
+export function isSchematicRewardStage(stageId: string): boolean {
+  return stageId.startsWith('dark-') || getBountyPillarForStageId(stageId) !== 'dark';
+}
+
+/**
+ * Post-pass on a rolled writ: with `SCHEMATIC_OFFER_CHANCE` per eligible offer (max one per
+ * writ), advertise an unowned schematic from an open tier or the next locked tier. Runs after
+ * every other roll so seeded writ rolls without `schematics` are unchanged.
+ */
+function applySchematicAdvertising(
+  offers: BountyContract[],
+  params: RollOffersParams,
+  rng: () => number
+): void {
+  if (!params.schematics) return;
+  for (const offer of offers) {
+    if (offer.caseStepId || !isSchematicRewardStage(offer.stageId)) continue;
+    if (rng() >= SCHEMATIC_OFFER_CHANCE) continue;
+    const candidates = getBountySchematicCandidates(
+      params.schematics.progress,
+      params.clearedStageIds,
+      params.schematics.exclude ?? []
+    );
+    if (candidates.length === 0) return;
+    offer.advertisedSchematic = candidates[Math.floor(rng() * candidates.length)].id;
+    return;
+  }
 }
 
 /** Rook's Tips (§5.3a): after his arc, every Nth unsealed writ gets an extra offer. */
@@ -547,6 +587,7 @@ export function rollWritOffers(
     }
   }
 
+  applySchematicAdvertising(offers, params, rng);
   return { offers, winbackApplied, contested };
 }
 

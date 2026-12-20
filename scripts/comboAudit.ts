@@ -774,7 +774,6 @@ function getExperimentalBenchmarkSpecs(): ExperimentalBenchmarkSpec[] {
     { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'STD: Flak Canister (FLK)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'flak_canister'] },
     { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'STD: Soul-Shard Lance (SOL)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'soul_lance'] },
     { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'P1: Ball Lightning (BLT)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'ball_lightning'] },
-    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'GRAD: Cable-Cutter Bolas (BOL)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'cable_bolas'] },
     { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'GRAD: Clockwork Escort (ORB)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'clockwork_orbital'] },
     { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'P1: Hoarfrost Needle (ICE)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'hoarfrost_needle'] },
     { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'P1: Cryo-Spire Pylon (SPR)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'cryo_spire'] },
@@ -791,7 +790,6 @@ function getExperimentalBenchmarkSpecs(): ExperimentalBenchmarkSpec[] {
     { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'STD: Magneto-Snare (VTX)', isExperimental: false, moduleIds: ['tri_fan', 'wingtip_pods', 'magneto_snare', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
     { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'STD: Flak Canister (FLK)', isExperimental: false, moduleIds: ['tri_fan', 'wingtip_pods', 'flak_canister', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
     { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Propwash Chaff Wave (CHF)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'propwash_chaff', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
-    { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Cable-Cutter Bolas (BOL)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'cable_bolas', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
     { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Carbon-Arc Searchlight (RAY)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'carbon_beam', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
     { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Hoarfrost Needle (ICE)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'hoarfrost_needle', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
     { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Vitriol Ampoule (VTR)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'vitriol_ampoule', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
@@ -824,7 +822,6 @@ function getExperimentalBenchmarkSpecs(): ExperimentalBenchmarkSpec[] {
     { group: 'Playtest v1.16.0 Signature Builds', label: 'Cryo Stress: 3x+2x+RIM+ICE (DR CC)', isExperimental: true, moduleIds: ['tri_fan', 'twin_barrel', 'brittle_primer', 'hoarfrost_needle'] },
     { group: 'Playtest v1.16.0 Signature Builds', label: 'Volt: 3x+CRT+STC+BLT->HIT->ARC', isExperimental: true, moduleIds: ['tri_fan', 'deadeye_lens', 'static_coil', 'ball_lightning', 'on_hit_trigger', 'arc_spark'] },
     { group: 'Playtest v1.16.0 Signature Builds', label: 'Corr: 3x+VIT+VTR->HIT->ALK+3x+WSP', isExperimental: true, moduleIds: ['tri_fan', 'vitriol_coating', 'vitriol_ampoule', 'on_hit_trigger', 'alkahest_catalyst', 'tri_fan', 'blight_wasp'] },
-    { group: 'Playtest v1.16.0 Signature Builds', label: 'D-12: 3x+WTP+CHF+HVY->HIT->3x+BOL', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'propwash_chaff', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'cable_bolas'] },
     { group: 'Playtest v1.16.0 Signature Builds', label: 'D-13: 3x+WTP+VTX+HVY->HIT->3x+RAY', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'magneto_snare', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'carbon_beam'] },
     { group: 'Playtest v1.16.0 Signature Builds', label: 'D-15: 3x+WTP+CHF+HVY->HIT->3x+CHK+RAY', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'propwash_chaff', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'sniper_choke', 'carbon_beam'] },
   ];

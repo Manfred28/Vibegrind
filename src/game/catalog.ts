@@ -20,6 +20,8 @@ import {
   WeaponSpecialtyId,
 } from './types';
 
+import { SCHEMATIC_MODULE_IDS } from './schematics';
+
 let idCounter = 1;
 export function nextUid(prefix: string): string {
   idCounter += 1;
@@ -83,7 +85,6 @@ interface ModuleBlueprint {
   wispCount?: number;
   wispDamageMult?: number;
   // Experimental projectile signature mechanics
-  bolaHalfSpan?: number;
   beamRange?: number;
   beamWidth?: number;
   orbitRadius?: number;
@@ -631,27 +632,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   },
 
   // --- SPECIALTY PROJECTILES ---
-  cable_bolas: {
-    archetypeId: 'cable_bolas',
-    kind: 'projectile',
-    name: 'Cable-Cutter Bolas',
-    shortCode: 'BOL',
-    summary: 'Spinning wire binds 2 foes (1.8s Tether: 28% shared dmg + Snap burst on kill)',
-    cooldownDelta: 0.24,
-    attackSpeedMult: 0.95,
-    projectileType: 'bolas',
-    baseDamage: 17,
-    baseSpeed: 590,
-    bulletRadius: 10,
-    lifetime: 1.25,
-    baseSpreadDeg: 4,
-    basePierce: 1,
-    baseBounces: 0,
-    explosionRadius: 0,
-    critChance: 0.08,
-    critMult: 1.5,
-    bolaHalfSpan: 36,
-  },
   carbon_beam: {
     archetypeId: 'carbon_beam',
     kind: 'projectile',
@@ -1017,17 +997,13 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
 /** All module blueprints (experimental flag retired in Phase 1; Decision Record 0011). */
 export const ALL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS);
 
-/** @deprecated Alias kept for backward compatibility with older scripts. */
-export const ALL_MODULE_ARCHETYPES_WITH_EXPERIMENTAL = ALL_MODULE_ARCHETYPES;
-
-/** @deprecated All experimental modules have graduated into the standard Act unlock ladder. */
-export const EXPERIMENTAL_MODULE_ARCHETYPES: string[] = [];
-
-export const EXPERIMENTAL_MODULE_IDS: ReadonlySet<string> = new Set();
-
-export function isExperimentalModule(_archetypeId: string): boolean {
-  return false;
-}
+/**
+ * Fallback drop pool when a generator is called without an explicit allowed list: every module
+ * except schematic-gated ones (`schematics.ts`). Unowned schematics must never drop.
+ */
+export const DEFAULT_DROP_MODULE_ARCHETYPES: readonly string[] = ALL_MODULE_ARCHETYPES.filter(
+  (id) => !SCHEMATIC_MODULE_IDS.has(id)
+);
 
 /** Chance for Brass+ modules to roll bonus extra-stat affixes (guaranteed on Brass+). */
 export const MODULE_AFFIX_CHANCE: Record<Rarity, number> = {
@@ -1520,9 +1496,6 @@ export function createModuleItem(
     sunderBonusMult: bp.sunderBonusMult,
     wispCount: bp.wispCount,
     wispDamageMult: bp.wispDamageMult,
-    bolaHalfSpan: bp.bolaHalfSpan
-      ? Math.min(52, Math.round(bp.bolaHalfSpan * (1 + (softScale - 1) * 0.14)))
-      : undefined,
     beamRange: bp.beamRange,
     beamWidth: bp.beamWidth
       ? Math.min(20, Math.round(bp.beamWidth * (1 + (softScale - 1) * 0.12)))
@@ -2177,14 +2150,12 @@ function rollRandomLockedSlots(
   const lockedSlots: Record<number, ModuleItem> = {};
   if (lockCount <= 0) return lockedSlots;
 
-  const allowedSet =
-    allowedModuleIds && allowedModuleIds.length > 0 ? new Set(allowedModuleIds) : null;
-  const globalPool = allowedSet
-    ? ALL_MODULE_ARCHETYPES_WITH_EXPERIMENTAL.filter((id) => allowedSet.has(id))
-    : ALL_MODULE_ARCHETYPES;
-  const affinityPool = allowedSet
-    ? bp.lockAffinityPool.filter((id) => allowedSet.has(id))
-    : bp.lockAffinityPool;
+  const allowedSet: ReadonlySet<string> =
+    allowedModuleIds && allowedModuleIds.length > 0
+      ? new Set(allowedModuleIds)
+      : new Set(DEFAULT_DROP_MODULE_ARCHETYPES);
+  const globalPool = ALL_MODULE_ARCHETYPES.filter((id) => allowedSet.has(id));
+  const affinityPool = bp.lockAffinityPool.filter((id) => allowedSet.has(id));
   const fullPool = [...affinityPool, ...globalPool];
   const lockIlvlBonus = getLockedSlotIlvlBonus(itemLevel);
   const boostedLevel = itemLevel + lockIlvlBonus;
@@ -2314,11 +2285,12 @@ export function rollModuleDrop(
 ): ModuleItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const rarity = rollRarityForSource(source, minRarity, luckBoost, wardenChanceBoost);
-  const allowedSet =
-    allowedModuleIds && allowedModuleIds.length > 0 ? new Set(allowedModuleIds) : null;
+  const allowedSet: ReadonlySet<string> =
+    allowedModuleIds && allowedModuleIds.length > 0
+      ? new Set(allowedModuleIds)
+      : new Set(DEFAULT_DROP_MODULE_ARCHETYPES);
 
-  const filterAllowed = (ids: string[]) =>
-    allowedSet ? ids.filter((id) => allowedSet.has(id)) : ids;
+  const filterAllowed = (ids: string[]) => ids.filter((id) => allowedSet.has(id));
 
   const triggers = filterAllowed([
     'on_hit_trigger',
@@ -2371,7 +2343,6 @@ export function rollModuleDrop(
     'dive_siren',
     'carbon_beam',
     'propwash_chaff',
-    'cable_bolas',
     'clockwork_orbital',
     'hoarfrost_needle',
     'cryo_spire',

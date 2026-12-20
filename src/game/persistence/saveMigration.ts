@@ -23,6 +23,12 @@ import {
   sanitizeWeaponForgeFields,
 } from '../masterwork';
 import { deriveInitialSeenSpotlights } from '../tutorialTriggers';
+import { createModuleItem } from '../catalog';
+import {
+  createInitialSchematicProgress,
+  reconcileSchematicProgress,
+  sanitizeSchematicProgress,
+} from '../schematics';
 import { CAMPAIGN_SAVE_VERSION } from './storageKeys';
 
 export const DEFAULT_SAVED_PROGRESS: SavedProgress = {
@@ -138,8 +144,28 @@ const RETIRED_MODULE_ARCHETYPES = new Set<string>([
   'retro_link',
 ]);
 
+/**
+ * Cut modules whose saved items convert into a living module instead of vanishing
+ * (same id, rarity, item level and salvage lock; affixes re-roll).
+ * Cable-Cutter Bolas (cut in 1.18) -> Arc Spark (same pack/boss-adds lane).
+ */
+export const RETIRED_MODULE_REPLACEMENTS: Readonly<Record<string, string>> = {
+  cable_bolas: 'arc_spark',
+};
+
 function isActiveModuleItem(mod: ModuleItem | null | undefined): mod is ModuleItem {
   return Boolean(mod && !RETIRED_MODULE_ARCHETYPES.has(mod.archetypeId));
+}
+
+export function convertRetiredModuleItem(mod: ModuleItem): ModuleItem {
+  const replacement = RETIRED_MODULE_REPLACEMENTS[mod.archetypeId];
+  if (!replacement) return mod;
+  const fresh = createModuleItem(replacement, mod.rarity, true, mod.itemLevel);
+  return { ...fresh, id: mod.id, locked: mod.locked };
+}
+
+function sanitizeSavedModule(mod: ModuleItem): ModuleItem {
+  return sanitizeModuleForgeFields(convertRetiredModuleItem(mod));
 }
 
 function sanitizeOpenSlots(raw: unknown): Record<number, ModuleItem | null> {
@@ -152,7 +178,7 @@ function sanitizeOpenSlots(raw: unknown): Record<number, ModuleItem | null> {
       result[idx] = null;
     } else if (val && typeof val === 'object' && !Array.isArray(val)) {
       const mod = val as ModuleItem;
-      result[idx] = isActiveModuleItem(mod) ? sanitizeModuleForgeFields(mod) : null;
+      result[idx] = isActiveModuleItem(mod) ? sanitizeSavedModule(mod) : null;
     }
   }
   return result;
@@ -278,6 +304,21 @@ export const CAMPAIGN_MIGRATIONS: Record<number, CampaignMigrationStep> = {
       forgeProgress: createInitialForgeProgress(),
     };
   },
+  /**
+   * v5 → v6 (decision record 0012): Endless Dark Schematics. Pilots who already cleared
+   * schematic tier depths get one free veteran pick per such tier (`reconcileSchematicProgress`).
+   * Cable-Cutter Bolas items convert to Arc Spark in the sanitize pass below.
+   */
+  5: (rec) => {
+    const cleared = Array.isArray(rec.clearedStageIds)
+      ? rec.clearedStageIds.filter((s): s is string => typeof s === 'string')
+      : [];
+    return {
+      ...rec,
+      version: 6,
+      schematics: reconcileSchematicProgress(createInitialSchematicProgress(), cleared),
+    };
+  },
 };
 
 /**
@@ -356,7 +397,7 @@ export function migrateCampaignSave(raw: unknown): CampaignSaveState | null {
       const cleanLocked: Record<number, ModuleItem> = {};
       for (const [slotKey, mod] of Object.entries(w.lockedSlots)) {
         if (isActiveModuleItem(mod)) {
-          cleanLocked[Number(slotKey)] = sanitizeModuleForgeFields(mod);
+          cleanLocked[Number(slotKey)] = sanitizeSavedModule(mod);
         }
       }
       return sanitizeWeaponForgeFields({ ...w, lockedSlots: cleanLocked });
@@ -364,7 +405,7 @@ export function migrateCampaignSave(raw: unknown): CampaignSaveState | null {
     equippedWeaponId: parsed.equippedWeaponId,
     openSlots: sanitizeOpenSlots(parsed.openSlots),
     cargo: Array.isArray(parsed.cargo)
-      ? parsed.cargo.filter((m) => isActiveModuleItem(m)).map((m) => sanitizeModuleForgeFields(m))
+      ? parsed.cargo.filter((m) => isActiveModuleItem(m)).map((m) => sanitizeSavedModule(m))
       : [],
     defenseGrid:
       parsed.defenseGrid && Array.isArray(parsed.defenseGrid.cells)
@@ -417,5 +458,11 @@ export function migrateCampaignSave(raw: unknown): CampaignSaveState | null {
     eternalLightProgress: sanitizeEternalLightProgress(parsed.eternalLightProgress),
     warrantBoard: sanitizeWarrantBoard(parsed.warrantBoard),
     forgeProgress: sanitizeForgeProgress(parsed.forgeProgress),
+    schematics: reconcileSchematicProgress(
+      sanitizeSchematicProgress(parsed.schematics),
+      Array.isArray(parsed.clearedStageIds)
+        ? parsed.clearedStageIds.filter((s): s is string => typeof s === 'string')
+        : []
+    ),
   };
 }

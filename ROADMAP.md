@@ -168,6 +168,16 @@ This roadmap tracks shipped milestones through `v1.16.0` and sequences future de
 2. **Stage 1-1 Live Payoff & First-Hangar Goal Lesson (`tutorialTriggers.ts`, `useSortieLoadout.ts`, `HangarModal.tsx`, `CampaignMap.tsx`)**: Scooping 1-1's `On Hit` crate auto-equips it into Slot 1 (`Rivet Bolt → On Hit → Arc Spark`) with a bypass-hold Barnaby radio line. First-ever 1-1 clear grants a guaranteed `iLvl 1` Standard **Flak Canister** and pulses the debrief Hangar button. Opening the Hangar runs a 2-card goal-framed lesson (Card 1 points at the chain readout; Card 2 asks the player to slot a module and reveals highlights only after ~8 s of inactivity or a wrong action; Done displays a Before → After chain readout and DPS/rate delta).
 3. **Generic First-Seen Tab Spotlights & Copy Discipline (`tutorialCopy.ts`, `glossary.ts`, `saveMigration.ts`)**: Replaced the 3-step Defense Hangar tutorial with a single calm-window HUD notice plus a generic first-seen spotlight registry (`hangar_defense_tab`, `hangar_cargo_filters`, `hangar_forge_tab`, each ≤ 25 words) persisted in `SavedProgress.seenSpotlights` with legacy-flag migration so veteran saves see zero new popups. Shortened Armor (≤ 14 words + `<Term>`s + radio line), Void-Decay (1 sentence + `<Term>` lag table), Forge (retired "Craft Forge"), and Bounty/Writ spotlights; added automated Vitest word-limit enforcement (`tutorialCopy.test.ts`) and `trackTutorialEvent` telemetry (`telemetry.ts`). Decision record `docs/decisions/0010`.
 
+## Session 12F — Endless Dark Schematics, Campaign Re-pacing & Bolas Cut *(Shipped — 2026-12-20 · v1.17.0, save v6)*
+
+*Gave the Endless Dark a persistent goal: the arsenal it adds is unlocked depth by depth through Schematics. Ordnance expansion plan Phase 2.*
+
+1. **Schematics (`schematics.ts`)**: 14 schematics across D-5..D-45 tiers (D-50 reserved for new archetypes). Bought for Brass Scrip at the new Hangar **Drafting Table** tab at ~3.5 measured clears each (`npm run scrip-audit`), claimed with free veteran picks (one per already-cleared tier), shelved to keep them out of drops, or won as advertised warrant rewards (~20% of endgame offers, max one per writ, next-tier early access, duplicates paid as Scrip). Buying grants an Ace copy at the pilot's frontier item level.
+2. **Campaign re-paced (`campaign.ts`)**: Acts 1–4 teach physical, Fire and Lightning ordnance (Act 1 back to Rivet, Flak, Arc Spark). The Ice and Acid families, Carbon-Arc Searchlight, Magneto-Snare, Delayed Afterburner and Clockwork Escort are Endless Dark schematics.
+3. **One drop-pool gate**: engine drops, Bazaar shelves and rerolls, bounty caches and riveted weapon slots all go through `isModuleInDropPool`; generator defaults exclude schematic modules.
+4. **Cable-Cutter Bolas cut**: blueprint, tether runtime, rendering and analyzer code removed; saved Bolas items convert to Arc Spark (same id, level, rarity, lock).
+5. **Descent map and debrief**: "Next schematics" callout on the Endless Dark chart; tier clears and warrant payouts are called out on the debrief. Decision record `docs/decisions/0012`.
+
 ---
 
 ## Deferred / Next Candidates (Session 12D+)

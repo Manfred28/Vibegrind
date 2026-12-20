@@ -39,7 +39,6 @@ const FRAME_STYLES: Record<ProjectileArchetype, string> = {
   vitriol: 'bg-[#122214] border-lime-400/55',
   caustic_bellows: 'bg-[#112316] border-emerald-400/55',
   blight_wasp: 'bg-[#172212] border-lime-300/60',
-  bolas: 'bg-[#151D26] border-slate-300/50',
   beam:
     'bg-gradient-to-br from-[#302A13] via-[#211D0E] to-[#141108] border-yellow-300/65 shadow-[inset_0_1px_0_rgba(254,249,195,0.26)]',
   orbital: 'bg-[#1D1B14] border-[#F5B041]/55',
@@ -721,20 +720,6 @@ function renderProjectileGlyph(type: ProjectileArchetype, g: ProjGradIds) {
           <path d="M-9 0 L-12.5 -1.1 L-12.5 1.1 Z" fill="#ECFCCB" />
           <circle cx="6.2" cy="-0.9" r="1.1" fill="#A3E635" />
           <circle cx="6.2" cy="0.9" r="1.1" fill="#A3E635" />
-        </g>
-      );
-
-    case 'bolas':
-      return (
-        <g transform="translate(16 16)">
-          {/* Taut steel cutter wire */}
-          <line x1="-9.5" y1="8" x2="9.5" y2="-8" stroke="#E2E8F0" strokeWidth="2.1" strokeLinecap="round" />
-          <line x1="-9.5" y1="8" x2="9.5" y2="-8" stroke="#38BDF8" strokeWidth="0.9" strokeLinecap="round" />
-          {/* Twin spinning brass weights */}
-          <circle cx="-9.5" cy="8" r="4.2" fill="#D4A048" stroke="#FEF3C7" strokeWidth="1" />
-          <circle cx="9.5" cy="-8" r="4.2" fill="#D4A048" stroke="#FEF3C7" strokeWidth="1" />
-          <circle cx="-9.5" cy="8" r="1.4" fill="#0F172A" />
-          <circle cx="9.5" cy="-8" r="1.4" fill="#0F172A" />
         </g>
       );
 

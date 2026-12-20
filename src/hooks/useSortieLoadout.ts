@@ -170,6 +170,22 @@ import {
   loadCampaignSave,
   saveCampaignState,
 } from './useSavedProgress';
+import { ENDLESS_DARK_LEVEL_FLOOR } from '../game/progression';
+import {
+  claimSchematicWithVeteranPick,
+  createAllOwnedSchematicProgress,
+  createInitialSchematicProgress,
+  getDarkDepthAreaLevel,
+  getSchematicById,
+  getSchematicDuplicateRefund,
+  grantSchematic,
+  purchaseSchematic,
+  reconcileSchematicProgress,
+  sanitizeSchematicProgress,
+  SCHEMATIC_GRANT_RARITY,
+  SchematicProgress,
+  setSchematicShelved,
+} from '../game/schematics';
 
 export function resolveWeaponOpenSlots(
   currentWeapon: WeaponItem,
@@ -295,6 +311,7 @@ function buildFreshCampaignState(): CampaignSaveState {
     eternalLightProgress: createDefaultEternalLightProgress(),
     warrantBoard: createInitialWarrantBoard(),
     forgeProgress: createInitialForgeProgress(),
+    schematics: reconcileSchematicProgress(createInitialSchematicProgress(), []),
   };
 }
 
@@ -350,6 +367,10 @@ function normalizeInitialCampaignState(raw: CampaignSaveState): NormalizedCampai
     eternalLightProgress: sanitizeEternalLightProgress(raw.eternalLightProgress),
     warrantBoard: sanitizeWarrantBoard(raw.warrantBoard),
     forgeProgress: sanitizeForgeProgress(raw.forgeProgress),
+    schematics: reconcileSchematicProgress(
+      sanitizeSchematicProgress(raw.schematics),
+      raw.clearedStageIds ?? []
+    ),
   };
 }
 
@@ -416,6 +437,7 @@ export function useSortieLoadout() {
     eternalLightProgress,
     warrantBoard,
     forgeProgress,
+    schematics,
   } = campaign;
 
   const setHighestUnlockedAct = useFieldSetter('highestUnlockedAct');
@@ -447,6 +469,9 @@ export function useSortieLoadout() {
   const setEternalLightProgress = useFieldSetter('eternalLightProgress');
   const setWarrantBoard = useFieldSetter('warrantBoard');
   const setForgeProgress = useFieldSetter('forgeProgress');
+  const setSchematics = useFieldSetter('schematics');
+  const schematicsRef = useRef(schematics);
+  schematicsRef.current = schematics;
   // Latest Warrant Board for synchronous read-modify-write from engine callbacks.
   const warrantBoardRef = useRef(warrantBoard);
   warrantBoardRef.current = warrantBoard;
@@ -2046,6 +2071,24 @@ export function useSortieLoadout() {
     [caseContext, warrantBoard]
   );
 
+
+  /**
+   * Schematic advertising inputs for a writ roll: ownership plus every schematic already promised
+   * by an active contract or another pending writ (so one schematic is never advertised twice).
+   */
+  const getWritSchematicParams = useCallback(
+    (skipWritId?: string) => {
+      const exclude = new Set<string>();
+      for (const c of activeBounties) if (c.advertisedSchematic) exclude.add(c.advertisedSchematic);
+      for (const w of warrantBoardRef.current.pendingWrits) {
+        if (w.id === skipWritId) continue;
+        for (const o of w.offers) if (o.advertisedSchematic) exclude.add(o.advertisedSchematic);
+      }
+      return { progress: schematicsRef.current, exclude: Array.from(exclude) };
+    },
+    [activeBounties]
+  );
+
   const unsealSealedWrit = useCallback((): {
     ok: boolean;
     message?: string;
@@ -2056,6 +2099,7 @@ export function useSortieLoadout() {
       activeBounties,
       pillarStageIds,
       excludeFactionIds: pendingCaseFactionIds,
+      schematics: getWritSchematicParams(),
     });
     if (!res.ok) {
       return {
@@ -2076,7 +2120,7 @@ export function useSortieLoadout() {
       rookTip: Boolean(res.rookTip),
     });
     return { ok: true, rookTip: res.rookTip };
-  }, [activeBounties, clearedStageIds, commitWarrantBoard, pendingCaseFactionIds, pillarStageIds]);
+  }, [activeBounties, clearedStageIds, commitWarrantBoard, getWritSchematicParams, pendingCaseFactionIds, pillarStageIds]);
 
   const acceptWarrantOffer = useCallback(
     (
@@ -2150,6 +2194,7 @@ export function useSortieLoadout() {
         activeBounties,
         pillarStageIds,
         excludeFactionIds: pendingCaseFactionIds,
+        schematics: getWritSchematicParams(writId),
       });
       if (!res.ok) {
         return {
@@ -2162,7 +2207,7 @@ export function useSortieLoadout() {
       soundEngine.playCoinClink();
       return { ok: true };
     },
-    [activeBounties, brassScrip, clearedStageIds, commitWarrantBoard, pendingCaseFactionIds, pillarStageIds, warrantFrontierLevel]
+    [activeBounties, brassScrip, clearedStageIds, commitWarrantBoard, getWritSchematicParams, pendingCaseFactionIds, pillarStageIds, warrantFrontierLevel]
   );
 
   /** Treasury R3 Requisition: spend the slip from the last Endless Dark Bazaar visit. */
@@ -2392,6 +2437,101 @@ export function useSortieLoadout() {
   );
 
   const markCampaignSaved = useCallback(() => setHasSavedCampaign(true), []);
+
+  // ==================== ENDLESS DARK SCHEMATICS (decision record 0012) ====================
+  const commitSchematics = useCallback(
+    (next: SchematicProgress) => {
+      schematicsRef.current = next;
+      setSchematics(next);
+      setHasSavedCampaign(true);
+    },
+    [setSchematics]
+  );
+
+  /**
+   * Item level for the module copy that comes with a schematic: the pilot's frontier (deepest
+   * cleared Endless Dark depth, or a deeper endgame stage) or the equipped weapon's level,
+   * whichever is higher, so the copy is usable at once and never Calibration-Lagged.
+   */
+  const getSchematicGrantLevel = useCallback((): number => {
+    let frontier = ENDLESS_DARK_LEVEL_FLOOR;
+    for (const id of clearedStageIds) {
+      const m = /^dark-(\d+)$/.exec(id);
+      if (m) frontier = Math.max(frontier, getDarkDepthAreaLevel(parseInt(m[1], 10)));
+    }
+    frontier = Math.max(frontier, equippedWeaponRef.current?.itemLevel ?? 1);
+    return Math.max(1, Math.min(140, Math.floor(frontier)));
+  }, [clearedStageIds]);
+
+  const grantSchematicModuleCopy = useCallback(
+    (schematicId: string) => {
+      const def = getSchematicById(schematicId);
+      if (!def) return;
+      const copy = createModuleItem(def.archetypeId, SCHEMATIC_GRANT_RARITY, true, getSchematicGrantLevel());
+      setCargo((prev) => [copy, ...prev]);
+    },
+    [getSchematicGrantLevel, setCargo]
+  );
+
+  const buySchematic = useCallback(
+    (schematicId: string): { ok: boolean; reason?: string } => {
+      const res = purchaseSchematic(schematicsRef.current, schematicId, brassScrip, clearedStageIds);
+      if (!res.ok) return { ok: false, reason: res.reason };
+      setBrassScrip((prev) => Math.max(0, prev - res.scripSpent));
+      commitSchematics(res.progress);
+      grantSchematicModuleCopy(schematicId);
+      return { ok: true };
+    },
+    [brassScrip, clearedStageIds, commitSchematics, grantSchematicModuleCopy, setBrassScrip]
+  );
+
+  const claimSchematic = useCallback(
+    (schematicId: string): { ok: boolean; reason?: string } => {
+      const res = claimSchematicWithVeteranPick(schematicsRef.current, schematicId, clearedStageIds);
+      if (!res.ok) return { ok: false, reason: res.reason };
+      commitSchematics(res.progress);
+      grantSchematicModuleCopy(schematicId);
+      return { ok: true };
+    },
+    [clearedStageIds, commitSchematics, grantSchematicModuleCopy]
+  );
+
+  const toggleSchematicShelved = useCallback(
+    (schematicId: string) => {
+      const cur = schematicsRef.current;
+      commitSchematics(
+        setSchematicShelved(cur, schematicId, !cur.shelved.includes(schematicId))
+      );
+    },
+    [commitSchematics]
+  );
+
+  /**
+   * Warrant payout: grants an advertised schematic (tier locks ignored: early access) plus its
+   * module copy, or converts a duplicate to Brass Scrip. Returns what happened for the debrief.
+   */
+  const awardSchematicReward = useCallback(
+    (schematicId: string): { granted: boolean; refundScrip: number } => {
+      const def = getSchematicById(schematicId);
+      if (!def) return { granted: false, refundScrip: 0 };
+      const res = grantSchematic(schematicsRef.current, schematicId);
+      if (res.duplicate) {
+        const refund = getSchematicDuplicateRefund(def);
+        setBrassScrip((prev) => prev + refund);
+        setHasSavedCampaign(true);
+        return { granted: false, refundScrip: refund };
+      }
+      commitSchematics(res.progress);
+      grantSchematicModuleCopy(schematicId);
+      return { granted: true, refundScrip: 0 };
+    },
+    [commitSchematics, grantSchematicModuleCopy, setBrassScrip]
+  );
+
+  /** Dev tool: owns every schematic without granting module copies. */
+  const devUnlockAllSchematics = useCallback(() => {
+    commitSchematics(createAllOwnedSchematicProgress());
+  }, [commitSchematics]);
   const forgeActions = useForgeActions({
     craftOrbs,
     brassScrip,
@@ -2705,6 +2845,12 @@ export function useSortieLoadout() {
   );
 
   return {
+    schematics,
+    buySchematic,
+    claimSchematic,
+    toggleSchematicShelved,
+    awardSchematicReward,
+    devUnlockAllSchematics,
     // Campaign state
     hasSavedCampaign,
     highestUnlockedAct,

@@ -273,6 +273,8 @@ export default function App() {
     autoAimEnabled: saved.autoAimEnabled,
     radioChatterEnabled: saved.radioChatterEnabled,
     experimentalMythics: saved.experimentalMythics,
+    schematics: loadout.schematics,
+    awardSchematicReward: loadout.awardSchematicReward,
     castPlan: loadout.castPlan,
     equippedWeapon: loadout.equippedWeapon,
     openSlots: loadout.openSlots,
@@ -892,6 +894,7 @@ export default function App() {
             onDevSpawnBounty={handleDevSpawnBounty}
             onDevGrantWrit={handleDevGrantWrit}
             onDevAddStanding={() => loadout.devAddStandingToAll(20)}
+            onDevUnlockAllSchematics={loadout.devUnlockAllSchematics}
             onDevJumpCaseStep={(fileId, stepIndex) => {
               setRecentDefeat(null);
               loadout.devJumpToCaseFileStep(fileId, stepIndex);
@@ -1127,6 +1130,14 @@ export default function App() {
           onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}
           onApplyCraftOrbLockUpgrade={loadout.applyCraftOrbLockUpgrade}
           onApplyCraftOrbToCube={loadout.applyCraftOrbToCube}
+          drafting={{
+            progress: loadout.schematics,
+            clearedStageIds: loadout.clearedStageIds,
+            brassScrip: loadout.brassScrip,
+            onBuy: loadout.buySchematic,
+            onClaim: loadout.claimSchematic,
+            onToggleShelf: loadout.toggleSchematicShelved,
+          }}
           forgeV2={{
             context: loadout.forgeContext,
             brassScrip: loadout.brassScrip,
@@ -1186,6 +1197,7 @@ export default function App() {
         <WarrantBoardModal
           board={loadout.warrantBoard}
           activeBounties={loadout.activeBounties}
+          ownedSchematicIds={loadout.schematics.owned}
           maxActiveBounties={getMaxActiveBounties(loadout.compiledMawBonuses)}
           maxAttempts={getBountyMaxAttempts(loadout.compiledMawBonuses)}
           brassScrip={loadout.brassScrip}

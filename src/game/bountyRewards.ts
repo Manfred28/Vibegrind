@@ -36,6 +36,11 @@ export interface ResolveBountyClearSpoilsInput {
    * one faction-pool bonus roll (§4.3); legacy contracts keep the old random-orb rules.
    */
   contract?: Pick<BountyContract, 'advertisedTools' | 'factionId'>;
+  /**
+   * Module drop pool for cache gear (campaign catalog + owned schematics, built by
+   * `getAllowedModuleIdsForAct`). Omitted = campaign catalog only (no schematic modules).
+   */
+  allowedModuleIds?: string[];
   rng?: () => number;
 }
 
@@ -63,6 +68,7 @@ export function resolveBountyClearSpoils({
   mawBonuses,
   heistDoubled = false,
   contract,
+  allowedModuleIds,
   rng = Math.random,
 }: ResolveBountyClearSpoilsInput): BountyClearSpoilsResult {
   const bonusPayloads: CollectedLootPayload[] = [];
@@ -100,7 +106,7 @@ export function resolveBountyClearSpoils({
         'boss',
         'brass',
         0.24,
-        undefined,
+        allowedModuleIds,
         effectiveWardenBoost
       );
       bonusPayloads.push({ kind: 'weapon', weapon: wItem });
@@ -133,7 +139,7 @@ export function resolveBountyClearSpoils({
         'boss',
         'brass',
         0.24,
-        undefined,
+        allowedModuleIds,
         undefined,
         undefined,
         effectiveWardenBoost

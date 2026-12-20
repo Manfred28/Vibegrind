@@ -1,3 +1,4 @@
+import { SchematicRewardNote } from './hangar/SchematicChip';
 import { StrongboxExtrasNote, WritStampNote } from './WritStampNote';
 import {
   ArrowRight,
@@ -238,6 +239,11 @@ export function EndModal({
                 <StrongboxExtrasNote outcome={bountyOutcome} />
               </span>
             ) : null}
+            {bountyOutcome?.schematicReward && (
+              <span className="block mt-1.5">
+                <SchematicRewardNote outcome={bountyOutcome} />
+              </span>
+            )}
             {bountyOutcome?.indemnityItems && bountyOutcome.indemnityItems.length > 0 && (
               <span className="block mt-1.5 text-sky-200">
                 Underwriters Indemnity: {bountyOutcome.indemnityItems.length} strongbox item

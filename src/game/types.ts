@@ -1,3 +1,4 @@
+import type { SchematicProgress } from './schematics';
 import type { FactionId } from './factions';
 
 export type Rarity = 'standard' | 'brass' | 'ace' | 'warden' | 'mythic';
@@ -16,7 +17,6 @@ export type ProjectileArchetype =
   | 'vortex'
   | 'mortar'
   | 'soul_lance'
-  | 'bolas'
   | 'beam'
   | 'orbital'
   | 'siren'
@@ -191,6 +191,11 @@ export interface BountyContract {
    * legacy (pre-v5) contract that keeps the old random-orb payout rules until served.
    */
   advertisedTools?: CraftOrbId[];
+  /**
+   * Guaranteed Endless Dark Schematic paid on clear (decision record 0012), fixed at offer time.
+   * Paid as a duplicate Scrip refund if the pilot owns it by then.
+   */
+  advertisedSchematic?: string;
   /** Authored Case File step id (Phase 5). */
   caseStepId?: string;
   /** Issuer's one-line pitch shown on the Warrant Board offer card (picked once, persisted). */
@@ -395,6 +400,8 @@ export interface BountyOutcomeSummary {
   scriptedFirstOrb?: boolean;
   /** Guaranteed tools paid on clear (subset of `cacheOrbs`; v2 contracts only). */
   advertisedTools?: CraftOrbId[];
+  /** Advertised schematic paid on clear: granted, or converted to Scrip as a duplicate. */
+  schematicReward?: { schematicId: string; granted: boolean; refundScrip: number };
   /** Standing earned (clear only) and the faction's Standing afterwards. */
   standingGain?: number;
   standingAfter?: number;
@@ -528,7 +535,6 @@ export interface ModuleItem {
   wispCount?: number;
   wispDamageMult?: number;
   // Experimental projectile signature mechanics
-  bolaHalfSpan?: number;
   beamRange?: number;
   beamWidth?: number;
   orbitRadius?: number;
@@ -760,7 +766,6 @@ export interface CastNode {
   forkCount: number;
   forkDamageMult: number;
   // Resolved experimental projectile & modifier parameters (0 when unused)
-  bolaHalfSpan: number;
   beamRange: number;
   beamWidth: number;
   orbitRadius: number;
@@ -1447,7 +1452,7 @@ export interface RunStats {
 }
 
 export interface CampaignSaveState {
-  version: 5;
+  version: 6;
   highestUnlockedAct: number;
   clearedStageIds: string[];
   selectedAct: number;
@@ -1483,6 +1488,8 @@ export interface CampaignSaveState {
   warrantBoard?: WarrantBoardState;
   /** Forge v2 progress (save v5; read by Phase 3). */
   forgeProgress?: ForgeProgressState;
+  /** Endless Dark Schematics: owned / shelved schematic ids and veteran picks (save v6). */
+  schematics?: SchematicProgress;
 }
 
 export interface VisualSettings {

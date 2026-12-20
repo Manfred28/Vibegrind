@@ -12,6 +12,7 @@ import {
   createPowerCubeItem,
 } from './defenseCatalog';
 import { getActLevelRange } from './progression';
+import { getActiveSchematicModuleIds, SchematicProgress } from './schematics';
 import {
   CompiledMawBonuses,
   ModuleItem,
@@ -293,6 +294,11 @@ export interface BazaarSession {
   offers: BazaarOffer[];
   /** Present ONLY in The Endless Dark (areaLevel >= 41) as a Brass Scrip sink. */
   warrantOffer?: BazaarWarrantOffer;
+  /**
+   * Owned, unshelved schematic modules at generation time (joined onto the Act's campaign
+   * pool by the schematic gate). Kept on the session so rerolls use the same pool.
+   */
+  schematicModuleIds?: string[];
 }
 
 let bazaarUidCounter = 1;
@@ -366,6 +372,7 @@ function createSingleOffer(params: {
   isSpecialDeal: boolean;
   usedModuleArchs: Set<string>;
   usedCubeTypes: Set<PowerCubeType>;
+  schematicModuleIds: string[];
 }): BazaarOffer {
   const {
     slotIndex,
@@ -378,7 +385,12 @@ function createSingleOffer(params: {
     isSpecialDeal,
     usedModuleArchs,
     usedCubeTypes,
+    schematicModuleIds,
   } = params;
+  const withSchematics = (ids: string[]): string[] => [
+    ...ids,
+    ...schematicModuleIds.filter((id) => !ids.includes(id)),
+  ];
 
   const isAceChase = rarity === 'ace';
 
@@ -386,7 +398,7 @@ function createSingleOffer(params: {
   if (slotKind === 'weapon') {
     const wpnMin = Math.max(actMin, areaLevel - 1);
     const wpnLevel = randomInt(wpnMin, areaLevel);
-    const allowedModules = getUnlockedModuleIdsForAct(actNumber);
+    const allowedModules = withSchematics(getUnlockedModuleIdsForAct(actNumber));
     const wpnPool =
       wpnLevel >= 11
         ? STANDARD_WEAPON_ARCHETYPES
@@ -443,9 +455,9 @@ function createSingleOffer(params: {
   }
 
   // Projectile or Support module
-  const curUnlocked = getUnlockedModuleIdsForAct(actNumber);
+  const curUnlocked = withSchematics(getUnlockedModuleIdsForAct(actNumber));
   const nextUnlocked = isSpecialDeal
-    ? getUnlockedModuleIdsForAct(actNumber + 1)
+    ? withSchematics(getUnlockedModuleIdsForAct(actNumber + 1))
     : curUnlocked;
   const curSet = new Set(curUnlocked);
 
@@ -498,8 +510,10 @@ export function generateBazaarSession(
   stageIndex: 1 | 2 | 3 | 4,
   areaLevel: number,
   mawBonuses?: CompiledMawBonuses,
-  firstWarrantFree = false
+  firstWarrantFree = false,
+  schematics?: SchematicProgress | null
 ): BazaarSession {
+  const schematicModuleIds = getActiveSchematicModuleIds(schematics);
   const safeAct = Math.max(1, Math.floor(actNumber));
   const safeArea = Math.max(1, Math.floor(areaLevel));
   const { min: actMin, max: actMax } = getActLevelRange(safeAct);
@@ -532,6 +546,7 @@ export function generateBazaarSession(
       isSpecialDeal: idx === specialDealSlotIdx,
       usedModuleArchs,
       usedCubeTypes,
+      schematicModuleIds,
     })
   );
 
@@ -556,6 +571,7 @@ export function generateBazaarSession(
     maxRerolls: BAZAAR_MAX_REROLLS,
     offers,
     warrantOffer,
+    schematicModuleIds,
   };
 }
 
@@ -607,6 +623,7 @@ export function rerollBazaarSession(session: BazaarSession): BazaarSession {
       isSpecialDeal: idx === specialDealSlotIdx,
       usedModuleArchs,
       usedCubeTypes,
+      schematicModuleIds: session.schematicModuleIds ?? [],
     });
   });
 
