@@ -685,6 +685,8 @@ export interface SpawnEdgeWarning {
   isTier2?: boolean;
   isMiniboss?: boolean;
   minibossName?: string;
+  /** Squadron bearing from Barnaby the unit's hover anchor clusters around. */
+  anchorBearing?: number;
   timer: number;
   maxTimer: number;
 }
@@ -1551,6 +1553,8 @@ export interface EngineWorldState {
   baronDryStagesInAct: Record<number, number>;
   /** Pending edge spawns with their visible chevron countdown (every regular edge spawn). */
   spawnWarnings: SpawnEdgeWarning[];
+  /** Current regular-spawn squadron (shared edge + bearing); see `nextSquadSpawn` in engine/spawnDirector.ts. */
+  spawnSquad: { edge: SpawnEdge; bearing: number; entryX: number; entryY: number; remaining: number } | null;
   flakZones: FlakHazardZone[];
   flakCooldown: number;
   lavaFissures: LavaFissureHazard[];
@@ -2281,6 +2285,7 @@ export function createInitialWorldState(): EngineWorldState {
     baronSeenInActs: [],
     baronDryStagesInAct: {},
     spawnWarnings: [],
+    spawnSquad: null,
     flakZones: [],
     flakCooldown: 0,
     lavaFissures: [],

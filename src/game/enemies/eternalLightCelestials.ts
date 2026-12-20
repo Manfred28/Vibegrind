@@ -51,8 +51,8 @@ export const lightSeraphRagdollHandler: EnemyArchetypeHandler = {
         : ENEMY_DROP_RATES.light_seraph_ragdoll,
   getInitialFireCooldown: () => 0.95 + Math.random() * 0.65,
 
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 112 + Math.random() * 135),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 112 + Math.random() * 135, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const world = ctx.world;
@@ -242,8 +242,8 @@ export const lightBastionShorthairHandler: EnemyArchetypeHandler = {
         : ENEMY_DROP_RATES.light_bastion_shorthair,
   getInitialFireCooldown: () => 1.05 + Math.random() * 0.55,
 
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 165 + Math.random() * 140),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 165 + Math.random() * 140, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const world = ctx.world;
@@ -410,8 +410,8 @@ export const lightOracleBirmanHandler: EnemyArchetypeHandler = {
         : ENEMY_DROP_RATES.light_oracle_birman,
   getInitialFireCooldown: () => 1.0 + Math.random() * 0.55,
 
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 138 + Math.random() * 125),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 138 + Math.random() * 125, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const world = ctx.world;

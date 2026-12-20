@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   getArenaInnerRect,
   isEdgeOpen,
+  MIN_ANCHOR_SPACING_PX,
+  nextSquadSpawn,
   pickArenaSpawnEdge,
   pickSafeEdgeSpawnPoint,
   pickStandoffPoint,
@@ -91,6 +93,36 @@ describe('360° arena spawn director', () => {
       expect(a.x).toBeLessThanOrEqual(inner.maxX);
       expect(a.y).toBeGreaterThanOrEqual(inner.minY);
       expect(a.y).toBeLessThanOrEqual(inner.maxY);
+    }
+  });
+});
+
+describe('spawn squadrons', () => {
+  it('keeps squadmates on one edge and their hover anchors clustered but never stacked', async () => {
+    const { initStandardEdgeSpawn } = await import('../enemies/shared');
+    const { getStageConfig } = await import('../campaign');
+    const world = createInitialWorldState();
+    world.activeStage = getStageConfig(1, 1);
+    world.player.x = WORLD_W * 0.5;
+    world.player.y = WORLD_H * 0.5;
+    const rng = seeded(21);
+    for (let trial = 0; trial < 40; trial += 1) {
+      world.spawnSquad = null;
+      world.enemies = [];
+      const slots = [nextSquadSpawn(world, rng), nextSquadSpawn(world, rng), nextSquadSpawn(world, rng)];
+      expect(new Set(slots.map((s) => s.edge)).size).toBe(1);
+      for (const slot of slots) {
+        const init = initStandardEdgeSpawn(world, slot.edge, { x: slot.x, y: slot.y }, 200, slot.bearing);
+        for (const other of world.enemies) {
+          expect(Math.hypot(other.targetX - init.targetX, other.targetY - init.targetY)).toBeGreaterThanOrEqual(
+            MIN_ANCHOR_SPACING_PX * 0.5
+          );
+        }
+        world.enemies.push({ id: world.enemies.length + 1, hp: 1, targetX: init.targetX, targetY: init.targetY } as unknown as EnemyUnit);
+      }
+      // A 4th spawn starts a new squadron
+      nextSquadSpawn(world, rng);
+      expect((world.spawnSquad as { remaining: number } | null)?.remaining).toBe(2);
     }
   });
 });

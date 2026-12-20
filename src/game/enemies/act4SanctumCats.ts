@@ -56,8 +56,8 @@ export const hellImpHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.hell_imp,
   getInitialFireCooldown: () => 0.95 + Math.random() * 0.65,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 118 + Math.random() * 120),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 118 + Math.random() * 120, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const p = ctx.world.player;
@@ -365,8 +365,8 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.hell_gargoyle,
   getInitialFireCooldown: () => 1.2 + Math.random() * 0.65,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 114 + Math.random() * 102),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 114 + Math.random() * 102, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     // Tier-2 Gargoyles (Endless Dark) also wield a faster Cathedral Chain-Hook!
@@ -775,8 +775,8 @@ export const hellWarlockHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.hell_warlock,
   getInitialFireCooldown: () => 1.2 + Math.random() * 0.8,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 86 + Math.random() * 90),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 86 + Math.random() * 90, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     // Ambient rising crimson rune motes

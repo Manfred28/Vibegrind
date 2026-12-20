@@ -52,8 +52,8 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.tabby_scout,
   getInitialFireCooldown: () => 1.3 + Math.random() * 0.8,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 146 + Math.random() * 115),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 146 + Math.random() * 115, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const isMiniCharging = Boolean(e.isMiniboss && e.telegraphTimer > 0);
@@ -432,8 +432,8 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.calico_bomber,
   getInitialFireCooldown: () => 1.35 + Math.random() * 0.9,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 105 + Math.random() * 105),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 105 + Math.random() * 105, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
@@ -608,8 +608,8 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.siamese_sniper,
   getInitialFireCooldown: () => 1.35 + Math.random() * 0.9,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 78 + Math.random() * 75),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 78 + Math.random() * 75, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     if (e.telegraphTimer > 0) {
