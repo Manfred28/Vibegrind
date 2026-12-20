@@ -58,8 +58,8 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.void_sphynx,
   getInitialFireCooldown: () => 0.85 + Math.random() * 0.55,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 130 + Math.random() * 110),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 130 + Math.random() * 110, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const p = ctx.world.player;
@@ -367,8 +367,8 @@ export const voidMaineCoonHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.void_maine_coon,
   getInitialFireCooldown: () => 1.35 + Math.random() * 0.75,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 124 + Math.random() * 106),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 124 + Math.random() * 106, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
@@ -615,8 +615,8 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.void_tuxedo,
   getInitialFireCooldown: () => 0.95 + Math.random() * 0.55,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 118 + Math.random() * 96),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 118 + Math.random() * 96, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     if (!e.dashState) {
@@ -946,8 +946,8 @@ export const eldritchMawcatHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.eldritch_mawcat,
   getInitialFireCooldown: () => 0.9 + Math.random() * 0.55,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 118 + Math.random() * 96),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 118 + Math.random() * 96, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const p = ctx.world.player;
@@ -1282,8 +1282,8 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.eldritch_ocular,
   getInitialFireCooldown: () => 1.0 + Math.random() * 0.55,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 108 + Math.random() * 88),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 108 + Math.random() * 88, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const p = ctx.world.player;

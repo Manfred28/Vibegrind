@@ -15,6 +15,8 @@ export interface EnemySpawnContext {
   world: EngineWorldState;
   edge: SpawnEdge;
   forcedPos?: { x: number; y: number };
+  /** Squadron bearing from Barnaby; standard spawns cluster their hover anchor around it. */
+  anchorBearing?: number;
 }
 
 export interface EnemySpawnInit {

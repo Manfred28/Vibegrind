@@ -58,8 +58,8 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.spider_skitter,
   getInitialFireCooldown: () => 1.0 + Math.random() * 0.7,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 130 + Math.random() * 140),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 130 + Math.random() * 140, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const p = ctx.world.player;
@@ -355,8 +355,8 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.spider_weaver,
   getInitialFireCooldown: () => 1.3 + Math.random() * 0.85,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 112 + Math.random() * 105),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 112 + Math.random() * 105, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
@@ -555,8 +555,8 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.spider_fang,
   getInitialFireCooldown: () => 0.9 + Math.random() * 0.65,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 74 + Math.random() * 34),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 74 + Math.random() * 34, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     if (!e.dashState) {

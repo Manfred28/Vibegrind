@@ -239,7 +239,9 @@ export function pickStandoffPoint(
   fromY: number,
   minR: number,
   maxR: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  /** Squadron bearing (radians from Barnaby). When set, anchors cluster tightly around it. */
+  bearing?: number
 ): { x: number; y: number } {
   const p = world.player;
   const inner = getArenaInnerRect(world);
@@ -247,11 +249,12 @@ export function pickStandoffPoint(
   const rangeMult = getStandoffRangeMult(world);
   minR *= rangeMult;
   maxR *= rangeMult;
-  const baseAng = Math.atan2(fromY - p.y, fromX - p.x);
+  const baseAng = bearing ?? Math.atan2(fromY - p.y, fromX - p.x);
+  const firstJitter = bearing === undefined ? 1.1 : SQUAD_BEARING_JITTER * 2;
   let best = { x: (inner.minX + inner.maxX) * 0.5, y: (inner.minY + inner.maxY) * 0.5 };
   let bestScore = -Infinity;
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    const ang = baseAng + (rng() - 0.5) * (attempt < 3 ? 1.1 : 2.4);
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const ang = baseAng + (rng() - 0.5) * (attempt < 6 ? firstJitter : 2.4);
     const r = minR + rng() * Math.max(0, maxR - minR);
     let x = Math.max(inner.minX, Math.min(inner.maxX, p.x + Math.cos(ang) * r));
     let y = Math.max(inner.minY, Math.min(inner.maxY, p.y + Math.sin(ang) * r));
@@ -259,13 +262,95 @@ export function pickStandoffPoint(
     x = Math.max(inner.minX, Math.min(inner.maxX, x));
     y = Math.max(inner.minY, Math.min(inner.maxY, y));
     const d = Math.hypot(x - p.x, y - p.y);
-    if (d >= minR * 0.75) return { x, y };
-    if (d > bestScore) {
-      bestScore = d;
+    const spacing = nearestAnchorDistance(world, x, y);
+    if (d >= minR * 0.75 && spacing >= MIN_ANCHOR_SPACING_PX) return { x, y };
+    // Fallback scoring: keep distance from Barnaby, then spacing from other anchors
+    const score = Math.min(d, minR * 0.75) + Math.min(spacing, MIN_ANCHOR_SPACING_PX);
+    if (score > bestScore) {
+      bestScore = score;
       best = { x, y };
     }
   }
   return best;
+}
+
+/** Hover anchors of live regular units stay at least this far apart so packs never stack. */
+export const MIN_ANCHOR_SPACING_PX = 95;
+
+function nearestAnchorDistance(world: EngineWorldState, x: number, y: number): number {
+  let best = Infinity;
+  for (let i = 0; i < world.enemies.length; i += 1) {
+    const e = world.enemies[i];
+    if (e.hp <= 0 || e.pendingRemoval) continue;
+    const d = Math.hypot(e.targetX - x, e.targetY - y);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/**
+ * Squadrons: consecutive regular spawns without an authored edge share an edge and a bearing
+ * from Barnaby, and hover close together (±`SQUAD_BEARING_JITTER` rad, i.e. ~±70px at a 350px
+ * standoff). Keeps packs inside chain / splash / On Hit payload range (Arc Spark jumps 145px)
+ * and reads as "a squadron is coming from the left" instead of a scattered ring.
+ */
+export const SQUAD_BEARING_JITTER = 0.32;
+/** How far along the edge squadmates enter from the leader's entry point. */
+export const SQUAD_ENTRY_SPREAD_PX = 110;
+
+export interface SpawnSquadState {
+  edge: SpawnEdge;
+  bearing: number;
+  entryX: number;
+  entryY: number;
+  remaining: number;
+}
+
+/** Squadron size: packs of 3 across the campaign; pairs in endgame modes (their waves are already dense). */
+export function getSquadSize(world: EngineWorldState): number {
+  const stage = world.activeStage;
+  if (!stage || world.activeBounty || world.isFinalMawRun || stage.isEndlessDark || stage.isEternalLight) {
+    return 2;
+  }
+  return 3;
+}
+
+/**
+ * Returns the edge, entry point and anchor bearing for the next regular spawn, continuing the
+ * current squadron or starting a new one (new edge via `pickArenaSpawnEdge`).
+ */
+export function nextSquadSpawn(
+  world: EngineWorldState,
+  rng: () => number = Math.random
+): { edge: SpawnEdge; x: number; y: number; bearing: number } {
+  const p = world.player;
+  const squad = world.spawnSquad;
+  if (squad && squad.remaining > 0 && isEdgeOpen(world, squad.edge)) {
+    squad.remaining -= 1;
+    const ab = world.arenaBounds;
+    const alongX = squad.edge === 'top' || squad.edge === 'bottom';
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const off = (rng() - 0.5) * 2 * SQUAD_ENTRY_SPREAD_PX;
+      const x = alongX ? Math.max(ab.minX + 60, Math.min(ab.maxX - 60, squad.entryX + off)) : squad.entryX;
+      const y = alongX ? squad.entryY : Math.max(ab.minY + 60, Math.min(ab.maxY - 60, squad.entryY + off));
+      if (Math.hypot(x - p.x, y - p.y) >= SAFE_SPAWN_BUFFER_PX) {
+        return { edge: squad.edge, x, y, bearing: squad.bearing };
+      }
+    }
+    const fallback = pickSafeEdgeSpawnPoint(world, squad.edge, rng);
+    return { edge: squad.edge, ...fallback, bearing: squad.bearing };
+  }
+  const edge = pickArenaSpawnEdge(world, rng);
+  const entry = pickSafeEdgeSpawnPoint(world, edge, rng);
+  const bearing = Math.atan2(entry.y - p.y, entry.x - p.x);
+  world.spawnSquad = {
+    edge,
+    bearing,
+    entryX: entry.x,
+    entryY: entry.y,
+    remaining: getSquadSize(world) - 1,
+  };
+  return { edge, x: entry.x, y: entry.y, bearing };
 }
 
 /**

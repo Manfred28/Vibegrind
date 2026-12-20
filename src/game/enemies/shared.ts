@@ -311,12 +311,13 @@ export function initStandardEdgeSpawn(
   world: EngineWorldState,
   edge: SpawnEdge,
   forcedPos: { x: number; y: number } | undefined,
-  legacyTopTargetY: number
+  legacyTopTargetY: number,
+  anchorBearing?: number
 ): EnemySpawnInit {
   const openEdge = resolveOpenEdge(world, edge);
   const { x, y } = forcedPos ?? pickSafeEdgeSpawnPoint(world, openEdge);
   const r = legacyTopYToStandoffRadius(legacyTopTargetY);
-  const anchor = pickStandoffPoint(world, x, y, r * 0.85, r * 1.1);
+  const anchor = pickStandoffPoint(world, x, y, r * 0.85, r * 1.1, Math.random, anchorBearing);
   const inward = Math.atan2(anchor.y - y, anchor.x - x);
   return {
     x,

@@ -58,8 +58,8 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_lynx,
   getInitialFireCooldown: () => 1.05 + Math.random() * 0.7,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 110 + Math.random() * 125),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 110 + Math.random() * 125, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
@@ -430,8 +430,8 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_tortie,
   getInitialFireCooldown: () => 1.4 + Math.random() * 0.75,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 138 + Math.random() * 115),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 138 + Math.random() * 115, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
@@ -690,8 +690,8 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_caracal,
   getInitialFireCooldown: () => 1.15 + Math.random() * 0.75,
-  initSpawn: ({ world, edge, forcedPos }) =>
-    initStandardEdgeSpawn(world, edge, forcedPos, 88 + Math.random() * 92),
+  initSpawn: ({ world, edge, forcedPos, anchorBearing }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 88 + Math.random() * 92, anchorBearing),
 
   update(e, ctx, dt, angleToPlayer, canFire) {
     const castingRibbon = (e.burstShotsLeft ?? 0) > 0;

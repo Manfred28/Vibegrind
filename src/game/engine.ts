@@ -56,6 +56,7 @@ import {
   HUD_KEEP_OUT_RECTS,
   HUD_TOP_CENTER_RECT,
   isDangerUnderRect,
+  nextSquadSpawn,
   pickArenaSpawnEdge,
   pickSafeEdgeSpawnPoint,
   resolveOpenEdge,
@@ -520,6 +521,7 @@ export class WinghoundEngine {
     w.awaitingBazaarWaveAdvance = false;
     this.canvas.style.cursor = '';
     w.spawnWarnings = [];
+    w.spawnSquad = null;
     w.flakZones = [];
     w.flakCooldown = 0;
     resetWorldHazards(w);
@@ -1196,6 +1198,7 @@ export class WinghoundEngine {
     w.crackedBaron = null;
     w.awaitingBazaarWaveAdvance = false;
     w.spawnWarnings = [];
+    w.spawnSquad = null;
     w.flakZones = [];
     w.flakCooldown = 0;
     const prevStormEye = hasActiveBountyMutator(w, 'eye_of_storm') ? w.stormEye : null;
@@ -1930,7 +1933,8 @@ export class WinghoundEngine {
     minibossName?: string,
     isTier2 = false,
     bossEvolutionTier?: 1 | 2 | 3 | 4 | 5,
-    swarmMeta?: { packId?: number; ribbonIndex?: number; dir?: 1 | -1 }
+    swarmMeta?: { packId?: number; ribbonIndex?: number; dir?: 1 | -1 },
+    anchorBearing?: number
   ): void {
     const w = this.world;
     const handler = ENEMY_ARCHETYPES[kind];
@@ -1940,7 +1944,7 @@ export class WinghoundEngine {
       getEnemyLevel(w.wave, isElite, handler.isBoss);
     const attackLevel =
       w.activeBounty?.scaling.enemyAttackLevel ?? hpLevel;
-    const init = handler.initSpawn({ world: w, edge, forcedPos });
+    const init = handler.initSpawn({ world: w, edge, forcedPos, anchorBearing });
 
     const baseHp = getCanonicalEnemyHp(kind, hpLevel, isElite, isMiniboss, isTier2);
     const mawTauntHpMult = w.isFinalMawRun
@@ -2896,7 +2900,10 @@ export class WinghoundEngine {
           { x: sw.x, y: sw.y },
           Boolean(sw.isMiniboss),
           sw.minibossName,
-          Boolean(sw.isTier2)
+          Boolean(sw.isTier2),
+          undefined,
+          undefined,
+          sw.anchorBearing
         );
       }
     }
@@ -2916,7 +2923,6 @@ export class WinghoundEngine {
         const next = w.waveSpawnQueue.shift()!;
         // 360° arena: entries without an authored edge pick one now (Barnaby's current position
         // matters for edge-hug avoidance), and walled edges are remapped to open ones.
-        const edge = resolveOpenEdge(w, next.edge ?? pickArenaSpawnEdge(w));
         const deferred = modHandler?.onQueuePop?.(this.modifierCtx, next) ?? false;
         const handlerForNext = ENEMY_ARCHETYPES[next.kind];
         const usesEdgeWarning =
@@ -2924,13 +2930,18 @@ export class WinghoundEngine {
           next.swarmPackId === undefined &&
           !(handlerForNext.isBoss && !next.isMiniboss) &&
           next.kind !== 'treasure_cat';
+        // Unauthored regular spawns arrive as squadrons (shared edge + clustered hover anchors);
+        // authored edges (swarm modifier, escorts) keep their own layout.
+        const squadSlot = usesEdgeWarning && next.edge === undefined ? nextSquadSpawn(w) : null;
+        const edge = squadSlot?.edge ?? resolveOpenEdge(w, next.edge ?? pickArenaSpawnEdge(w));
         if (usesEdgeWarning) {
           // Every regular edge spawn gets a chevron warning and a safe entry point (>= 220px from Barnaby).
-          const pos = pickSafeEdgeSpawnPoint(w, edge);
+          const pos = squadSlot ?? pickSafeEdgeSpawnPoint(w, edge);
           w.spawnWarnings.push({
             edge,
             x: pos.x,
             y: pos.y,
+            anchorBearing: squadSlot?.bearing,
             kind: next.kind,
             isElite: Boolean(next.isElite),
             isTier2: Boolean(next.isTier2),
