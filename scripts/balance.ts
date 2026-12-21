@@ -2,11 +2,19 @@ import fs from 'fs';
 import path from 'path';
 import {
   BENCHMARK_HP,
-  ComboMetrics,
   evaluateArmoredTargetTtk,
   evaluateBuildForAct,
   evaluateCastPlan,
 } from '../src/game/balanceAnalyzer';
+import {
+  buildOpenSlots,
+  evaluateArchetypeCombo,
+  formatComboCodes,
+  isLegalCompleteCombo,
+  makeOpenWeapon,
+  sweepBeamSearch,
+  type EvaluatedBuild,
+} from './lib/buildSearch';
 import {
   ALL_BOUNTY_MUTATOR_IDS,
   BOUNTY_ESCALATED_MAX_ENEMY_LEVEL,
@@ -34,7 +42,6 @@ import {
   createModuleItem,
   createMythicModuleItem,
   createMythicWeaponItem,
-  createWeaponItem,
   getLockedSlotIlvlBonus,
   getMaxRandomWeaponLocks,
   LOCKED_SLOT_ILVL_BONUS,
@@ -194,15 +201,6 @@ import {
   WeaponItem,
 } from '../src/game/types';
 
-interface EvaluatedBuild {
-  label: string;
-  archetypes: string[];
-  rarity: Rarity;
-  itemLevel: number;
-  weapon: WeaponItem;
-  metrics: ComboMetrics;
-}
-
 interface AssertionResult {
   name: string;
   passed: boolean;
@@ -226,50 +224,6 @@ interface LootEconomySimResult {
   bossBonusRarityPct: Record<Rarity, number>;
   bossRelicDropPct: number;
   totalGearDropsPerRun: number;
-}
-
-function buildOpenSlots(
-  archetypes: string[],
-  rarity: Rarity,
-  itemLevel = 1
-): Record<number, ModuleItem | null> {
-  const slots: Record<number, ModuleItem | null> = {};
-  archetypes.forEach((arch, idx) => {
-    slots[idx] = createModuleItem(arch, rarity, false, itemLevel);
-  });
-  return slots;
-}
-
-function makeOpenWeapon(
-  archetypeId: string,
-  rarity: Rarity,
-  totalSlots: number,
-  itemLevel = 1
-): WeaponItem {
-  return createWeaponItem(archetypeId, rarity, {
-    forcedSlots: totalSlots,
-    forcedLockedSlots: {},
-    itemLevel,
-  });
-}
-
-function evaluateArchetypeCombo(
-  label: string,
-  weapon: WeaponItem,
-  archetypes: string[],
-  rarity: Rarity,
-  itemLevel = weapon.itemLevel
-): EvaluatedBuild {
-  const openSlots = buildOpenSlots(archetypes, rarity, itemLevel);
-  const plan = compileCastPlan(weapon, openSlots);
-  const metrics = evaluateCastPlan(plan, weapon);
-  return { label, archetypes, rarity, itemLevel, weapon, metrics };
-}
-
-function formatComboCodes(archetypes: string[]): string {
-  return archetypes
-    .map((id) => MODULE_BLUEPRINTS[id]?.shortCode ?? id)
-    .join(' → ');
 }
 
 function simulateTightLootEconomy(runs = 10000): LootEconomySimResult {
@@ -4664,29 +4618,6 @@ const PROGRESSION_STAGE_SPECS = [
 
 // ==================== 3. COMBINATORIAL DISCOVERY SWEEPER ====================
 
-function isLegalCompleteCombo(archetypes: string[]): boolean {
-  const len = archetypes.length;
-  if (len === 0) return false;
-  // Last slot MUST be a projectile so zero slots are wasted
-  if (MODULE_BLUEPRINTS[archetypes[len - 1]].kind !== 'projectile') return false;
-  // First slot should not be a bare trigger
-  if (MODULE_BLUEPRINTS[archetypes[0]].kind === 'trigger') return false;
-
-  let depth = 0;
-  for (let i = 0; i < len; i += 1) {
-    const kind = MODULE_BLUEPRINTS[archetypes[i]].kind;
-    if (kind === 'trigger') {
-      // Trigger must immediately follow a projectile (never after another modifier/trigger)
-      if (i === 0 || MODULE_BLUEPRINTS[archetypes[i - 1]].kind !== 'projectile') {
-        return false;
-      }
-      depth += 1;
-      if (depth > 3) return false;
-    }
-  }
-  return true;
-}
-
 function sweepExhaustive3Slot(
   weapon: WeaponItem,
   rarity: Rarity
@@ -4720,182 +4651,6 @@ function sweepExhaustive3Slot(
     }
   }
   return builds;
-}
-
-/**
- * Beam-pruned combinatorial search for 5-slot and 8-slot chassis.
- * Grows valid left-to-right chains while keeping top Single-Target, top Swarm,
- * and diverse-archetype candidates at each step so broken synergies surface reliably.
- */
-function sweepBeamSearch(
-  weapon: WeaponItem,
-  rarity: Rarity,
-  targetSlots: number,
-  beamWidth = 90
-): EvaluatedBuild[] {
-  const projectiles = ALL_MODULE_ARCHETYPES.filter(
-    (id) => MODULE_BLUEPRINTS[id].kind === 'projectile'
-  );
-  const nonTriggers = ALL_MODULE_ARCHETYPES.filter(
-    (id) => MODULE_BLUEPRINTS[id].kind !== 'trigger'
-  );
-  const triggers = ALL_MODULE_ARCHETYPES.filter(
-    (id) => MODULE_BLUEPRINTS[id].kind === 'trigger'
-  );
-
-  // Prefix state: sequence of archetypes + current trigger depth
-  let frontier: Array<{ seq: string[]; depth: number }> = nonTriggers.map((id) => ({
-    seq: [id],
-    depth: 0,
-  }));
-
-  for (let step = 1; step < targetSlots; step += 1) {
-    const isLast = step === targetSlots - 1;
-    const nextCandidates: Array<{ seq: string[]; depth: number }> = [];
-    const seen = new Set<string>();
-
-    for (const node of frontier) {
-      const prevId = node.seq[node.seq.length - 1];
-      const prevKind = MODULE_BLUEPRINTS[prevId].kind;
-
-      let allowedNext: string[];
-      if (isLast) {
-        allowedNext = projectiles;
-      } else if (prevKind === 'projectile' && node.depth < 3) {
-        allowedNext = [...nonTriggers, ...triggers];
-      } else {
-        allowedNext = nonTriggers;
-      }
-
-      for (const nextId of allowedNext) {
-        const nextKind = MODULE_BLUEPRINTS[nextId].kind;
-        // Skip duplicate modifier permutations within the same modifier run
-        if (
-          (prevKind === 'modifier' || prevKind === 'multicast') &&
-          (nextKind === 'modifier' || nextKind === 'multicast') &&
-          nextId < prevId
-        ) {
-          continue;
-        }
-        const nextSeq = [...node.seq, nextId];
-        const key = nextSeq.join('|');
-        if (seen.has(key)) continue;
-        seen.add(key);
-
-        nextCandidates.push({
-          seq: nextSeq,
-          depth: nextKind === 'trigger' ? node.depth + 1 : node.depth,
-        });
-      }
-    }
-
-    if (isLast || nextCandidates.length <= beamWidth * 2) {
-      frontier = nextCandidates;
-      continue;
-    }
-
-    // Score partial prefixes across multi-archetype probes so crit/bounce/choke/multicast
-    // prefixes aren't prematurely pruned by a single hardcoded Flak probe.
-    const PREFIX_PROBES = ['rivet_bolt', 'flak_canister', 'arc_spark', 'sawtooth_disc'] as const;
-    const scored = nextCandidates.map((cand) => {
-      const tailKind = MODULE_BLUEPRINTS[cand.seq[cand.seq.length - 1]].kind;
-      if (tailKind === 'projectile') {
-        const probeWpn = makeOpenWeapon(weapon.archetypeId, rarity, cand.seq.length, weapon.itemLevel);
-        const metrics = evaluateCastPlan(
-          compileCastPlan(probeWpn, buildOpenSlots(cand.seq, rarity, weapon.itemLevel)),
-          probeWpn
-        );
-        return { cand, st: metrics.singleTargetDps, sw: metrics.swarmDps };
-      }
-      let bestSt = 0;
-      let bestSw = 0;
-      const probeWpn = makeOpenWeapon(weapon.archetypeId, rarity, cand.seq.length + 1, weapon.itemLevel);
-      for (const probeId of PREFIX_PROBES) {
-        const probeSeq = [...cand.seq, probeId];
-        const metrics = evaluateCastPlan(
-          compileCastPlan(probeWpn, buildOpenSlots(probeSeq, rarity, weapon.itemLevel)),
-          probeWpn
-        );
-        if (metrics.singleTargetDps > bestSt) bestSt = metrics.singleTargetDps;
-        if (metrics.swarmDps > bestSw) bestSw = metrics.swarmDps;
-      }
-      return { cand, st: bestSt, sw: bestSw };
-    });
-
-    const keepMap = new Map<string, { seq: string[]; depth: number }>();
-
-    // Keep top Single-Target beam
-    scored
-      .slice()
-      .sort((a, b) => b.st - a.st)
-      .slice(0, beamWidth)
-      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
-
-    // Keep top Swarm beam
-    scored
-      .slice()
-      .sort((a, b) => b.sw - a.sw)
-      .slice(0, beamWidth)
-      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
-
-    // Keep top On-Kill-containing prefixes explicitly so On-Kill paths stay explored
-    scored
-      .filter((s) => s.cand.seq.includes('on_kill_trigger'))
-      .sort((a, b) => b.sw - a.sw)
-      .slice(0, Math.round(beamWidth * 0.45))
-      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
-
-    // Keep top Bounce / Sawtooth, On-Crit, Thermal Fire, Multicast+Choke, and Fuse/AoE synergy prefixes
-    scored
-      .filter(
-        (s) =>
-          s.cand.seq.includes('on_bounce_trigger') ||
-          s.cand.seq.includes('sawtooth_disc') ||
-          s.cand.seq.includes('ricochet_rim')
-      )
-      .sort((a, b) => b.st + b.sw - (a.st + a.sw))
-      .slice(0, Math.round(beamWidth * 0.3))
-      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
-
-    scored
-      .filter((s) => s.cand.seq.includes('on_crit_trigger'))
-      .sort((a, b) => b.st - a.st)
-      .slice(0, Math.round(beamWidth * 0.25))
-      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
-
-    scored
-      .filter(
-        (s) =>
-          s.cand.seq.includes('twin_barrel') ||
-          s.cand.seq.includes('tri_fan') ||
-          s.cand.seq.includes('brass_nova') ||
-          s.cand.seq.includes('sniper_choke')
-      )
-      .sort((a, b) => b.st - a.st)
-      .slice(0, Math.round(beamWidth * 0.35))
-      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
-
-    scored
-      .filter(
-        (s) =>
-          s.cand.seq.includes('thermal_overpressure') ||
-          s.cand.seq.includes('napalm_canister') ||
-          s.cand.seq.includes('magneto_snare') ||
-          s.cand.seq.includes('fuse_timer_trigger') ||
-          s.cand.seq.includes('magma_mortar')
-      )
-      .sort((a, b) => b.st + b.sw - (a.st + a.sw))
-      .slice(0, Math.round(beamWidth * 0.3))
-      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
-
-    frontier = Array.from(keepMap.values());
-  }
-
-  return frontier
-    .filter((f) => isLegalCompleteCombo(f.seq))
-    .map((f) =>
-      evaluateArchetypeCombo(formatComboCodes(f.seq), weapon, f.seq, rarity)
-    );
 }
 
 // ==================== 4. REPORT GENERATION ====================

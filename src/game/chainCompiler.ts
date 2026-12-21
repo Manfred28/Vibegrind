@@ -12,6 +12,7 @@ import {
   MulticastPattern,
   MythicModuleAspectId,
   SlotCalibrationLag,
+  SlotLane,
   SlotModifierSaturation,
   TriggerBinding,
   WeaponItem,
@@ -1145,6 +1146,200 @@ function getTriggerDamageMultiplier(triggerMod: ModuleItem): number {
   return Number(((triggerMod.triggerDamageMult ?? 1) * (1 + posAdd) * pen).toFixed(4));
 }
 
+interface CompileContext {
+  weapon: WeaponItem;
+  mawBonuses?: CompiledMawBonuses;
+  defenseProfile?: CompiledDefenseProfile;
+  stageAreaAnchor: number;
+  calibrationImmune: boolean;
+  calibrationGraceAdd: number;
+  warnings: string[];
+  slotDepths: Record<number, number>;
+  slotBlockIndex: Record<number, number>;
+  slotLane: Record<number, SlotLane>;
+  unusedSlots: Record<number, boolean>;
+  slotCalibrationLag: Record<number, SlotCalibrationLag>;
+  slotModifierSaturation: Record<number, SlotModifierSaturation>;
+}
+
+interface ResolvedTriggerBindingMeta {
+  trigMult: number;
+  trigLag: { gapIlvl: number; efficiencyMult: number; referenceIlvl: number };
+  resolvedMaxPulses: number | undefined;
+}
+
+interface TriggerCastDrag {
+  overheadSec: number;
+  childDragSec: number;
+  trigAtkSpd: number;
+}
+
+interface CompileProjectileGroupOptions {
+  depth: number;
+  blockIdx: number;
+  lane: SlotLane;
+  inheritedDamageMult: number;
+  bonusPierceFromTrigger: number;
+  resonantStatusBonusFromTrigger: number;
+  parentMulticastCount: number;
+}
+
+function recordSlotPosition(
+  ctx: CompileContext,
+  slotIndex: number,
+  depth: number,
+  blockIdx: number,
+  lane: SlotLane
+): void {
+  ctx.slotDepths[slotIndex] = depth;
+  ctx.slotBlockIndex[slotIndex] = blockIdx;
+  ctx.slotLane[slotIndex] = lane;
+}
+
+function markOrphanBackwardModifier(ctx: CompileContext, entry: IndexedModule): void {
+  ctx.unusedSlots[entry.slotIndex] = true;
+  ctx.warnings.push(
+    `${entry.module.name} at Slot ${entry.slotIndex + 1} has no preceding projectile.`
+  );
+}
+
+function markOrphanTrigger(ctx: CompileContext, entry: IndexedModule): void {
+  ctx.unusedSlots[entry.slotIndex] = true;
+  ctx.warnings.push(
+    `${entry.module.name} at Slot ${entry.slotIndex + 1} needs a projectile before it to trigger from.`
+  );
+}
+
+function computeTriggerBinding(
+  ctx: CompileContext,
+  trigEntry: IndexedModule,
+  parentProjIlvl: number,
+  childDepth: number
+): ResolvedTriggerBindingMeta {
+  const trigRefIlvl = Math.max(ctx.weapon.itemLevel, parentProjIlvl);
+  const trigLag = ctx.calibrationImmune
+    ? { gapIlvl: 0, efficiencyMult: 1, referenceIlvl: trigRefIlvl }
+    : resolveSlotVoidDecay(
+        trigEntry.module.itemLevel,
+        trigRefIlvl,
+        ctx.stageAreaAnchor,
+        ctx.calibrationGraceAdd
+      );
+  if (trigLag.efficiencyMult < 1) {
+    ctx.slotCalibrationLag[trigEntry.slotIndex] = {
+      gapIlvl: trigLag.gapIlvl,
+      efficiencyMult: trigLag.efficiencyMult,
+      referenceIlvl: trigLag.referenceIlvl,
+    };
+  }
+
+  const depthAtten = TRIGGER_DEPTH_ATTENUATION[childDepth] ?? 0.5;
+  const rawTrigMult = getTriggerDamageMultiplier(trigEntry.module);
+  const trigMult = Number((rawTrigMult * trigLag.efficiencyMult * depthAtten).toFixed(4));
+
+  // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+  // Cap nested D2+ Pulse Relay to 2 pulses to prevent geometric 3x3 / 4x4 pulse runaway while D1 keeps full 3 pulses
+  const resolvedMaxPulses =
+    trigEntry.module.triggerEvent === 'onTimer' && trigEntry.module.maxPulses
+      ? childDepth >= 2
+        ? Math.min(2, trigEntry.module.maxPulses)
+        : trigEntry.module.maxPulses
+      : trigEntry.module.maxPulses;
+
+  return { trigMult, trigLag, resolvedMaxPulses };
+}
+
+function computeTriggerCastDrag(
+  ctx: CompileContext,
+  trigMod: ModuleItem,
+  trigLagEfficiency: number,
+  childPayloads: CastNode[]
+): TriggerCastDrag {
+  // Propagate trigger overhead + heavy child payload cast-time drag onto parent block.
+  // Dreadnought Ten-Bore specialized chassis trims trigger cast-time drag by 20%.
+  const cadenceMult = getWeaponCadenceMult(ctx.weapon, ctx.mawBonuses, ctx.defenseProfile);
+  const dragMult = ctx.weapon.chassisSpecialty === 'heavy_ten_bore' ? 0.75 : 1.0;
+  let totalChildDrag = 0;
+  for (const payload of childPayloads) {
+    const childRawCast = payload.castInterval * cadenceMult;
+    totalChildDrag +=
+      Math.max(0, childRawCast - TRIGGER_DRAG_REF_SEC) * TRIGGER_DRAG_RATIO * dragMult;
+  }
+  const overheadSec = (trigMod.cooldownDelta * dragMult) / cadenceMult;
+  const childDragSec = totalChildDrag / cadenceMult;
+  const trigAtkSpd =
+    trigMod.attackSpeedMult && trigMod.attackSpeedMult > 1
+      ? 1 + (trigMod.attackSpeedMult - 1) * trigLagEfficiency
+      : trigMod.attackSpeedMult && trigMod.attackSpeedMult > 0
+        ? trigMod.attackSpeedMult
+        : 1;
+  return { overheadSec, childDragSec, trigAtkSpd };
+}
+
+function compileProjectileGroup(
+  ctx: CompileContext,
+  items: IndexedModule[],
+  projCursor: number,
+  pendingEntries: IndexedModule[],
+  opts: CompileProjectileGroupOptions
+): { node: CastNode; nextIdx: number } {
+  const entry = items[projCursor];
+
+  // Consume immediately following explicit backward modifiers (e.g. Retro-Link Coupler)
+  // straight into this projectile's envelope so they share full additive +Dmg%, DR,
+  // Endless Dark Calibration Lag, and 4th+ Modifier Saturation math cleanly.
+  const backwardEntries: IndexedModule[] = [];
+  let nextCursor = projCursor + 1;
+  while (nextCursor < items.length && isBackwardModifierOrMulticast(items[nextCursor].module)) {
+    const backEntry = items[nextCursor];
+    recordSlotPosition(ctx, backEntry.slotIndex, opts.depth, opts.blockIdx, opts.lane);
+    backwardEntries.push(backEntry);
+    nextCursor += 1;
+  }
+
+  const refIlvl = Math.max(ctx.weapon.itemLevel, entry.module.itemLevel);
+  const env = compileEnvelopeForProjectile(
+    [...pendingEntries, ...backwardEntries],
+    refIlvl,
+    ctx.slotCalibrationLag,
+    ctx.slotModifierSaturation,
+    ctx.calibrationGraceAdd,
+    ctx.calibrationImmune,
+    ctx.stageAreaAnchor
+  );
+  const node = buildNodeFromProjectile(
+    entry.module,
+    entry.slotIndex,
+    env,
+    ctx.weapon,
+    opts.depth,
+    opts.inheritedDamageMult,
+    opts.bonusPierceFromTrigger,
+    ctx.mawBonuses,
+    ctx.defenseProfile,
+    opts.resonantStatusBonusFromTrigger,
+    opts.parentMulticastCount
+  );
+
+  const parentTriggerCarry = Number(
+    (opts.inheritedDamageMult * env.damagePenaltyMult * env.calibrationDamageMult).toFixed(4)
+  );
+  const afterTriggerCursor = attachTrailingTriggerIfPresent(
+    ctx,
+    node,
+    entry.module.itemLevel,
+    parentTriggerCarry,
+    items,
+    nextCursor,
+    opts.depth,
+    opts.blockIdx,
+    opts.lane,
+    Math.max(opts.parentMulticastCount, node.count)
+  );
+
+  return { node, nextIdx: afterTriggerCursor };
+}
+
 /**
  * Looks ahead after a compiled projectile node.
  * 1. Applies any explicitly backward-directed modifiers immediately following the projectile.
@@ -1156,23 +1351,15 @@ function getTriggerDamageMultiplier(triggerMod: ModuleItem): number {
  *    never modifying `Proj 1` backward and never synthesizing a phantom Brass Primer.
  */
 function attachTrailingTriggerIfPresent(
+  ctx: CompileContext,
   node: CastNode,
   parentProjIlvl: number,
   parentTriggerCarryMult: number,
   items: IndexedModule[],
   startIdx: number,
-  weapon: WeaponItem,
   depth: number,
-  slotDepths: Record<number, number>,
-  slotBlockIndex: Record<number, number>,
-  unusedSlots: Record<number, boolean>,
-  slotCalibrationLag: Record<number, SlotCalibrationLag>,
-  slotModifierSaturation: Record<number, SlotModifierSaturation>,
   blockIdx: number,
-  warnings: string[],
-  mawBonuses?: CompiledMawBonuses,
-  defenseProfile?: CompiledDefenseProfile,
-  stageAreaAnchor = 0,
+  lane: SlotLane,
   parentMulticastCount = 1
 ): number {
   let cursor = startIdx;
@@ -1180,9 +1367,8 @@ function attachTrailingTriggerIfPresent(
   // Optional extensibility: consume explicit backward-applying modifiers first
   while (cursor < items.length && isBackwardModifierOrMulticast(items[cursor].module)) {
     const backEntry = items[cursor];
-    slotDepths[backEntry.slotIndex] = depth;
-    slotBlockIndex[backEntry.slotIndex] = blockIdx;
-    applyBackwardModifierToNode(node, backEntry.module, backEntry.slotIndex, weapon);
+    recordSlotPosition(ctx, backEntry.slotIndex, depth, blockIdx, lane);
+    applyBackwardModifierToNode(node, backEntry.module, backEntry.slotIndex, ctx.weapon);
     cursor += 1;
   }
 
@@ -1199,66 +1385,34 @@ function attachTrailingTriggerIfPresent(
 
   const interveningMods = items.slice(cursor, scan);
   const trigEntry = items[scan];
-  slotDepths[trigEntry.slotIndex] = depth;
-  slotBlockIndex[trigEntry.slotIndex] = blockIdx;
-
-  const trigRefIlvl = Math.max(weapon.itemLevel, parentProjIlvl);
-  const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
-  const trigLag = calibrationImmune
-    ? { gapIlvl: 0, efficiencyMult: 1, referenceIlvl: trigRefIlvl }
-    : resolveSlotVoidDecay(
-        trigEntry.module.itemLevel,
-        trigRefIlvl,
-        stageAreaAnchor,
-        mawBonuses?.calibrationGraceAdd ?? 0
-      );
-  if (trigLag.efficiencyMult < 1) {
-    slotCalibrationLag[trigEntry.slotIndex] = {
-      gapIlvl: trigLag.gapIlvl,
-      efficiencyMult: trigLag.efficiencyMult,
-      referenceIlvl: trigLag.referenceIlvl,
-    };
-  }
+  recordSlotPosition(ctx, trigEntry.slotIndex, depth, blockIdx, lane);
 
   const childDepth = depth + 1;
-  const depthAtten = TRIGGER_DEPTH_ATTENUATION[childDepth] ?? 0.5;
-  const rawTrigMult = getTriggerDamageMultiplier(trigEntry.module);
-  const trigMult = Number((rawTrigMult * trigLag.efficiencyMult * depthAtten).toFixed(4));
+  const { trigMult, trigLag, resolvedMaxPulses } = computeTriggerBinding(
+    ctx,
+    trigEntry,
+    parentProjIlvl,
+    childDepth
+  );
   // Triggered payloads inherit parent multicast/calibration penalties & prior trigger multipliers,
   // NEVER double-dipping the parent projectile's own positive +Dmg% modifiers (Heavy Shot, Choke, etc.).
   const childInheritedMult = Number((parentTriggerCarryMult * trigMult).toFixed(4));
 
   const nested = parseTriggerPayload(
+    ctx,
     items,
     scan + 1,
-    weapon,
     childDepth,
     childInheritedMult,
     (trigEntry.module.pierceAdd ?? 0) + (trigEntry.module.resonantPayloadPierceAdd ?? 0),
     interveningMods,
-    slotDepths,
-    slotBlockIndex,
-    unusedSlots,
-    slotCalibrationLag,
-    slotModifierSaturation,
     blockIdx,
-    warnings,
-    mawBonuses,
-    defenseProfile,
+    lane,
     trigEntry.module.resonantStatusBonusMult ?? 0,
-    stageAreaAnchor,
     Math.max(parentMulticastCount, node.count)
   );
 
   if (nested.payload) {
-    // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
-    // Cap nested D2+ Pulse Relay to 2 pulses to prevent geometric 3x3 / 4x4 pulse runaway while D1 keeps full 3 pulses
-    const resolvedMaxPulses =
-      trigEntry.module.triggerEvent === 'onTimer' && trigEntry.module.maxPulses
-        ? childDepth >= 2
-          ? Math.min(2, trigEntry.module.maxPulses)
-          : trigEntry.module.maxPulses
-        : trigEntry.module.maxPulses;
     const binding: TriggerBinding = {
       event: trigEntry.module.triggerEvent ?? 'onHit',
       delay: trigEntry.module.triggerDelay ?? 0.55,
@@ -1274,29 +1428,23 @@ function attachTrailingTriggerIfPresent(
     };
     node.triggers.push(binding);
 
-    // Propagate trigger overhead + heavy child payload cast-time drag onto parent block.
-    // Dreadnought Ten-Bore specialized chassis trims trigger cast-time drag by 20%.
-    const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses, defenseProfile);
-    const dragMult = weapon.chassisSpecialty === 'heavy_ten_bore' ? 0.75 : 1.0;
-    const childRawCast = nested.payload.castInterval * cadenceMult;
-    const childDrag = Math.max(0, childRawCast - TRIGGER_DRAG_REF_SEC) * TRIGGER_DRAG_RATIO * dragMult;
-    const addedSec = (trigEntry.module.cooldownDelta * dragMult + childDrag) / cadenceMult;
-    const trigAtkSpd =
-      trigEntry.module.attackSpeedMult && trigEntry.module.attackSpeedMult > 1
-        ? 1 + (trigEntry.module.attackSpeedMult - 1) * trigLag.efficiencyMult
-        : trigEntry.module.attackSpeedMult && trigEntry.module.attackSpeedMult > 0
-          ? trigEntry.module.attackSpeedMult
-          : 1;
+    const { overheadSec, childDragSec, trigAtkSpd } = computeTriggerCastDrag(
+      ctx,
+      trigEntry.module,
+      trigLag.efficiencyMult,
+      [nested.payload]
+    );
+    const addedSec = overheadSec + childDragSec;
     node.castInterval = Math.max(
       0.065,
       Number(((node.castInterval + addedSec) / trigAtkSpd).toFixed(3))
     );
   } else {
-    unusedSlots[trigEntry.slotIndex] = true;
+    ctx.unusedSlots[trigEntry.slotIndex] = true;
     for (const m of interveningMods) {
-      unusedSlots[m.slotIndex] = true;
+      ctx.unusedSlots[m.slotIndex] = true;
     }
-    warnings.push(
+    ctx.warnings.push(
       `${trigEntry.module.name} at Slot ${trigEntry.slotIndex + 1} needs a projectile after it to fire.`
     );
   }
@@ -1305,47 +1453,38 @@ function attachTrailingTriggerIfPresent(
 }
 
 function parseTriggerPayload(
+  ctx: CompileContext,
   items: IndexedModule[],
   startIdx: number,
-  weapon: WeaponItem,
   depth: number,
   inheritedDamageMult: number,
   bonusPierceFromTrigger: number,
   forwardedMods: IndexedModule[],
-  slotDepths: Record<number, number>,
-  slotBlockIndex: Record<number, number>,
-  unusedSlots: Record<number, boolean>,
-  slotCalibrationLag: Record<number, SlotCalibrationLag>,
-  slotModifierSaturation: Record<number, SlotModifierSaturation>,
   blockIdx: number,
-  warnings: string[],
-  mawBonuses?: CompiledMawBonuses,
-  defenseProfile?: CompiledDefenseProfile,
+  lane: SlotLane,
   resonantStatusBonusFromTrigger = 0,
-  stageAreaAnchor = 0,
   parentMulticastCount = 1
 ): { payload: CastNode | null; nextIdx: number } {
   if (depth > MAX_CHAIN_DEPTH) {
     for (const m of forwardedMods) {
-      unusedSlots[m.slotIndex] = true;
+      ctx.unusedSlots[m.slotIndex] = true;
     }
     for (let i = startIdx; i < items.length; i += 1) {
-      unusedSlots[items[i].slotIndex] = true;
+      ctx.unusedSlots[items[i].slotIndex] = true;
     }
-    warnings.push(`Trigger depth exceeds cap (${MAX_CHAIN_DEPTH}); deeper slots ignored.`);
+    ctx.warnings.push(`Trigger depth exceeds cap (${MAX_CHAIN_DEPTH}); deeper slots ignored.`);
     return { payload: null, nextIdx: items.length };
   }
 
   const pendingEntries: IndexedModule[] = [];
   for (const m of forwardedMods) {
-    slotDepths[m.slotIndex] = depth;
-    slotBlockIndex[m.slotIndex] = blockIdx;
+    recordSlotPosition(ctx, m.slotIndex, depth, blockIdx, lane);
     pendingEntries.push(m);
   }
 
   if (startIdx >= items.length) {
     for (const entry of pendingEntries) {
-      unusedSlots[entry.slotIndex] = true;
+      ctx.unusedSlots[entry.slotIndex] = true;
     }
     return { payload: null, nextIdx: startIdx };
   }
@@ -1354,8 +1493,7 @@ function parseTriggerPayload(
 
   while (cursor < items.length) {
     const entry = items[cursor];
-    slotDepths[entry.slotIndex] = depth;
-    slotBlockIndex[entry.slotIndex] = blockIdx;
+    recordSlotPosition(ctx, entry.slotIndex, depth, blockIdx, lane);
 
     if (isForwardModifierOrMulticast(entry.module)) {
       pendingEntries.push(entry);
@@ -1365,90 +1503,29 @@ function parseTriggerPayload(
 
     if (isBackwardModifierOrMulticast(entry.module)) {
       // No preceding projectile at this trigger depth -> unused
-      unusedSlots[entry.slotIndex] = true;
-      warnings.push(
-        `${entry.module.name} at Slot ${entry.slotIndex + 1} has no preceding projectile.`
-      );
+      markOrphanBackwardModifier(ctx, entry);
       cursor += 1;
       continue;
     }
 
     if (entry.module.kind === 'projectile') {
-      // Consume immediately following explicit backward modifiers (e.g. Retro-Link Coupler)
-      // straight into this projectile's envelope so they share full additive +Dmg%, DR,
-      // Endless Dark Calibration Lag, and 4th+ Modifier Saturation math cleanly.
-      const backwardEntries: IndexedModule[] = [];
-      let nextCursor = cursor + 1;
-      while (nextCursor < items.length && isBackwardModifierOrMulticast(items[nextCursor].module)) {
-        const backEntry = items[nextCursor];
-        slotDepths[backEntry.slotIndex] = depth;
-        slotBlockIndex[backEntry.slotIndex] = blockIdx;
-        backwardEntries.push(backEntry);
-        nextCursor += 1;
-      }
-
-      const refIlvl = Math.max(weapon.itemLevel, entry.module.itemLevel);
-      const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
-      const env = compileEnvelopeForProjectile(
-        [...pendingEntries, ...backwardEntries],
-        refIlvl,
-        slotCalibrationLag,
-        slotModifierSaturation,
-        mawBonuses?.calibrationGraceAdd ?? 0,
-        calibrationImmune,
-        stageAreaAnchor
-      );
-      const node = buildNodeFromProjectile(
-        entry.module,
-        entry.slotIndex,
-        env,
-        weapon,
+      const { node, nextIdx } = compileProjectileGroup(ctx, items, cursor, pendingEntries, {
         depth,
+        blockIdx,
+        lane,
         inheritedDamageMult,
         bonusPierceFromTrigger,
-        mawBonuses,
-        defenseProfile,
         resonantStatusBonusFromTrigger,
-        parentMulticastCount
-      );
-      cursor = nextCursor;
-
-      // Resolve any chained trigger (including [Mod...] + [Trigger] before next payload)
-      const parentTriggerCarry = Number(
-        (inheritedDamageMult * env.damagePenaltyMult * env.calibrationDamageMult).toFixed(4)
-      );
-      cursor = attachTrailingTriggerIfPresent(
-        node,
-        entry.module.itemLevel,
-        parentTriggerCarry,
-        items,
-        cursor,
-        weapon,
-        depth,
-        slotDepths,
-        slotBlockIndex,
-        unusedSlots,
-        slotCalibrationLag,
-        slotModifierSaturation,
-        blockIdx,
-        warnings,
-        mawBonuses,
-        defenseProfile,
-        stageAreaAnchor,
-        Math.max(parentMulticastCount, node.count)
-      );
-
-      return { payload: node, nextIdx: cursor };
+        parentMulticastCount,
+      });
+      return { payload: node, nextIdx };
     }
 
     if (entry.module.kind === 'trigger') {
       // Orphaned back-to-back trigger with no preceding projectile at this depth:
       // NEVER invent a phantom Brass Primer. Mark the stray trigger unused and keep
       // forwarding pending modifiers to the next real payload projectile.
-      unusedSlots[entry.slotIndex] = true;
-      warnings.push(
-        `${entry.module.name} at Slot ${entry.slotIndex + 1} needs a projectile before it to trigger from.`
-      );
+      markOrphanTrigger(ctx, entry);
       cursor += 1;
       continue;
     }
@@ -1460,10 +1537,10 @@ function parseTriggerPayload(
   // Only trailing modifiers existed after trigger with no projectile -> unused, do NOT wrap or invent payload
   if (pendingEntries.length > 0) {
     for (const entry of pendingEntries) {
-      unusedSlots[entry.slotIndex] = true;
+      ctx.unusedSlots[entry.slotIndex] = true;
     }
     const slotList = pendingEntries.map((e) => `#${e.slotIndex + 1}`).join(', ');
-    warnings.push(`Unused modifier(s) at Slot ${slotList} — no projectile follows.`);
+    ctx.warnings.push(`Unused modifier(s) at Slot ${slotList} — no projectile follows.`);
   }
 
   return { payload: null, nextIdx: cursor };
@@ -1642,19 +1719,26 @@ export function compileCastPlan(
     ordered.push({ slotIndex: i, module: mod });
   }
 
-  const slotDepths: Record<number, number> = {};
-  const slotBlockIndex: Record<number, number> = {};
-  const unusedSlots: Record<number, boolean> = {};
-  const slotCalibrationLag: Record<number, SlotCalibrationLag> = {};
-  const slotModifierSaturation: Record<number, SlotModifierSaturation> = {};
+  const ctx: CompileContext = {
+    weapon,
+    mawBonuses,
+    defenseProfile,
+    // In Endless Dark+ (Lv 41+), anchor Void-Decay to at least the stage's area level so camping an old weapon cannot dodge decay.
+    stageAreaAnchor:
+      stageAreaLevel && stageAreaLevel >= CALIBRATION_LAG_START_ILVL
+        ? Math.floor(stageAreaLevel)
+        : 0,
+    calibrationImmune: weapon.chassisSpecialty === 'compact_powerhouse',
+    calibrationGraceAdd: mawBonuses?.calibrationGraceAdd ?? 0,
+    warnings,
+    slotDepths: {},
+    slotBlockIndex: {},
+    slotLane: {},
+    unusedSlots: {},
+    slotCalibrationLag: {},
+    slotModifierSaturation: {},
+  };
   const blocks: CastNode[] = [];
-  const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
-  const calibrationGraceAdd = mawBonuses?.calibrationGraceAdd ?? 0;
-  // In Endless Dark+ (Lv 41+), anchor Void-Decay to at least the stage's area level so camping an old weapon cannot dodge decay.
-  const stageAreaAnchor =
-    stageAreaLevel && stageAreaLevel >= CALIBRATION_LAG_START_ILVL
-      ? Math.floor(stageAreaLevel)
-      : 0;
 
   let cursor = 0;
   let pendingEntries: IndexedModule[] = [];
@@ -1662,8 +1746,7 @@ export function compileCastPlan(
   while (cursor < ordered.length) {
     const blockIdx = blocks.length;
     const entry = ordered[cursor];
-    slotDepths[entry.slotIndex] = 0;
-    slotBlockIndex[entry.slotIndex] = blockIdx;
+    recordSlotPosition(ctx, entry.slotIndex, 0, blockIdx, 'stem');
 
     if (isForwardModifierOrMulticast(entry.module)) {
       pendingEntries.push(entry);
@@ -1672,78 +1755,23 @@ export function compileCastPlan(
     }
 
     if (isBackwardModifierOrMulticast(entry.module)) {
-      unusedSlots[entry.slotIndex] = true;
-      warnings.push(
-        `${entry.module.name} at Slot ${entry.slotIndex + 1} has no preceding projectile.`
-      );
+      markOrphanBackwardModifier(ctx, entry);
       cursor += 1;
       continue;
     }
 
     if (entry.module.kind === 'projectile') {
-      // Consume immediately following explicit backward modifiers (e.g. Retro-Link Coupler)
-      // straight into this projectile's envelope for unified DR, saturation & calibration lag.
-      const backwardEntries: IndexedModule[] = [];
-      let nextCursor = cursor + 1;
-      while (
-        nextCursor < ordered.length &&
-        isBackwardModifierOrMulticast(ordered[nextCursor].module)
-      ) {
-        const backEntry = ordered[nextCursor];
-        slotDepths[backEntry.slotIndex] = 0;
-        slotBlockIndex[backEntry.slotIndex] = blockIdx;
-        backwardEntries.push(backEntry);
-        nextCursor += 1;
-      }
-
-      const refIlvl = Math.max(weapon.itemLevel, entry.module.itemLevel);
-      const env = compileEnvelopeForProjectile(
-        [...pendingEntries, ...backwardEntries],
-        refIlvl,
-        slotCalibrationLag,
-        slotModifierSaturation,
-        calibrationGraceAdd,
-        calibrationImmune,
-        stageAreaAnchor
-      );
-      const node = buildNodeFromProjectile(
-        entry.module,
-        entry.slotIndex,
-        env,
-        weapon,
-        0,
-        1,
-        0,
-        mawBonuses,
-        defenseProfile
-      );
-      pendingEntries = [];
-      cursor = nextCursor;
-
-      const rootTriggerCarry = Number(
-        (env.damagePenaltyMult * env.calibrationDamageMult).toFixed(4)
-      );
-      cursor = attachTrailingTriggerIfPresent(
-        node,
-        entry.module.itemLevel,
-        rootTriggerCarry,
-        ordered,
-        cursor,
-        weapon,
-        0,
-        slotDepths,
-        slotBlockIndex,
-        unusedSlots,
-        slotCalibrationLag,
-        slotModifierSaturation,
+      const { node, nextIdx } = compileProjectileGroup(ctx, ordered, cursor, pendingEntries, {
+        depth: 0,
         blockIdx,
-        warnings,
-        mawBonuses,
-        defenseProfile,
-        stageAreaAnchor,
-        node.count
-      );
-
+        lane: 'stem',
+        inheritedDamageMult: 1,
+        bonusPierceFromTrigger: 0,
+        resonantStatusBonusFromTrigger: 0,
+        parentMulticastCount: 1,
+      });
+      pendingEntries = [];
+      cursor = nextIdx;
       blocks.push(node);
       continue;
     }
@@ -1752,10 +1780,7 @@ export function compileCastPlan(
       // Orphaned top-level trigger with no preceding projectile:
       // NEVER fabricate a phantom Brass Primer. Flag the trigger unused and preserve
       // pending forward modifiers so they continue cleanly onto the next real projectile.
-      unusedSlots[entry.slotIndex] = true;
-      warnings.push(
-        `${entry.module.name} at Slot ${entry.slotIndex + 1} needs a projectile before it to trigger from.`
-      );
+      markOrphanTrigger(ctx, entry);
       cursor += 1;
       continue;
     }
@@ -1767,17 +1792,17 @@ export function compileCastPlan(
   // Trailing modifiers/multicasts with no following projectile do NOT wrap or loop around.
   if (pendingEntries.length > 0) {
     for (const entry of pendingEntries) {
-      unusedSlots[entry.slotIndex] = true;
+      ctx.unusedSlots[entry.slotIndex] = true;
     }
     const slotList = pendingEntries.map((e) => `#${e.slotIndex + 1}`).join(', ');
-    warnings.push(
+    ctx.warnings.push(
       `Trailing modifier(s) at Slot ${slotList} have no following projectile and will not fire.`
     );
   }
 
   if (blocks.length === 0) {
     blocks.push(buildEmptyWeaponFallbackPrimer(weapon, mawBonuses, defenseProfile));
-    warnings.push('No projectile slotted — firing basic Brass Primer.');
+    ctx.warnings.push('No projectile slotted — firing basic Brass Primer.');
   }
 
   const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses, defenseProfile);
@@ -1854,15 +1879,16 @@ export function compileCastPlan(
     overallCritChance,
     overallCritMult,
     slotCompiledNodes,
-    slotDepths,
-    slotBlockIndex,
-    unusedSlots,
+    slotDepths: ctx.slotDepths,
+    slotBlockIndex: ctx.slotBlockIndex,
+    slotLane: ctx.slotLane,
+    unusedSlots: ctx.unusedSlots,
     duplicateMythicSlots:
       Object.keys(duplicateMythicSlots).length > 0 ? duplicateMythicSlots : undefined,
-    slotCalibrationLag,
-    slotModifierSaturation,
+    slotCalibrationLag: ctx.slotCalibrationLag,
+    slotModifierSaturation: ctx.slotModifierSaturation,
     summaryLines,
-    warnings,
+    warnings: ctx.warnings,
   };
 }
 

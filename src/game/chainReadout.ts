@@ -12,7 +12,14 @@
  * (DESIGN_BIBLE §3.4); the raw compiler summary/warnings remain dev-only.
  */
 import type { ActBuildEvaluation } from './balanceAnalyzer';
-import type { CastNode, CastPlan, ModuleItem, TriggerBinding, WeaponItem } from './types';
+import type {
+  CastNode,
+  CastPlan,
+  ModuleItem,
+  SlotLane,
+  TriggerBinding,
+  WeaponItem,
+} from './types';
 
 export interface ChainReadout {
   /** 1–3 short sentences describing what the barrel fires (one per volley, capped). */
@@ -105,35 +112,59 @@ function describeTriggers(node: CastNode, modules: BarrelModules, nested: boolea
   return clauses.join('; ');
 }
 
-function slotListText(slots: number[]): { label: string; verb: string } {
-  if (slots.length === 1) return { label: `Slot ${slots[0]}`, verb: 'does' };
+export function formatSlotLocation(
+  slotNumberOneBased: number,
+  slotLane?: Record<number, SlotLane>
+): string {
+  const lane = slotLane?.[slotNumberOneBased - 1];
+  return typeof lane === 'number'
+    ? `Lane ${lane + 1}, Slot ${slotNumberOneBased}`
+    : `Slot ${slotNumberOneBased}`;
+}
+
+function slotListText(
+  slots: number[],
+  slotLane?: Record<number, SlotLane>
+): { label: string; verb: string } {
+  if (slots.length === 1) {
+    return { label: formatSlotLocation(slots[0], slotLane), verb: 'does' };
+  }
+  const hasNumberedLane = slots.some((s) => typeof slotLane?.[s - 1] === 'number');
+  if (hasNumberedLane) {
+    const formatted = slots.map((s) => formatSlotLocation(s, slotLane));
+    const head = formatted.slice(0, -1).join(', ');
+    return { label: `${head} and ${formatted[formatted.length - 1]}`, verb: 'do' };
+  }
   const head = slots.slice(0, -1).join(', ');
   return { label: `Slots ${head} and ${slots[slots.length - 1]}`, verb: 'do' };
 }
 
 /** Translates one raw compiler warning into a plain sentence (null = already covered). */
-export function translateChainWarning(warning: string): string | null {
+export function translateChainWarning(
+  warning: string,
+  slotLane?: Record<number, SlotLane>
+): string | null {
   let m = /^Duplicate Mythic \((.+?)\) at Slot (\d+) suppressed/.exec(warning);
   if (m) {
-    return `Slot ${m[2]}: this second ${m[1]} has its Mythic power switched off (one of each per weapon).`;
+    return `${formatSlotLocation(Number(m[2]), slotLane)}: this second ${m[1]} has its Mythic power switched off (one of each per weapon).`;
   }
   m = /^(.+) at Slot (\d+) has no preceding projectile\.?$/.exec(warning);
   if (m) {
-    return `Slot ${m[2]} (${m[1]}) does nothing: it needs a projectile right before it.`;
+    return `${formatSlotLocation(Number(m[2]), slotLane)} (${m[1]}) does nothing: it needs a projectile right before it.`;
   }
   m = /^(.+) at Slot (\d+) needs a projectile before it to trigger from\.?$/.exec(warning);
   if (m) {
-    return `Slot ${m[2]} (${m[1]}) does nothing: Triggers need a projectile before them.`;
+    return `${formatSlotLocation(Number(m[2]), slotLane)} (${m[1]}) does nothing: Triggers need a projectile before them.`;
   }
   m = /^(.+) at Slot (\d+) needs a projectile after it to fire\.?$/.exec(warning);
   if (m) {
-    return `Slot ${m[2]} (${m[1]}) does nothing: Triggers need a projectile after them.`;
+    return `${formatSlotLocation(Number(m[2]), slotLane)} (${m[1]}) does nothing: Triggers need a projectile after them.`;
   }
   m = /^(?:Trailing|Unused) modifier\(s\) at Slot (.+?)(?: have no following| —)/.exec(warning);
   if (m) {
     const slots = (m[1].match(/\d+/g) ?? []).map(Number);
     if (slots.length > 0) {
-      const { label, verb } = slotListText(slots);
+      const { label, verb } = slotListText(slots, slotLane);
       return `${label} ${verb} nothing: modifiers only boost a projectile placed after them.`;
     }
   }
@@ -180,7 +211,7 @@ export function describeCastPlan(plan: CastPlan, modules: BarrelModules = {}): C
 
   const issues: string[] = [];
   for (const w of plan.warnings) {
-    const text = translateChainWarning(w);
+    const text = translateChainWarning(w, plan.slotLane);
     if (text && !issues.includes(text)) issues.push(text);
   }
 

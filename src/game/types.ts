@@ -704,6 +704,8 @@ export interface SlotCalibrationLag {
 }
 
 // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+export type SlotLane = 'stem' | number;
+
 export interface SlotModifierSaturation {
   /** 1-indexed modifier/multicast ordinal feeding the same projectile block (4th, 5th, 6th, ...) */
   ordinal: number;
@@ -860,6 +862,8 @@ export interface CastPlan {
   slotCompiledNodes: Record<number, CastNode>;
   slotDepths: Record<number, number>; // slotIndex -> depth (0 primary, 1..3 trigger depth)
   slotBlockIndex: Record<number, number>;
+  /** Slot lane assignment ('stem' for linear/stem slots, 0..N for forked lane slots). */
+  slotLane: Record<number, SlotLane>;
   unusedSlots: Record<number, boolean>;
   /** Slots whose Mythic Aspect was suppressed because an identical Mythic Aspect is already equipped earlier in the weapon. */
   duplicateMythicSlots?: Record<number, boolean>;
