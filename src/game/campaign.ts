@@ -268,6 +268,8 @@ export function getAllowedModuleIdsForAct(
   return [...base, ...extra];
 }
 
+export { getAllowedWeaponArchetypesForAct } from './catalog';
+
 export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
   const act = Math.max(1, Math.floor(actNumber));
   const namesOf = (ids: string[]) =>

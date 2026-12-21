@@ -1,11 +1,11 @@
 import {
+  getAllowedWeaponArchetypesForAct,
   getUnlockedModuleIdsForAct,
 } from './campaign';
 import {
   createModuleItem,
   createWeaponItem,
   MODULE_BLUEPRINTS,
-  STANDARD_WEAPON_ARCHETYPES,
 } from './catalog';
 import {
   ALL_CUBE_TYPES,
@@ -399,18 +399,7 @@ function createSingleOffer(params: {
     const wpnMin = Math.max(actMin, areaLevel - 1);
     const wpnLevel = randomInt(wpnMin, areaLevel);
     const allowedModules = withSchematics(getUnlockedModuleIdsForAct(actNumber));
-    const wpnPool =
-      wpnLevel >= 11
-        ? STANDARD_WEAPON_ARCHETYPES
-        : [
-            'sopwith_rivet',
-            'brimstone_flak',
-            'valkyrie_seeker',
-            'galeforce_twin',
-            'sparkcoil_detonator',
-            'bullpup_breech',
-            'spitfire_micro',
-          ];
+    const wpnPool = getAllowedWeaponArchetypesForAct(actNumber);
     const arch = wpnPool[Math.floor(Math.random() * wpnPool.length)];
     const weapon = createWeaponItem(arch, rarity, {
       itemLevel: wpnLevel,

@@ -79,6 +79,8 @@ export function HudOrdnanceStrip({
             const locked = weapon.lockedSlots[idx];
             const mod = locked ?? openSlots[idx] ?? null;
             const depth = castPlan.slotDepths[idx] ?? 0;
+            const lane = castPlan.slotLane?.[idx];
+            const laneSuffix = typeof lane === 'number' ? ` · Lane ${lane + 1}` : '';
             const isActiveBlock =
               castPlan.slotBlockIndex[idx] === hud.activeBlockIndex && mod !== null;
 
@@ -89,8 +91,8 @@ export function HudOrdnanceStrip({
                 key={idx}
                 title={
                   mod && modRarityMeta
-                    ? `${mod.name} · ${modRarityMeta.label} (iLvl ${mod.itemLevel})`
-                    : `Empty slot #${idx + 1}`
+                    ? `${mod.name} · ${modRarityMeta.label} (iLvl ${mod.itemLevel})${laneSuffix}`
+                    : `Empty slot #${idx + 1}${laneSuffix}`
                 }
                 className={`relative flex flex-col items-center justify-center w-10 h-10 rounded border text-[9px] font-mono-tabular transition-colors overflow-hidden ${
                   mod

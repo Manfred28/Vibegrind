@@ -5,6 +5,7 @@ import {
   getSoftPowerScale,
   getTriggerPowerScale,
   getWeaponChassisPowerScale,
+  LEVELS_PER_ACT,
   RarityRollSource,
   rollRarityForSource,
 } from './progression';
@@ -2003,6 +2004,26 @@ export const STANDARD_WEAPON_ARCHETYPES = Object.keys(WEAPON_BLUEPRINTS).filter(
 export const ALL_WEAPON_ARCHETYPES = STANDARD_WEAPON_ARCHETYPES;
 export const ALL_WEAPON_ARCHETYPES_WITH_SPECIALIZED = Object.keys(WEAPON_BLUEPRINTS);
 
+export const ACT_1_WEAPON_ARCHETYPES: readonly string[] = [
+  'sopwith_rivet',
+  'brimstone_flak',
+  'valkyrie_seeker',
+  'galeforce_twin',
+  'sparkcoil_detonator',
+  'bullpup_breech',
+  'spitfire_micro',
+];
+
+/**
+ * Standard weapon archetype pool allowed for a given campaign Act (1 = Act 1, 2 = Act 2, ...).
+ * Re-exported from `campaign.ts` alongside `getAllowedModuleIdsForAct`.
+ */
+export function getAllowedWeaponArchetypesForAct(actNumber: number): string[] {
+  const act = Math.max(1, Math.floor(actNumber));
+  if (act <= 1) return [...ACT_1_WEAPON_ARCHETYPES];
+  return [...STANDARD_WEAPON_ARCHETYPES];
+}
+
 export const STANDARD_MAX_WEAPON_SLOTS = 9;
 export const MAX_WEAPON_SLOTS = 10;
 export const MAX_RANDOM_WEAPON_LOCKS = 3;
@@ -2422,18 +2443,8 @@ export function rollWeaponDrop(
       unlockedSpecialties[Math.floor(Math.random() * unlockedSpecialties.length)];
     return createWeaponItem(spec, rarity, { itemLevel: safeLevel, allowedModuleIds });
   }
-  const pool =
-    safeLevel >= 11
-      ? STANDARD_WEAPON_ARCHETYPES
-      : [
-          'sopwith_rivet',
-          'brimstone_flak',
-          'valkyrie_seeker',
-          'galeforce_twin',
-          'sparkcoil_detonator',
-          'bullpup_breech',
-          'spitfire_micro',
-        ];
+  const actNumber = Math.floor((safeLevel - 1) / LEVELS_PER_ACT) + 1;
+  const pool = getAllowedWeaponArchetypesForAct(actNumber);
   const arch = pool[Math.floor(Math.random() * pool.length)];
   return createWeaponItem(arch, rarity, { itemLevel: safeLevel, allowedModuleIds });
 }
@@ -2463,11 +2474,11 @@ export function rollSpecializedWeaponDrop(
     (unlockedSpecialties.length > 0
       ? unlockedSpecialties[Math.floor(Math.random() * unlockedSpecialties.length)]
       : undefined);
+  const fallbackPool = getAllowedWeaponArchetypesForAct(
+    Math.floor((safeLevel - 1) / LEVELS_PER_ACT) + 1
+  );
   const archetypeId =
-    spec ??
-    STANDARD_WEAPON_ARCHETYPES[
-      Math.floor(Math.random() * STANDARD_WEAPON_ARCHETYPES.length)
-    ];
+    spec ?? fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
   return createWeaponItem(archetypeId, rarity, {
     itemLevel: safeLevel,
     allowedModuleIds: options?.allowedModuleIds,
