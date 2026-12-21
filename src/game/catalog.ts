@@ -17,8 +17,10 @@ import {
   MythicModuleAspectId,
   MythicWeaponAspectId,
   Rarity,
+  SlotLayout,
   WeaponItem,
   WeaponSpecialtyId,
+  WeaponTopology,
 } from './types';
 
 import { SCHEMATIC_MODULE_IDS } from './schematics';
@@ -1673,6 +1675,8 @@ interface WeaponBlueprint {
   /** Optional specialized build-around chassis identity (gated behind Maw Blueprint unlocks). */
   chassisSpecialty?: WeaponSpecialtyId;
   specialtySummary?: string;
+  /** Optional branching slot topology (undefined = standard linear row). */
+  topology?: WeaponTopology;
   /** Thematic module pool used ONLY when this weapon rolls random locked slots (0..3). */
   lockAffinityPool: string[];
 }
@@ -1856,6 +1860,58 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
       'on_bounce_trigger',
     ],
   },
+  wishbone_manifold: {
+    archetypeId: 'wishbone_manifold',
+    name: 'Wishbone Twin-Manifold',
+    subtitle: 'Forked 2-Lane',
+    damageMult: 1.0,
+    cadenceMult: 1.0,
+    velocityMult: 1.0,
+    spreadDeg: 3.5,
+    overchargeBonus: 0.14,
+    minSlotsFloor: 7,
+    maxSlotsCap: 9,
+    topology: {
+      kind: 'forked',
+      stemSlots: 3,
+      laneCount: 2,
+      shapeId: 'wishbone',
+    },
+    lockAffinityPool: [
+      'rivet_bolt',
+      'flak_canister',
+      'twin_barrel',
+      'heavy_brass',
+      'on_hit_trigger',
+      'fuse_timer_trigger',
+    ],
+  },
+  trident_manifold: {
+    archetypeId: 'trident_manifold',
+    name: 'Trident Tri-Manifold',
+    subtitle: 'Forked 3-Lane',
+    damageMult: 1.0,
+    cadenceMult: 1.0,
+    velocityMult: 1.0,
+    spreadDeg: 4.0,
+    overchargeBonus: 0.16,
+    minSlotsFloor: 8,
+    maxSlotsCap: 9,
+    topology: {
+      kind: 'forked',
+      stemSlots: 3,
+      laneCount: 3,
+      shapeId: 'trident',
+    },
+    lockAffinityPool: [
+      'rivet_bolt',
+      'flak_canister',
+      'twin_barrel',
+      'heavy_brass',
+      'on_hit_trigger',
+      'fuse_timer_trigger',
+    ],
+  },
   // --- MAW-UNLOCKED SPECIALIZED CHASSIS ARCHETYPES (4 Build-Around Endgame Frames) ---
   // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
   // See docs/decisions/0002-experimental-ordnance-and-maw-chassis-balance.md
@@ -2015,12 +2071,59 @@ export const ACT_1_WEAPON_ARCHETYPES: readonly string[] = [
 ];
 
 /**
+ * Returns the branching topology for a weapon (or archetype ID), or undefined for standard linear frames.
+ * Topology is always derived from the blueprint — never persisted on WeaponItem.
+ */
+export function getWeaponTopology(
+  weaponOrArchetype: Pick<WeaponItem, 'archetypeId'> | string
+): WeaponTopology | undefined {
+  const id = typeof weaponOrArchetype === 'string' ? weaponOrArchetype : weaponOrArchetype.archetypeId;
+  return WEAPON_BLUEPRINTS[id]?.topology;
+}
+
+/**
+ * Pure slot layout mapper for any weapon and totalSlots count.
+ * - Linear frames: all slots in `stem`, `lanes: []`.
+ * - Forked frames: first `stemSlots` indices in `stem`, remaining indices distributed round-robin
+ *   across `lanes` (0, 1, ..., laneCount - 1, 0, ...) so Socket Punch always extends the shortest lane.
+ */
+export function getSlotLayout(
+  weapon: Pick<WeaponItem, 'archetypeId' | 'totalSlots'>
+): SlotLayout {
+  const totalSlots = Math.max(0, Math.floor(weapon.totalSlots));
+  const topology = getWeaponTopology(weapon);
+  if (!topology || topology.kind !== 'forked') {
+    const stem: number[] = [];
+    for (let i = 0; i < totalSlots; i += 1) {
+      stem.push(i);
+    }
+    return { stem, lanes: [] };
+  }
+
+  const stemCount = Math.min(totalSlots, Math.max(0, topology.stemSlots));
+  const stem: number[] = [];
+  for (let i = 0; i < stemCount; i += 1) {
+    stem.push(i);
+  }
+  const lanes: number[][] = Array.from({ length: topology.laneCount }, () => []);
+  for (let i = stemCount; i < totalSlots; i += 1) {
+    const laneIdx = (i - stemCount) % topology.laneCount;
+    lanes[laneIdx].push(i);
+  }
+  return { stem, lanes };
+}
+
+/**
  * Standard weapon archetype pool allowed for a given campaign Act (1 = Act 1, 2 = Act 2, ...).
+ * Forked Frames (Wishbone / Trident) are gated to Act 3+.
  * Re-exported from `campaign.ts` alongside `getAllowedModuleIdsForAct`.
  */
 export function getAllowedWeaponArchetypesForAct(actNumber: number): string[] {
   const act = Math.max(1, Math.floor(actNumber));
   if (act <= 1) return [...ACT_1_WEAPON_ARCHETYPES];
+  if (act < 3) {
+    return STANDARD_WEAPON_ARCHETYPES.filter((id) => !WEAPON_BLUEPRINTS[id]?.topology);
+  }
   return [...STANDARD_WEAPON_ARCHETYPES];
 }
 
@@ -2150,7 +2253,11 @@ function rollRandomLockedSlots(
   itemLevel: number,
   allowedModuleIds?: string[]
 ): Record<number, ModuleItem> {
-  const maxAllowedLocks = getMaxRandomWeaponLocks(totalSlots);
+  const baseMaxLocks = getMaxRandomWeaponLocks(totalSlots);
+  const maxAllowedLocks =
+    bp.topology?.kind === 'forked'
+      ? Math.min(baseMaxLocks, bp.topology.stemSlots)
+      : baseMaxLocks;
   const lockWeights: Array<[number, number]> =
     totalSlots >= 9
       ? [

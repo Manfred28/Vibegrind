@@ -3,13 +3,21 @@ import {
   BookOpen,
   Compass,
   Eye,
+  GitBranch,
   Hammer,
   Lock,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ActBuildEvaluation } from '../../game/balanceAnalyzer';
-import { MYTHIC_WEAPON_ASPECTS } from '../../game/catalog';
-import { summarizeVoidDecay } from '../../game/chainCompiler';
+import {
+  getSlotLayout,
+  getWeaponTopology,
+  MYTHIC_WEAPON_ASPECTS,
+} from '../../game/catalog';
+import {
+  SHARED_STEM_MOD_EFFICIENCY,
+  summarizeVoidDecay,
+} from '../../game/chainCompiler';
 import {
   describeBuildRating,
   describeBuildRole,
@@ -141,12 +149,67 @@ export function OrdnanceChainBench({
 
   // Dynamically scale circle diameter & rail tightness so 8–10 sockets fit on ONE single barrel row
   const slotCount = equippedWeapon.totalSlots;
+  const weaponTopology = getWeaponTopology(equippedWeapon);
+  const slotLayout = useMemo(
+    () => getSlotLayout(equippedWeapon),
+    [equippedWeapon]
+  );
+  const isForkedFrame = weaponTopology?.kind === 'forked' && slotLayout.lanes.length >= 2;
+  const splitSocketIndex =
+    isForkedFrame && slotLayout.stem.length > 0
+      ? slotLayout.stem[slotLayout.stem.length - 1]
+      : null;
+
+  const { isSplitActive, sharedModSlotSet } = useMemo(() => {
+    const shared = new Set<number>();
+    if (!isForkedFrame || splitSocketIndex === null) {
+      return { isSplitActive: false, sharedModSlotSet: shared };
+    }
+    const splitMod =
+      equippedWeapon.lockedSlots[splitSocketIndex] ?? openSlots[splitSocketIndex] ?? null;
+    if (!splitMod || splitMod.kind !== 'trigger') {
+      return { isSplitActive: false, sharedModSlotSet: shared };
+    }
+    // Check whether the stem has a preceding projectile before the split trigger (and no intervening trigger)
+    let projIdxInStem = -1;
+    for (let i = slotLayout.stem.length - 2; i >= 0; i -= 1) {
+      const sIdx = slotLayout.stem[i];
+      const mod = equippedWeapon.lockedSlots[sIdx] ?? openSlots[sIdx] ?? null;
+      if (!mod) continue;
+      if (mod.kind === 'projectile') {
+        projIdxInStem = i;
+        break;
+      }
+      if (mod.kind === 'trigger') {
+        break;
+      }
+    }
+    if (projIdxInStem < 0) {
+      return { isSplitActive: false, sharedModSlotSet: shared };
+    }
+    for (let i = projIdxInStem + 1; i < slotLayout.stem.length - 1; i += 1) {
+      const sIdx = slotLayout.stem[i];
+      const mod = equippedWeapon.lockedSlots[sIdx] ?? openSlots[sIdx] ?? null;
+      if (mod && mod.kind === 'modifier' && (mod.applyDirection ?? 'forward') === 'forward') {
+        shared.add(sIdx);
+      }
+    }
+    return { isSplitActive: true, sharedModSlotSet: shared };
+  }, [equippedWeapon, openSlots, isForkedFrame, splitSocketIndex, slotLayout.stem]);
+
+  const sharedModEfficiencyPct = weaponTopology
+    ? Math.round((SHARED_STEM_MOD_EFFICIENCY[weaponTopology.laneCount] ?? 1) * 100)
+    : 100;
+
   const linearSlotIndices = useMemo(
     () => Array.from({ length: slotCount }, (_, idx) => idx),
     [slotCount]
   );
+  const effectiveRowWidth = isForkedFrame
+    ? Math.max(slotLayout.stem.length, ...slotLayout.lanes.map((l) => l.length))
+    : slotCount;
   const socketSizing: SocketSizing =
-    slotCount >= 9
+    effectiveRowWidth >= 9
       ? {
           diameter: 'w-[48px] h-[48px] sm:w-[50px] sm:h-[50px]',
           iconSize: 24,
@@ -154,7 +217,7 @@ export function OrdnanceChainBench({
           connectorMt: 'mt-[21px] sm:mt-[22px]',
           connectorW: 'w-2 sm:w-2.5',
         }
-      : slotCount >= 7
+      : effectiveRowWidth >= 7
         ? {
             diameter: 'w-[54px] h-[54px] sm:w-[56px] sm:h-[56px]',
             iconSize: 28,
@@ -471,37 +534,147 @@ export function OrdnanceChainBench({
            =================================================================== */}
         <div className="relative z-10 px-3 sm:px-5 pt-3 pb-4 sm:pt-5 sm:pb-5">
           <div className="flex items-center justify-between gap-2 mb-2 text-[10.5px] font-mono-tabular text-[#E5D2AE] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex flex-wrap items-center gap-2">
               <Term id="cast_order">Fires left → right</Term>
               <Term id="socket_key">Reading the sockets</Term>
+              {isForkedFrame && weaponTopology && (
+                <>
+                  <Term id="forked_frame">Forked Frame</Term>
+                  <Term id="lane">{weaponTopology.laneCount} lanes</Term>
+                </>
+              )}
             </span>
             <span className="hidden sm:inline text-[#C9BA9F]">
               Click a socket to inspect &amp; swap, drag to reorder, or right-click to eject
             </span>
           </div>
 
-          {/* Always ONE clean horizontal barrel rail (lg+ fits all 8–10 slots without wrapping; mobile scrolls smoothly) */}
-          <SlotRow
-            slotIndices={linearSlotIndices}
-            totalSlotCount={slotCount}
-            socketSizing={socketSizing}
-            equippedWeapon={equippedWeapon}
-            openSlots={openSlots}
-            castPlan={castPlan}
-            readOnly={readOnly}
-            selectedSlot={selectedSlot}
-            selectedCargoId={selectedCargoId}
-            activeOrbId={activeOrbId}
-            tutorialHighlightSlotIndex={tutorialHighlightSlotIndex}
-            firstDecayedSlotIndex={firstDecayedSlotIndex}
-            onSlotClick={onSlotClick}
-            onApplyOrbToSlot={onApplyOrbToSlot}
-            onDropOnSlot={onDropOnSlot}
-            onSetDragPayload={onSetDragPayload}
-            onUnequipSlot={onUnequipSlot}
-            onClearSelection={onClearSelection}
-            onHoverModule={onHoverModule}
-          />
+          {isForkedFrame && weaponTopology ? (
+            <div data-testid="forked-frame-layout" className="space-y-2.5">
+              {/* Stem Row */}
+              <div className="rounded-xl bg-[#16120D]/80 border border-[#D4A048]/30 px-3 pb-2 pt-1.5">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular uppercase tracking-wider text-[#F5C563]">
+                  <span>Stem ({slotLayout.stem.length} sockets)</span>
+                  <span className="text-[#C7B391] normal-case tracking-normal">
+                    {isSplitActive
+                      ? `Split Trigger active on Socket #${(splitSocketIndex ?? 0) + 1}`
+                      : `Place a Trigger in Socket #${(splitSocketIndex ?? 0) + 1} to split lanes`}
+                  </span>
+                </div>
+                <SlotRow
+                  slotIndices={slotLayout.stem}
+                  totalSlotCount={slotLayout.stem.length}
+                  socketSizing={socketSizing}
+                  equippedWeapon={equippedWeapon}
+                  openSlots={openSlots}
+                  castPlan={castPlan}
+                  readOnly={readOnly}
+                  selectedSlot={selectedSlot}
+                  selectedCargoId={selectedCargoId}
+                  activeOrbId={activeOrbId}
+                  tutorialHighlightSlotIndex={tutorialHighlightSlotIndex}
+                  firstDecayedSlotIndex={firstDecayedSlotIndex}
+                  onSlotClick={onSlotClick}
+                  onApplyOrbToSlot={onApplyOrbToSlot}
+                  onDropOnSlot={onDropOnSlot}
+                  onSetDragPayload={onSetDragPayload}
+                  onUnequipSlot={onUnequipSlot}
+                  onClearSelection={onClearSelection}
+                  onHoverModule={onHoverModule}
+                  sharedModSlotSet={sharedModSlotSet}
+                  sharedModEfficiencyPct={sharedModEfficiencyPct}
+                  splitTriggerSlotIndex={isSplitActive ? splitSocketIndex : null}
+                  className="relative flex flex-nowrap items-start justify-start sm:justify-center overflow-x-auto pb-1 pt-5 hangar-scroll"
+                />
+              </div>
+
+              {/* Visible Split Connector Bar */}
+              <div
+                data-testid="forked-split-connector"
+                className={`flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-[10.5px] font-mono-tabular ${
+                  isSplitActive
+                    ? 'bg-[#0E202A]/90 border-cyan-400/55 text-cyan-200'
+                    : 'bg-[#1A1510]/85 border-[#9C8057]/45 text-[#CFC1A7]'
+                }`}
+              >
+                <GitBranch className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {isSplitActive
+                    ? `Split Trigger ⇒ fires all ${weaponTopology.laneCount} lanes simultaneously`
+                    : 'lanes continue in sequence'}
+                </span>
+              </div>
+
+              {/* Stacked Lane Rows */}
+              <div className="space-y-2">
+                {slotLayout.lanes.map((laneSlots, laneIdx) => (
+                  <div
+                    key={laneIdx}
+                    data-testid={`forked-lane-row-${laneIdx}`}
+                    className={`rounded-xl border px-3 pb-2 pt-1.5 ${
+                      isSplitActive
+                        ? 'bg-[#12171D]/85 border-cyan-500/35'
+                        : 'bg-[#15120E]/80 border-[#D4A048]/25'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular uppercase tracking-wider">
+                      <span className={isSplitActive ? 'text-cyan-300 font-bold' : 'text-[#D8C7A8]'}>
+                        Lane {laneIdx + 1}
+                      </span>
+                      <span className="text-[#9E8F78] normal-case tracking-normal">
+                        {laneSlots.length} {laneSlots.length === 1 ? 'socket' : 'sockets'}
+                      </span>
+                    </div>
+                    <SlotRow
+                      slotIndices={laneSlots}
+                      totalSlotCount={laneSlots.length}
+                      socketSizing={socketSizing}
+                      equippedWeapon={equippedWeapon}
+                      openSlots={openSlots}
+                      castPlan={castPlan}
+                      readOnly={readOnly}
+                      selectedSlot={selectedSlot}
+                      selectedCargoId={selectedCargoId}
+                      activeOrbId={activeOrbId}
+                      tutorialHighlightSlotIndex={tutorialHighlightSlotIndex}
+                      firstDecayedSlotIndex={firstDecayedSlotIndex}
+                      onSlotClick={onSlotClick}
+                      onApplyOrbToSlot={onApplyOrbToSlot}
+                      onDropOnSlot={onDropOnSlot}
+                      onSetDragPayload={onSetDragPayload}
+                      onUnequipSlot={onUnequipSlot}
+                      onClearSelection={onClearSelection}
+                      onHoverModule={onHoverModule}
+                      className="relative flex flex-nowrap items-start justify-start sm:justify-center overflow-x-auto pb-1 pt-5 hangar-scroll"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            /* Always ONE clean horizontal barrel rail (lg+ fits all 8–10 slots without wrapping; mobile scrolls smoothly) */
+            <SlotRow
+              slotIndices={linearSlotIndices}
+              totalSlotCount={slotCount}
+              socketSizing={socketSizing}
+              equippedWeapon={equippedWeapon}
+              openSlots={openSlots}
+              castPlan={castPlan}
+              readOnly={readOnly}
+              selectedSlot={selectedSlot}
+              selectedCargoId={selectedCargoId}
+              activeOrbId={activeOrbId}
+              tutorialHighlightSlotIndex={tutorialHighlightSlotIndex}
+              firstDecayedSlotIndex={firstDecayedSlotIndex}
+              onSlotClick={onSlotClick}
+              onApplyOrbToSlot={onApplyOrbToSlot}
+              onDropOnSlot={onDropOnSlot}
+              onSetDragPayload={onSetDragPayload}
+              onUnequipSlot={onUnequipSlot}
+              onClearSelection={onClearSelection}
+              onHoverModule={onHoverModule}
+            />
+          )}
 
           {/* Inline Selection & Swap Action Bar (below barrel rail so clicking sockets never shifts them!) */}
           {!readOnly && (selectedCargoId || selectedSlot !== null) && (() => {

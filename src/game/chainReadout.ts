@@ -100,6 +100,20 @@ function describeTriggerEvent(trig: TriggerBinding): string {
 }
 
 function describeTriggers(node: CastNode, modules: BarrelModules, nested: boolean): string {
+  const isSplit =
+    node.triggers.length > 1 &&
+    node.triggers.every((t) => t.slotIndex === node.triggers[0].slotIndex);
+  if (isSplit) {
+    const event = describeTriggerEvent(node.triggers[0]);
+    const lead = nested ? event.charAt(0).toLowerCase() + event.slice(1) : event;
+    const laneParts = node.triggers.map((trig) => {
+      const payload = describeShot(trig.payload, modules, trig.event === 'onKill' ? 2 : 1);
+      const deeper = describeTriggers(trig.payload, modules, true);
+      return `{${payload}${deeper ? `, which ${deeper}` : ''}}`;
+    });
+    return `${lead} ⇒ ${laneParts.join(' + ')}`;
+  }
+
   const clauses: string[] = [];
   for (const trig of node.triggers) {
     const event = describeTriggerEvent(trig);
@@ -147,6 +161,22 @@ export function translateChainWarning(
   let m = /^Duplicate Mythic \((.+?)\) at Slot (\d+) suppressed/.exec(warning);
   if (m) {
     return `${formatSlotLocation(Number(m[2]), slotLane)}: this second ${m[1]} has its Mythic power switched off (one of each per weapon).`;
+  }
+  m = /^(.+) at Slot (\d+) is unused — Multicast can't feed multiple lanes\.?$/.exec(warning);
+  if (m) {
+    return `${formatSlotLocation(Number(m[2]), slotLane)} (${m[1]}) does nothing: Multicasts can't feed multiple lanes — place it before the stem shot or inside a lane.`;
+  }
+  m = /^Lane (\d+) has no projectile and will not fire\.?$/.exec(warning);
+  if (m) {
+    return `Lane ${m[1]} has no projectile yet and won't fire.`;
+  }
+  m = /^Unused module\(s\) at Slot (.+?) in Lane (\d+) —/.exec(warning);
+  if (m) {
+    const slots = (m[1].match(/\d+/g) ?? []).map(Number);
+    if (slots.length > 0) {
+      const { label, verb } = slotListText(slots, slotLane);
+      return `${label} ${verb} nothing: each lane fires one payload chain.`;
+    }
   }
   m = /^(.+) at Slot (\d+) has no preceding projectile\.?$/.exec(warning);
   if (m) {

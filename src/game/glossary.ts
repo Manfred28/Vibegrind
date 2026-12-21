@@ -30,7 +30,9 @@ export type GlossaryTermId =
   | 'case_file'
   | 'void_decay'
   | 'armor_shell'
-  | 'armor_broken';
+  | 'armor_broken'
+  | 'forked_frame'
+  | 'lane';
 
 export interface GlossaryEntry {
   /** Short heading shown in bold at the top of the popover. */
@@ -127,6 +129,14 @@ export const HANGAR_GLOSSARY: Record<GlossaryTermId, GlossaryEntry> = {
   armor_broken: {
     title: 'Armor Broken',
     body: 'A 4-second stun window after shattering an Armor Shell — the target takes +35% damage.',
+  },
+  forked_frame: {
+    title: 'Forked Frame',
+    body: 'A branching chassis with a shared stem feeding 2 or 3 parallel lanes. Place a Trigger in the last stem socket to fire every lane at once; otherwise the lanes fire in sequence.',
+  },
+  lane: {
+    title: 'Lane',
+    body: 'One branch of a Forked Frame. Each lane fires its own payload chain from the split Trigger, and modifiers between the stem shot and split Trigger feed every lane.',
   },
 };
 

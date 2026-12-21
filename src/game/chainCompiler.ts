@@ -1,3 +1,4 @@
+import { getSlotLayout, getWeaponTopology } from './catalog';
 import {
   CALIBRATION_LAG_START_ILVL,
   computeModuleCalibrationLag,
@@ -29,6 +30,17 @@ export const TRIGGER_DEPTH_ATTENUATION: Record<number, number> = {
   3: 0.64,
 };
 
+// See docs/decisions/0013-forked-frames-branching-lanes.md
+export const BRANCH_WIDTH_ATTENUATION: Record<2 | 3, number> = {
+  2: 1.0,
+  3: 1.0,
+};
+
+export const SHARED_STEM_MOD_EFFICIENCY: Record<2 | 3, number> = {
+  2: 0.85,
+  3: 0.75,
+};
+
 // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
 /**
  * Per-projectile cross-modifier saturation weights (1-indexed modifier/multicast count
@@ -56,6 +68,8 @@ export function getCrossBlockMulticastDamper(parentMulticastCount: number): numb
 interface IndexedModule {
   slotIndex: number;
   module: ModuleItem;
+  /** Optional efficiency multiplier for shared stem modifiers feeding multiple forked lanes (default 1). */
+  sharedEfficiencyMult?: number;
 }
 
 interface PendingModifiers {
@@ -309,7 +323,8 @@ function applyModifierToEnvelope(
   slotModifierSaturation: Record<number, SlotModifierSaturation>,
   calibrationGraceAdd = 0,
   calibrationImmune = false,
-  stageAreaAnchor = 0
+  stageAreaAnchor = 0,
+  sharedEfficiencyMult = 1
 ): void {
   env.slotIndices.push(slotIndex);
 
@@ -347,7 +362,7 @@ function applyModifierToEnvelope(
     );
   }
 
-  const statMult = efficiencyMult * satWeight;
+  const statMult = efficiencyMult * satWeight * sharedEfficiencyMult;
 
   if (item.cooldownDelta < 0) {
     env.cooldownReductionSum += -item.cooldownDelta * statMult;
@@ -547,7 +562,8 @@ function compileEnvelopeForProjectile(
       slotModifierSaturation,
       calibrationGraceAdd,
       calibrationImmune,
-      stageAreaAnchor
+      stageAreaAnchor,
+      entry.sharedEfficiencyMult ?? 1
     );
   }
   return env;
@@ -1146,6 +1162,12 @@ function getTriggerDamageMultiplier(triggerMod: ModuleItem): number {
   return Number(((triggerMod.triggerDamageMult ?? 1) * (1 + posAdd) * pen).toFixed(4));
 }
 
+interface ForkedSplitContext {
+  splitTriggerSlotIndex: number;
+  laneItems: IndexedModule[][];
+  laneCount: 2 | 3;
+}
+
 interface CompileContext {
   weapon: WeaponItem;
   mawBonuses?: CompiledMawBonuses;
@@ -1160,6 +1182,8 @@ interface CompileContext {
   unusedSlots: Record<number, boolean>;
   slotCalibrationLag: Record<number, SlotCalibrationLag>;
   slotModifierSaturation: Record<number, SlotModifierSaturation>;
+  forkedSplit?: ForkedSplitContext;
+  physicalSlotLane?: Record<number, SlotLane>;
 }
 
 interface ResolvedTriggerBindingMeta {
@@ -1193,7 +1217,7 @@ function recordSlotPosition(
 ): void {
   ctx.slotDepths[slotIndex] = depth;
   ctx.slotBlockIndex[slotIndex] = blockIdx;
-  ctx.slotLane[slotIndex] = lane;
+  ctx.slotLane[slotIndex] = ctx.physicalSlotLane?.[slotIndex] ?? lane;
 }
 
 function markOrphanBackwardModifier(ctx: CompileContext, entry: IndexedModule): void {
@@ -1394,6 +1418,129 @@ function attachTrailingTriggerIfPresent(
     parentProjIlvl,
     childDepth
   );
+
+  // Forked Frame split trigger path: stem's final slot is a trigger splitting into 2 or 3 parallel lanes.
+  if (
+    depth === 0 &&
+    ctx.forkedSplit &&
+    trigEntry.slotIndex === ctx.forkedSplit.splitTriggerSlotIndex
+  ) {
+    const { laneItems, laneCount } = ctx.forkedSplit;
+    const widthAtten = BRANCH_WIDTH_ATTENUATION[laneCount] ?? 1.0;
+    const laneTrigMult = Number((trigMult * widthAtten).toFixed(4));
+    const childInheritedMult = Number((parentTriggerCarryMult * laneTrigMult).toFixed(4));
+    const sharedEff = SHARED_STEM_MOD_EFFICIENCY[laneCount] ?? 1.0;
+
+    // Shared stem modifiers between stem projectile and split trigger feed every lane at
+    // SHARED_STEM_MOD_EFFICIENCY; multicasts are banned in the shared position in v1 (§3.4).
+    const forwardedSharedMods: IndexedModule[] = [];
+    for (const m of interveningMods) {
+      if (m.module.kind === 'multicast') {
+        recordSlotPosition(ctx, m.slotIndex, depth, blockIdx, 'stem');
+        ctx.unusedSlots[m.slotIndex] = true;
+        ctx.warnings.push(
+          `${m.module.name} at Slot ${m.slotIndex + 1} is unused — Multicast can't feed multiple lanes.`
+        );
+      } else {
+        forwardedSharedMods.push({ ...m, sharedEfficiencyMult: sharedEff });
+      }
+    }
+
+    const bonusPierce =
+      (trigEntry.module.pierceAdd ?? 0) + (trigEntry.module.resonantPayloadPierceAdd ?? 0);
+    const resonantBonus = trigEntry.module.resonantStatusBonusMult ?? 0;
+    const nextParentMulticast = Math.max(parentMulticastCount, node.count);
+    const boundPayloads: CastNode[] = [];
+
+    for (let laneIdx = 0; laneIdx < laneCount; laneIdx += 1) {
+      const entries = laneItems[laneIdx] ?? [];
+      if (entries.length === 0) {
+        ctx.warnings.push(`Lane ${laneIdx + 1} has no projectile and will not fire.`);
+        continue;
+      }
+
+      const nested = parseTriggerPayload(
+        ctx,
+        entries,
+        0,
+        childDepth,
+        childInheritedMult,
+        bonusPierce,
+        forwardedSharedMods,
+        blockIdx,
+        laneIdx,
+        resonantBonus,
+        nextParentMulticast
+      );
+
+      if (nested.payload) {
+        const binding: TriggerBinding = {
+          event: trigEntry.module.triggerEvent ?? 'onHit',
+          delay: trigEntry.module.triggerDelay ?? 0.55,
+          damageMult: laneTrigMult,
+          maxBounceTriggers: trigEntry.module.maxBounceTriggers,
+          pulseIntervalSec: trigEntry.module.pulseIntervalSec,
+          zonePulseIntervalSec: trigEntry.module.zonePulseIntervalSec,
+          maxPulses: resolvedMaxPulses,
+          resonantStatusBonusMult: trigEntry.module.resonantStatusBonusMult,
+          slotIndex: trigEntry.slotIndex,
+          triggerName: trigEntry.module.name,
+          laneIndex: laneIdx,
+          payload: nested.payload,
+        };
+        node.triggers.push(binding);
+        boundPayloads.push(nested.payload);
+
+        // Mark any leftover modules in this lane after the first payload chain as unused
+        if (nested.nextIdx < entries.length) {
+          const leftover = entries.slice(nested.nextIdx);
+          for (const extra of leftover) {
+            recordSlotPosition(ctx, extra.slotIndex, childDepth, blockIdx, laneIdx);
+            ctx.unusedSlots[extra.slotIndex] = true;
+          }
+          const slotList = leftover.map((e) => `#${e.slotIndex + 1}`).join(', ');
+          ctx.warnings.push(
+            `Unused module(s) at Slot ${slotList} in Lane ${laneIdx + 1} — each lane fires one payload chain.`
+          );
+        }
+      } else {
+        for (const item of entries) {
+          recordSlotPosition(ctx, item.slotIndex, childDepth, blockIdx, laneIdx);
+          ctx.unusedSlots[item.slotIndex] = true;
+        }
+        ctx.warnings.push(`Lane ${laneIdx + 1} has no projectile and will not fire.`);
+      }
+    }
+
+    if (boundPayloads.length > 0) {
+      // Clear any unused flag that an empty/failed lane might have stamped onto shared stem modifiers
+      for (const m of forwardedSharedMods) {
+        delete ctx.unusedSlots[m.slotIndex];
+      }
+      const { overheadSec, childDragSec, trigAtkSpd } = computeTriggerCastDrag(
+        ctx,
+        trigEntry.module,
+        trigLag.efficiencyMult,
+        boundPayloads
+      );
+      const addedSec = overheadSec + childDragSec;
+      node.castInterval = Math.max(
+        0.065,
+        Number(((node.castInterval + addedSec) / trigAtkSpd).toFixed(3))
+      );
+    } else {
+      ctx.unusedSlots[trigEntry.slotIndex] = true;
+      for (const m of forwardedSharedMods) {
+        ctx.unusedSlots[m.slotIndex] = true;
+      }
+      ctx.warnings.push(
+        `${trigEntry.module.name} at Slot ${trigEntry.slotIndex + 1} needs a projectile after it to fire.`
+      );
+    }
+
+    return scan + 1;
+  }
+
   // Triggered payloads inherit parent multicast/calibration penalties & prior trigger multipliers,
   // NEVER double-dipping the parent projectile's own positive +Dmg% modifiers (Heavy Shot, Choke, etc.).
   const childInheritedMult = Number((parentTriggerCarryMult * trigMult).toFixed(4));
@@ -1562,6 +1709,22 @@ function getNodeMaxDepth(node: CastNode): number {
   return max;
 }
 
+function formatTriggerLabel(trig: TriggerBinding): string {
+  return trig.event === 'onHit'
+    ? `On-Hit (${trig.damageMult.toFixed(2)}×)`
+    : trig.event === 'onKill'
+      ? `On-Kill 2× (${trig.damageMult.toFixed(2)}×)`
+      : trig.event === 'onCrit'
+        ? `On-Crit (${trig.damageMult.toFixed(2)}×)`
+        : trig.event === 'onExpire'
+          ? `On-Expire (${trig.damageMult.toFixed(2)}×)`
+          : trig.event === 'onBounce'
+            ? `On-Bounce (${trig.damageMult.toFixed(2)}×)`
+            : trig.event === 'onShatter'
+              ? `On-Shatter (${trig.damageMult.toFixed(2)}×)`
+              : `Pulse Relay ${(trig.pulseIntervalSec ?? trig.delay).toFixed(2)}s (${trig.damageMult.toFixed(2)}×)`;
+}
+
 function formatNodeTree(node: CastNode): string {
   const countPrefix =
     node.count > 1
@@ -1640,22 +1803,17 @@ function formatNodeTree(node: CastNode): string {
       : '';
 
   let str = `${countPrefix}${node.projectileName}${tagText} (${node.damage} dmg${multNote})`;
-  for (const trig of node.triggers) {
-    const label =
-      trig.event === 'onHit'
-        ? `On-Hit (${trig.damageMult.toFixed(2)}×)`
-        : trig.event === 'onKill'
-          ? `On-Kill 2× (${trig.damageMult.toFixed(2)}×)`
-          : trig.event === 'onCrit'
-            ? `On-Crit (${trig.damageMult.toFixed(2)}×)`
-            : trig.event === 'onExpire'
-              ? `On-Expire (${trig.damageMult.toFixed(2)}×)`
-              : trig.event === 'onBounce'
-                ? `On-Bounce (${trig.damageMult.toFixed(2)}×)`
-                : trig.event === 'onShatter'
-                  ? `On-Shatter (${trig.damageMult.toFixed(2)}×)`
-                  : `Pulse Relay ${(trig.pulseIntervalSec ?? trig.delay).toFixed(2)}s (${trig.damageMult.toFixed(2)}×)`;
-    str += `  →  ${label}  →  ${formatNodeTree(trig.payload)}`;
+  const isSplit =
+    node.triggers.length > 1 &&
+    node.triggers.every((t) => t.slotIndex === node.triggers[0].slotIndex);
+  if (isSplit) {
+    const label = formatTriggerLabel(node.triggers[0]);
+    const lanesText = node.triggers.map((t) => `{${formatNodeTree(t.payload)}}`).join(' + ');
+    str += `  →  ${label} ⇒ ${lanesText}`;
+  } else {
+    for (const trig of node.triggers) {
+      str += `  →  ${formatTriggerLabel(trig)}  →  ${formatNodeTree(trig.payload)}`;
+    }
   }
   return str;
 }
@@ -1669,6 +1827,9 @@ function formatNodeTree(node: CastNode): string {
  *    unless a future module explicitly sets `applyDirection: 'backward'`).
  *  - `[Proj 1] [Mod/Multicast...] [Trigger] [Proj 2]` resolves `Trigger` internally onto
  *    `Proj 1` while forwarding the intervening modifiers cleanly onto `Proj 2`.
+ *  - On Forked Frames (Wishbone / Trident), if the stem's final slot is a Trigger preceded
+ *    by a projectile in the stem, that Trigger splits into 2 or 3 parallel lane payloads.
+ *    Otherwise, the frame compiles as the linear concatenation `stem ++ lane0 ++ lane1 ++ ...`.
  *  - Zero mid-chain phantom `Brass Primer` shots; an orphaned Trigger with no preceding
  *    projectile is marked unused while modifiers continue forward to the next projectile.
  *  - Modifiers never wrap/loop around from the end of a weapon.
@@ -1680,7 +1841,7 @@ export function compileCastPlan(
   defenseProfile?: CompiledDefenseProfile,
   stageAreaLevel?: number
 ): CastPlan {
-  const ordered: IndexedModule[] = [];
+  const bySlot = new Map<number, IndexedModule>();
   const seenMythicAspects = new Set<MythicModuleAspectId>();
   const duplicateMythicSlots: Record<number, boolean> = {};
   const warnings: string[] = [];
@@ -1711,12 +1872,75 @@ export function compileCastPlan(
               ? Math.max(0, Number((mod.armorShredMult - 0.4).toFixed(4)))
               : mod.armorShredMult,
         };
-        ordered.push({ slotIndex: i, module: stripped });
+        bySlot.set(i, { slotIndex: i, module: stripped });
         continue;
       }
       seenMythicAspects.add(mod.mythicAspectId);
     }
-    ordered.push({ slotIndex: i, module: mod });
+    bySlot.set(i, { slotIndex: i, module: mod });
+  }
+
+  const topology = getWeaponTopology(weapon);
+  const layout = getSlotLayout(weapon);
+  let ordered: IndexedModule[];
+  let forkedSplit: ForkedSplitContext | undefined;
+  let physicalSlotLane: Record<number, SlotLane> | undefined;
+
+  if (topology?.kind === 'forked' && layout.stem.length > 0 && layout.lanes.length >= 2) {
+    physicalSlotLane = {};
+    for (const idx of layout.stem) {
+      physicalSlotLane[idx] = 'stem';
+    }
+    layout.lanes.forEach((laneSlots, laneIdx) => {
+      for (const idx of laneSlots) {
+        physicalSlotLane![idx] = laneIdx;
+      }
+    });
+
+    const stemItems = layout.stem
+      .map((idx) => bySlot.get(idx))
+      .filter((entry): entry is IndexedModule => Boolean(entry));
+    const laneItems = layout.lanes.map((laneSlots) =>
+      laneSlots
+        .map((idx) => bySlot.get(idx))
+        .filter((entry): entry is IndexedModule => Boolean(entry))
+    );
+
+    const lastStemSlotIdx = layout.stem[layout.stem.length - 1];
+    const lastStemEntry = bySlot.get(lastStemSlotIdx);
+    let hasStemSplit = false;
+    if (lastStemEntry && lastStemEntry.module.kind === 'trigger') {
+      // Stem's last block must end in `Projectile [forward mods...] Trigger` at the stem's final slot
+      const beforeSplit = stemItems.slice(0, -1);
+      for (let i = beforeSplit.length - 1; i >= 0; i -= 1) {
+        const k = beforeSplit[i].module.kind;
+        if (k === 'projectile') {
+          hasStemSplit = true;
+          break;
+        }
+        if (k === 'trigger') {
+          break;
+        }
+      }
+    }
+
+    if (hasStemSplit) {
+      ordered = stemItems;
+      forkedSplit = {
+        splitTriggerSlotIndex: lastStemSlotIdx,
+        laneItems,
+        laneCount: topology.laneCount,
+      };
+    } else {
+      // No split trigger at stem's final slot -> compile as linear concatenation `stem ++ lane0 ++ lane1 ++ ...`
+      ordered = [...stemItems, ...laneItems.flat()];
+    }
+  } else {
+    ordered = [];
+    for (let i = 0; i < weapon.totalSlots; i += 1) {
+      const entry = bySlot.get(i);
+      if (entry) ordered.push(entry);
+    }
   }
 
   const ctx: CompileContext = {
@@ -1733,10 +1957,12 @@ export function compileCastPlan(
     warnings,
     slotDepths: {},
     slotBlockIndex: {},
-    slotLane: {},
+    slotLane: physicalSlotLane ? { ...physicalSlotLane } : {},
     unusedSlots: {},
     slotCalibrationLag: {},
     slotModifierSaturation: {},
+    forkedSplit,
+    physicalSlotLane,
   };
   const blocks: CastNode[] = [];
 

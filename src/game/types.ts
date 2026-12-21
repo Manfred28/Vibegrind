@@ -694,7 +694,21 @@ export interface TriggerBinding {
   resonantStatusBonusMult?: number;
   slotIndex: number;
   triggerName: string;
+  /** Lane index (0..laneCount-1) when this binding originates from a Forked Frame split trigger. */
+  laneIndex?: number;
   payload: CastNode;
+}
+
+export interface WeaponTopology {
+  kind: 'forked';
+  stemSlots: number;
+  laneCount: 2 | 3;
+  shapeId: 'wishbone' | 'trident';
+}
+
+export interface SlotLayout {
+  stem: number[];
+  lanes: number[][];
 }
 
 export interface SlotCalibrationLag {
