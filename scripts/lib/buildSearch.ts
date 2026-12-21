@@ -6,7 +6,7 @@ import {
   MODULE_BLUEPRINTS,
 } from '../../src/game/catalog';
 import { compileCastPlan, MAX_CHAIN_DEPTH } from '../../src/game/chainCompiler';
-import type { ModuleItem, Rarity, WeaponItem } from '../../src/game/types';
+import type { CastPlan, ModuleItem, Rarity, WeaponItem } from '../../src/game/types';
 
 export interface EvaluatedBuild {
   label: string;
@@ -90,6 +90,18 @@ export function isLegalCompleteCombo(archetypes: string[], maxTriggerDepth = MAX
     }
   }
   return true;
+}
+
+/** Round-robin merge of ranked lists (deduped), so truncating the result keeps every ranking represented. */
+function interleaveRanked<T>(lists: T[][], keyOf: (item: T) => string): T[] {
+  const merged = new Map<string, T>();
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  for (let i = 0; i < longest; i += 1) {
+    for (const list of lists) {
+      if (i < list.length && !merged.has(keyOf(list[i]))) merged.set(keyOf(list[i]), list[i]);
+    }
+  }
+  return [...merged.values()];
 }
 
 const PREFIX_PROBES = ['rivet_bolt', 'flak_canister', 'arc_spark', 'sawtooth_disc'] as const;
@@ -284,6 +296,9 @@ function getForkedSlotIndices(
   return { stem, lanes };
 }
 
+/** Longer stems grow one module at a time from this many of the best shorter stems (per ranking). */
+const STEM_GROWTH_BEAM = 80;
+
 /**
  * Generates candidate stem sequences of exact length `stemSlots` ending in a split trigger,
  * enforcing the v1 shared-multicast ban (no multicast between stem projectile and split trigger).
@@ -296,101 +311,64 @@ function generateForkedStems(
 ): string[][] {
   if (stemSlots < 2) return [];
 
-  const projectiles = ALL_MODULE_ARCHETYPES.filter(
-    (id) => MODULE_BLUEPRINTS[id].kind === 'projectile'
-  );
-  const modifiersOnly = ALL_MODULE_ARCHETYPES.filter(
-    (id) => MODULE_BLUEPRINTS[id].kind === 'modifier'
-  );
-  const preMods = ALL_MODULE_ARCHETYPES.filter(
-    (id) => MODULE_BLUEPRINTS[id].kind === 'modifier' || MODULE_BLUEPRINTS[id].kind === 'multicast'
-  );
-  const triggers = ALL_MODULE_ARCHETYPES.filter(
-    (id) => MODULE_BLUEPRINTS[id].kind === 'trigger'
-  );
+  const ofKind = (...kinds: string[]) =>
+    ALL_MODULE_ARCHETYPES.filter((id) => kinds.includes(MODULE_BLUEPRINTS[id].kind));
+  const projectiles = ofKind('projectile');
+  const modifiers = ofKind('modifier');
+  const preMods = ofKind('modifier', 'multicast');
+  const triggers = ofKind('trigger');
 
-  // Build stem prefixes of length `stemSlots - 1` containing exactly one projectile,
-  // with optional pre-mods before it and optional shared modifiers (never multicasts) after it.
-  const prefixes: string[][] = [];
-  for (let projPos = 0; projPos <= stemSlots - 2; projPos += 1) {
-    const sharedCount = stemSlots - 2 - projPos;
-
-    // Pre-projectile mod/multicast combinations (canonical non-decreasing order)
-    const preCombos: string[][] = [[]];
-    for (let k = 0; k < projPos; k += 1) {
-      const next: string[][] = [];
-      for (const combo of preCombos) {
-        const last = combo[combo.length - 1];
-        for (const m of preMods) {
-          if (last && m < last) continue;
-          next.push([...combo, m]);
-        }
-      }
-      preCombos.length = 0;
-      preCombos.push(...next);
-    }
-
-    // Shared post-projectile modifier combinations (modifiers ONLY — multicasts banned in shared position)
-    const sharedCombos: string[][] = [[]];
-    for (let k = 0; k < sharedCount; k += 1) {
-      const next: string[][] = [];
-      for (const combo of sharedCombos) {
-        const last = combo[combo.length - 1];
-        for (const m of modifiersOnly) {
-          if (last && m < last) continue;
-          next.push([...combo, m]);
-        }
-      }
-      sharedCombos.length = 0;
-      sharedCombos.push(...next);
-    }
-
-    for (const pre of preCombos) {
-      for (const proj of projectiles) {
-        for (const shared of sharedCombos) {
-          prefixes.push([...pre, proj, ...shared]);
-        }
-      }
-    }
-  }
-
-  // Prune stem prefixes + triggers via a probe payload so we keep strong & diverse stems.
-  const scoredStems: Array<{ stem: string[]; st: number; sw: number }> = [];
-  const probeWpn = makeOpenWeapon('clockwork_rotary', rarity, stemSlots + 1, weapon.itemLevel);
-  for (const prefix of prefixes) {
-    for (const trig of triggers) {
-      const stem = [...prefix, trig];
-      const probeSeq = [...stem, 'rivet_bolt'];
+  // Rank stems via a probe payload, always leading with the best stems of every trigger archetype
+  // so later truncation can never drop a trigger entirely.
+  const rankStems = (stems: string[][], width: number): string[][] => {
+    const unique = new Map(stems.map((stem) => [stem.join('|'), stem]));
+    const scored = [...unique.values()].map((stem) => {
+      const probeWpn = makeOpenWeapon('clockwork_rotary', rarity, stem.length + 1, weapon.itemLevel);
       const metrics = evaluateCastPlan(
-        compileCastPlan(probeWpn, buildOpenSlots(probeSeq, rarity, weapon.itemLevel)),
+        compileCastPlan(probeWpn, buildOpenSlots([...stem, 'rivet_bolt'], rarity, weapon.itemLevel)),
         probeWpn
       );
-      scoredStems.push({ stem, st: metrics.singleTargetDps, sw: metrics.swarmDps });
-    }
+      return { stem, st: metrics.singleTargetDps, sw: metrics.swarmDps };
+    });
+    const bySt = [...scored].sort((a, b) => b.st - a.st);
+    const bySw = [...scored].sort((a, b) => b.sw - a.sw);
+    const leaders = triggers.flatMap((trig) => {
+      const endsWithTrig = (s: { stem: string[] }) => s.stem[s.stem.length - 1] === trig;
+      return [bySt.find(endsWithTrig), bySw.find(endsWithTrig)].filter(
+        (s): s is (typeof scored)[number] => Boolean(s)
+      );
+    });
+    return interleaveRanked([leaders], (s) => s.stem.join('|'))
+      .concat(
+        interleaveRanked([bySt.slice(0, width), bySw.slice(0, width)], (s) => s.stem.join('|'))
+      )
+      .map((s) => s.stem);
+  };
+
+  const bare = projectiles.flatMap((p) => triggers.map((t) => [p, t]));
+  const growOne = (stem: string[]): string[][] => {
+    const grown: string[][] = [];
+    let lastProj = stem.length - 2;
+    while (MODULE_BLUEPRINTS[stem[lastProj]].kind !== 'projectile') lastProj -= 1;
+    for (const m of preMods) grown.push([...stem.slice(0, lastProj), m, ...stem.slice(lastProj)]);
+    for (const m of modifiers) grown.push([...stem.slice(0, -1), m, stem[stem.length - 1]]);
+    return grown;
+  };
+  const byLength = new Map<number, string[][]>([[2, bare]]);
+  for (let len = 3; len <= stemSlots; len += 1) {
+    const grown = (byLength.get(len - 1) ?? []).flatMap(growOne);
+    // Chained stems: `P → T → [shorter stem]`
+    const chained = (byLength.get(len - 2) ?? []).flatMap((stem) =>
+      bare.map((carrier) => [...carrier, ...stem])
+    );
+    const all = [...grown, ...chained];
+    byLength.set(len, len < stemSlots ? rankStems(all, STEM_GROWTH_BEAM) : all);
   }
-
-  const keep = new Map<string, string[]>();
-  scoredStems
-    .slice()
-    .sort((a, b) => b.st - a.st)
-    .slice(0, stemBeamWidth)
-    .forEach((s) => keep.set(s.stem.join('|'), s.stem));
-  scoredStems
-    .slice()
-    .sort((a, b) => b.sw - a.sw)
-    .slice(0, stemBeamWidth)
-    .forEach((s) => keep.set(s.stem.join('|'), s.stem));
-
-  // Ensure every trigger archetype is represented in the stem pool
-  for (const trig of triggers) {
-    scoredStems
-      .filter((s) => s.stem[s.stem.length - 1] === trig)
-      .sort((a, b) => b.st + b.sw - (a.st + a.sw))
-      .slice(0, Math.max(3, Math.round(stemBeamWidth * 0.25)))
-      .forEach((s) => keep.set(s.stem.join('|'), s.stem));
-  }
-
-  return Array.from(keep.values());
+  return [
+    ...new Map(
+      rankStems(byLength.get(stemSlots) ?? [], stemBeamWidth).map((s) => [s.join('|'), s])
+    ).values(),
+  ];
 }
 
 function sweepForkedBeamSearch(
@@ -429,19 +407,16 @@ function sweepForkedBeamSearch(
       return { seq: f.seq, st: m.singleTargetDps, sw: m.swarmDps };
     });
 
-    const keep = new Map<string, string[]>();
-    const laneCap = Math.max(6, Math.round(beamWidth * 0.25));
-    scored
-      .slice()
-      .sort((a, b) => b.st - a.st)
-      .slice(0, laneCap)
-      .forEach((s) => keep.set(s.seq.join('|'), s.seq));
-    scored
-      .slice()
-      .sort((a, b) => b.sw - a.sw)
-      .slice(0, laneCap)
-      .forEach((s) => keep.set(s.seq.join('|'), s.seq));
-    laneCandidatesByLen.set(len, Array.from(keep.values()));
+    const laneCap = Math.max(12, Math.round(beamWidth * 0.25));
+    const seqKey = (c: { seq: string[] }) => c.seq.join('|');
+    const ranked = interleaveRanked(
+      [
+        [...scored].sort((a, b) => b.st - a.st).slice(0, laneCap),
+        [...scored].sort((a, b) => b.sw - a.sw).slice(0, laneCap),
+      ],
+      seqKey
+    );
+    laneCandidatesByLen.set(len, ranked.map((c) => c.seq));
   }
 
   const assembleSlots = (stem: string[], laneSeqs: string[][]): string[] => {
@@ -466,8 +441,8 @@ function sweepForkedBeamSearch(
 
   const results: EvaluatedBuild[] = [];
   const seen = new Set<string>();
-  const perLaneLimit = topology.laneCount === 3 ? Math.min(8, Math.max(4, Math.round(beamWidth * 0.15))) : Math.min(14, Math.max(6, Math.round(beamWidth * 0.25)));
-  const stemLimit = Math.min(stems.length, Math.max(10, Math.round(beamWidth * 0.4)));
+  const perLaneLimit = topology.laneCount === 3 ? 8 : 18;
+  const stemLimit = Math.min(stems.length, Math.max(20, Math.round(beamWidth * 0.6)));
 
   const trimmedStems = stems.slice(0, stemLimit);
   const lanePools = layout.lanes.map((laneIndices) =>
@@ -539,4 +514,48 @@ export function sweepBeamSearch(
     .map((f) =>
       evaluateArchetypeCombo(formatComboCodes(f.seq), weapon, f.seq, rarity)
     );
+}
+
+/**
+ * Greedy single-slot hill-climb from a beam-search result. Beam pruning scores partial chains, so its
+ * finalists can sit one swap away from a much stronger build; climb every frame being compared equally.
+ */
+export function climbBuild(
+  weapon: WeaponItem,
+  rarity: Rarity,
+  start: string[],
+  score: (plan: CastPlan) => number
+): string[] {
+  const cache = new Map<string, number>();
+  const scoreOf = (seq: string[]): number => {
+    const key = seq.join('|');
+    let value = cache.get(key);
+    if (value === undefined) {
+      value = score(compileCastPlan(weapon, buildOpenSlots(seq, rarity, weapon.itemLevel)));
+      cache.set(key, value);
+    }
+    return value;
+  };
+
+  let current = start;
+  let currentScore = scoreOf(current);
+  for (;;) {
+    let best = current;
+    let bestScore = currentScore;
+    for (let i = 0; i < current.length; i += 1) {
+      for (const id of ALL_MODULE_ARCHETYPES) {
+        if (id === current[i]) continue;
+        const candidate = current.slice();
+        candidate[i] = id;
+        const value = scoreOf(candidate);
+        if (value > bestScore) {
+          best = candidate;
+          bestScore = value;
+        }
+      }
+    }
+    if (best === current) return current;
+    current = best;
+    currentScore = bestScore;
+  }
 }

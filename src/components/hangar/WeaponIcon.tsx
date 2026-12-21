@@ -26,6 +26,10 @@ const WEAPON_FRAME_STYLES: Record<string, string> = {
     'bg-gradient-to-br from-[#142824] via-[#0F1D1B] to-[#091211] border-emerald-400/55 shadow-[inset_0_1px_0_rgba(167,243,208,0.2)]',
   monolith_rail:
     'bg-gradient-to-br from-[#1F1E33] via-[#161524] to-[#0E0D18] border-indigo-300/60 shadow-[inset_0_1px_0_rgba(224,231,255,0.22)]',
+  wishbone_manifold:
+    'bg-gradient-to-br from-[#2A2036] via-[#1C1626] to-[#110D18] border-violet-400/60 shadow-[inset_0_1px_0_rgba(221,214,254,0.22)]',
+  trident_manifold:
+    'bg-gradient-to-br from-[#123030] via-[#0E2122] to-[#081516] border-teal-300/60 shadow-[inset_0_1px_0_rgba(153,246,228,0.22)]',
 };
 
 interface GradIds {
@@ -39,6 +43,25 @@ interface GradIds {
 
 function renderWeaponGlyph(archetypeId: string, g: GradIds) {
   switch (archetypeId) {
+    case 'wishbone_manifold':
+    case 'trident_manifold': {
+      // One breech feeding parallel barrels: two on the Wishbone, three on the Trident
+      const barrelYs = archetypeId === 'trident_manifold' ? [-7, 0, 7] : [-5.2, 5.2];
+      return (
+        <g transform="translate(16 16) rotate(-30)">
+          {barrelYs.map((y) => (
+            <g key={y}>
+              <path d={`M-4.5 0 L1 ${y}`} fill="none" stroke={`url(#${g.copper})`} strokeWidth="3" strokeLinecap="round" />
+              <rect x="0.4" y={y - 1.7} width="8.6" height="3.4" rx="1" fill={`url(#${g.brass})`} stroke="#FEF3C7" strokeWidth="0.7" />
+              <rect x="8.6" y={y - 2.1} width="2.4" height="4.2" rx="0.6" fill={`url(#${g.steel})`} stroke="#0F172A" strokeWidth="0.45" />
+            </g>
+          ))}
+          <rect x="-11.6" y="-3.4" width="8" height="6.8" rx="1.4" fill={`url(#${g.darkSteel})`} stroke="#CBD5E1" strokeWidth="0.85" />
+          <circle cx="-4" cy="0" r="1.5" fill={`url(#${g.cyan})`} />
+        </g>
+      );
+    }
+
     case 'sopwith_rivet':
       return (
         <g transform="translate(16 16) rotate(-32)">

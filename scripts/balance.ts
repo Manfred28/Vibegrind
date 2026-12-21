@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { gradeForkedParity, runForkedParity, type FrameParityResult } from './lib/forkedParity';
 import {
   BENCHMARK_HP,
   evaluateArmoredTargetTtk,
@@ -333,6 +334,21 @@ function simulateTightLootEconomy(runs = 10000): LootEconomySimResult {
 }
 
 // ==================== 1. HARD INVARIANT ASSERTIONS ====================
+
+/** Forked Frame parity vs. Standard 9-Slot. See docs/decisions/0013-forked-frames-branching-lanes.md */
+function assertForkedFrameParity(frames: FrameParityResult[]): AssertionResult {
+  const rows = gradeForkedParity(frames);
+  return {
+    name: 'Forked Frame parity: best live Wishbone/Trident 9-slot builds vs. Standard 9-Slot (iLvl 55 & 90)',
+    passed: rows.every((r) => r.failures.length === 0),
+    detail: rows
+      .map(
+        (r) =>
+          `${r.archetypeId.split('_')[0]}@${r.itemLevel}: boss=${r.ratios.boss.toFixed(2)}x pack=${r.ratios.pack_front.toFixed(2)}x ring=${r.ratios.ring_360.toFixed(2)}x drift=${r.bossDriftDeltaPts.toFixed(0)}/${r.packDriftDeltaPts.toFixed(0)}pts${r.failures.length > 0 ? ` [${r.failures.join('; ')}]` : ''}`
+      )
+      .join(' · '),
+  };
+}
 
 function runInvariantAssertions(
   lootSim: LootEconomySimResult
@@ -4661,14 +4677,16 @@ function renderBuildRow(b: EvaluatedBuild, rank?: number): string {
   return `| ${prefix}${b.label} | **${m.singleTargetDps}** (${m.singleTier}) | **${m.swarmDps}** (${m.swarmTier}) | ${m.bossTtkSec}s | ${m.projectilesPerSec}/s | ${m.slotEfficiencySingle}/${m.slotEfficiencySwarm} | ${m.primaryRole} |`;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const startMs = Date.now();
+  const forkedParityPromise = runForkedParity();
 
   // 0. 10,000-Sortie Tight Loot Economy Monte Carlo
   const lootSim = simulateTightLootEconomy(10000);
 
   // 1. Hard invariants
   const assertions = runInvariantAssertions(lootSim);
+  assertions.push(assertForkedFrameParity(await forkedParityPromise));
   const allPassed = assertions.every((a) => a.passed);
 
   // 2. Curated benchmarks (Offense + Defense)
@@ -5568,4 +5586,4 @@ function main(): void {
   }
 }
 
-main();
+await main();
