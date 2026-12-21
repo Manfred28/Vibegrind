@@ -1400,15 +1400,16 @@ export function emitCastNode(
             spawnExplosionParticles(world, curX, curY, '#FEF08A', bounceSparks);
           }
           if (node.triggers.length > 0 && bounceTriggersEmitted < 2) {
+            let firedAnyBounceTrig = false;
+            const reflTarget = findNearestEnemy(world, curX, curY, -1);
+            const reflAim = reflTarget
+              ? Math.atan2(reflTarget.y - curY, reflTarget.x - curX)
+              : Math.atan2(dy, dx);
             for (const trig of node.triggers) {
               if (trig.event !== 'onBounce') continue;
               const cap = Math.max(1, trig.maxBounceTriggers ?? 2);
               if (bounceTriggersEmitted >= cap) continue;
-              bounceTriggersEmitted += 1;
-              const reflTarget = findNearestEnemy(world, curX, curY, -1);
-              const reflAim = reflTarget
-                ? Math.atan2(reflTarget.y - curY, reflTarget.x - curX)
-                : Math.atan2(dy, dx);
+              firedAnyBounceTrig = true;
               fireTriggerPayload(
                 world,
                 trig,
@@ -1419,6 +1420,9 @@ export function emitCastNode(
                 onEnemyDeath,
                 resolvedRootShotId
               );
+            }
+            if (firedAnyBounceTrig) {
+              bounceTriggersEmitted += 1;
             }
           }
         } else {
@@ -2316,7 +2320,6 @@ function fireBounceTriggers(
     if (trig.event !== 'onBounce') continue;
     const cap = Math.max(1, trig.maxBounceTriggers ?? 2);
     if (b.bounceTriggersUsed >= cap) continue;
-    b.bounceTriggersUsed += 1;
     firedAny = true;
     const target = findNearestEnemy(world, b.x, b.y, -1);
     const resolvedAim = target
@@ -2326,6 +2329,7 @@ function fireBounceTriggers(
     spawnExplosionParticles(world, b.x, b.y, '#F43F5E', 6);
   }
   if (firedAny) {
+    b.bounceTriggersUsed += 1;
     b.bounceTriggerIcd = BOUNCE_TRIGGER_ICD_SEC;
   }
 }
@@ -2456,10 +2460,10 @@ function triggerBulletOnKill(
     return;
   }
   if (!shouldFireTriggerOnEnemy(world, victim)) return;
+  let firedAnyKill = false;
   for (const trig of b.triggers) {
     if (trig.event !== 'onKill') continue;
-    if (b.onKillProcs >= MAX_ON_KILL_PROCS_PER_BULLET) break;
-    b.onKillProcs += 1;
+    firedAnyKill = true;
 
     const primaryTarget = findNearestEnemy(world, victim.x, victim.y, victim.id);
     const primaryAim = primaryTarget
@@ -2476,6 +2480,9 @@ function triggerBulletOnKill(
     fireTriggerPayload(world, trig, victim.x, victim.y, primaryAim, victim.id, onEnemyDeath, b.rootShotId);
     fireTriggerPayload(world, trig, victim.x, victim.y, secondaryAim, victim.id, onEnemyDeath, b.rootShotId);
     spawnExplosionParticles(world, victim.x, victim.y, '#F5B041', 6);
+  }
+  if (firedAnyKill) {
+    b.onKillProcs += 1;
   }
 }
 

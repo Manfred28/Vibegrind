@@ -5,7 +5,9 @@ import {
   createWeaponItem,
   formatModuleAffixLabel,
   getModuleAffixPool,
+  getSlotLayout,
   getWeaponMaxSlots,
+  getWeaponTopology,
   pickWeightedDistinctStats,
   rescaleModuleAffixValue,
   rollModuleAffixValue,
@@ -596,6 +598,20 @@ export function validateOrbOnWeapon(
   const cap = getWeaponMaxSlots(weapon);
   if (weapon.totalSlots >= cap) {
     return invalid(`At Chassis Cap (${cap}/${cap})`);
+  }
+  const topology = getWeaponTopology(weapon);
+  if (topology?.kind === 'forked') {
+    const nextSlotIdx = weapon.totalSlots;
+    const nextLayout = getSlotLayout({
+      archetypeId: weapon.archetypeId,
+      totalSlots: weapon.totalSlots + 1,
+    });
+    const targetLaneIdx = nextLayout.lanes.findIndex((lane) => lane.includes(nextSlotIdx));
+    const laneNote = targetLaneIdx >= 0 ? `extends Lane ${targetLaneIdx + 1} · ` : '';
+    return {
+      valid: true,
+      preview: `${weapon.totalSlots} Slots → ${weapon.totalSlots + 1} Slots (${laneNote}1/1 Punch · Cap ${cap})`,
+    };
   }
   return {
     valid: true,

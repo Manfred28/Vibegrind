@@ -47,6 +47,9 @@ export interface SlotRowProps {
   onUnequipSlot: (slotIndex: number) => void;
   onClearSelection: () => void;
   onHoverModule: (mod: ModuleItem | null, slotIndex?: number | null) => void;
+  sharedModSlotSet?: ReadonlySet<number>;
+  sharedModEfficiencyPct?: number;
+  splitTriggerSlotIndex?: number | null;
   className?: string;
 }
 
@@ -70,6 +73,9 @@ export function SlotRow({
   onUnequipSlot,
   onClearSelection,
   onHoverModule,
+  sharedModSlotSet,
+  sharedModEfficiencyPct,
+  splitTriggerSlotIndex = null,
   className,
 }: SlotRowProps) {
   const isSlotOrbActive =
@@ -400,7 +406,15 @@ export function SlotRow({
                         size="2xs"
                         variant="short"
                       />
-                      {depth > 0 && !isUnused && (
+                      {splitTriggerSlotIndex === idx && !isUnused && (
+                        <span
+                          title="Split Trigger: launches every lane simultaneously."
+                          className="inline-flex items-center px-1 py-[1px] rounded bg-[#14252E] border border-cyan-400/80 text-[7.5px] font-mono-tabular font-bold uppercase tracking-wider text-cyan-200 shadow-sm whitespace-nowrap"
+                        >
+                          Split
+                        </span>
+                      )}
+                      {depth > 0 && !isUnused && !(sharedModSlotSet?.has(idx)) && (
                         <span
                           title={`Part of what Trigger ${depth} launches, not the gun's direct fire (chains stop at 3).`}
                           className="inline-flex items-center px-1 py-[1px] rounded bg-[#22152E] border border-violet-400/75 text-[7.5px] font-mono-tabular font-bold uppercase tracking-wider text-violet-200 shadow-sm whitespace-nowrap"
@@ -418,6 +432,14 @@ export function SlotRow({
                         </span>
                       )}
                     </div>
+                    {sharedModSlotSet?.has(idx) && !isUnused && (
+                      <div
+                        className="text-[8.5px] font-mono-tabular leading-tight truncate mt-0.5 text-cyan-200 font-semibold drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)]"
+                        title={`Shared stem modifier: feeds every lane at ${sharedModEfficiencyPct ?? 85}% effectiveness.`}
+                      >
+                        feeds all lanes ({sharedModEfficiencyPct ?? 85}%)
+                      </div>
+                    )}
                     <div
                       className={`text-[9px] font-mono-tabular leading-tight truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
                         isValidTapTarget
