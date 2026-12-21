@@ -34,6 +34,7 @@ import {
   median,
   type ScenarioRunMetrics,
 } from './lib/metrics';
+import { buildForkedSlots, FORKED_PRESETS } from './lib/forkedPresets';
 import { runScenarioSimulation, SCENARIOS } from './lib/scenarios';
 
 void _unused;
@@ -469,6 +470,34 @@ function main() {
         `${fmt(r.clearScores.bullet_hell)} ${fmt(r.clearScores.boss_adds)} ` +
         `${r.carrierP95Volleys.toFixed(1).padStart(5)} ${maxFrz.toFixed(2).padStart(4)}`
     );
+  }
+
+  // Forked Frame presets: reported apart from the module matrix so they never move module medians
+  if (!opts.moduleFilter) {
+    console.log('\nForked Frame presets (throughput)        boss    pack    ring    dive    armr    snip    bhel    b+ad   p95v  peakB');
+    for (const preset of FORKED_PRESETS) {
+      const weapon = createWeaponItem(preset.archetypeId, 'ace', {
+        forcedSlots: 9,
+        forcedLockedSlots: {},
+        itemLevel: REF_LEVEL,
+      });
+      const plan = compileCastPlan(weapon, buildForkedSlots(weapon, preset.stem, preset.lanes));
+      const runs = ALL_SCENARIO_IDS.map((sc) =>
+        runAveraged(plan, sc, opts.seeds, opts.durationOverrideSec)
+      );
+      const p95 = Math.max(...runs.map((r) => r.childVolleysP95));
+      const peak = Math.max(...runs.map((r) => r.peakActiveBullets));
+      console.log(
+        `${preset.label.padEnd(37)}${runs.map((r) => r.throughput.toFixed(0).padStart(8)).join('')}` +
+          `${p95.toFixed(1).padStart(7)}${String(peak).padStart(7)}`
+      );
+      if (runs.some((r) => r.sawNaN)) {
+        findings.push({ gate: 'NaN', archetypeId: preset.archetypeId, detail: 'Simulation produced NaN metrics', severity: 'fail' });
+      }
+      if (p95 > 12) {
+        findings.push({ gate: 'G8', archetypeId: preset.archetypeId, detail: `preset childVolleysP95 ${p95.toFixed(1)} > 12`, severity: 'fail' });
+      }
+    }
   }
 
   // Optional calibration write

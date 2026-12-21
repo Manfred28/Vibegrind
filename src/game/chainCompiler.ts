@@ -1420,8 +1420,8 @@ function attachTrailingTriggerIfPresent(
   );
 
   // Forked Frame split trigger path: stem's final slot is a trigger splitting into 2 or 3 parallel lanes.
+  // The stem may itself chain (`P → T → P → T ⇒ lanes`), so match on slot, never on depth.
   if (
-    depth === 0 &&
     ctx.forkedSplit &&
     trigEntry.slotIndex === ctx.forkedSplit.splitTriggerSlotIndex
   ) {

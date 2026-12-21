@@ -22,6 +22,7 @@ import {
   updatePlayerBullets,
 } from '../src/game/ordnanceCombat';
 import type { CastPlan, ModuleItem, Rarity, WeaponItem } from '../src/game/types';
+import { buildForkedSlots, FORKED_PRESETS, type ForkedPreset } from './lib/forkedPresets';
 
 // ==================== DETERMINISTIC PRNG ====================
 
@@ -500,6 +501,8 @@ function runPairwiseMatrix(): {
 // ==================== SUITE B: CURATED STRESS + SEEDED COMBINATORIAL FUZZER ====================
 
 interface ComboSpec {
+  /** Set for Forked Frame builds, whose `moduleIds` alone don't say which lane each module sits in. */
+  forked?: ForkedPreset;
   label: string;
   category: 'curated' | 'fuzzed';
   template: string;
@@ -616,6 +619,16 @@ function generateFuzzedCombos(seed: number, count: number): ComboSpec[] {
 
 function getCuratedStressSpecs(): ComboSpec[] {
   return [
+    ...FORKED_PRESETS.map(
+      (preset): ComboSpec => ({
+        label: preset.label,
+        category: 'curated',
+        template: 'curated-Forked',
+        moduleIds: [...preset.stem, ...preset.lanes.flat()],
+        forked: preset,
+        strictMaxUnderScoreRatio: 1.5,
+      })
+    ),
     {
       label: 'v1.13 Outlier: SAW->BNC->3x+HOM+FLR->HIT->FLK',
       category: 'curated',
@@ -930,14 +943,31 @@ function main(): void {
   // --- SUITE B ---
   const itemLevel = 55;
   const rarity: Rarity = 'ace';
-  const specs = [...getCuratedStressSpecs(), ...generateFuzzedCombos(seed, fuzzCount)];
+  const curated = getCuratedStressSpecs();
+  // Sim seeds derive from position, so forked presets go last to keep every other row comparable.
+  const specs = [
+    ...curated.filter((s) => !s.forked),
+    ...generateFuzzedCombos(seed, fuzzCount),
+    ...curated.filter((s) => s.forked),
+  ];
   const rows: ComboAuditRow[] = [];
   const suiteBFailures: string[] = [];
 
   for (let idx = 0; idx < specs.length; idx += 1) {
     const spec = specs[idx];
-    const weapon = makeWeapon(spec.moduleIds.length, rarity, itemLevel);
-    const plan = compileCastPlan(weapon, buildSlots(spec.moduleIds, rarity, itemLevel));
+    const weapon = spec.forked
+      ? createWeaponItem(spec.forked.archetypeId, rarity, {
+          forcedSlots: 9,
+          forcedLockedSlots: {},
+          itemLevel,
+        })
+      : makeWeapon(spec.moduleIds.length, rarity, itemLevel);
+    const plan = compileCastPlan(
+      weapon,
+      spec.forked
+        ? buildForkedSlots(weapon, spec.forked.stem, spec.forked.lanes)
+        : buildSlots(spec.moduleIds, rarity, itemLevel)
+    );
     const stat = evaluateCastPlan(plan, weapon);
 
     const simSeed = seed + 9001 + idx * 17;

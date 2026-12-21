@@ -62,6 +62,8 @@ export function getWeaponVisualClass(archetypeId: string): WeaponVisualClass {
     case 'galeforce_twin':
     case 'clockwork_rotary':
     case 'spitfire_micro':
+    case 'wishbone_manifold':
+    case 'trident_manifold':
     default:
       return 'rotary_twin';
   }

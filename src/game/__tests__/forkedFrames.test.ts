@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import {
+  buildOpenSlots,
+  makeOpenWeapon,
+  sweepBeamSearch,
+} from '../../../scripts/lib/buildSearch';
 import { generateBazaarSession } from '../bazaar';
 import { getAllowedWeaponArchetypesForAct } from '../campaign';
 import {
@@ -6,6 +11,7 @@ import {
   createWeaponItem,
   getSlotLayout,
   getWeaponTopology,
+  MODULE_BLUEPRINTS,
   rollWeaponDrop,
   rollWeaponSlotsForArchetype,
   WEAPON_BLUEPRINTS,
@@ -512,4 +518,92 @@ describe('Forked Frames — Act 3+ drop and Bazaar gating', () => {
       }
     }
   });
+});
+
+describe('Forked Frames — slot floors, locks & chained stems', () => {
+  it('honours the 7/8 slot floors on every unforced drop, at every rarity and level band', () => {
+    const rarities: ModuleItem['rarity'][] = ['standard', 'brass', 'ace', 'warden', 'mythic'];
+    for (const [archetypeId, floor] of [
+      ['wishbone_manifold', 7],
+      ['trident_manifold', 8],
+    ] as const) {
+      for (const rarity of rarities) {
+        for (const itemLevel of [1, 21, 25, 35, 45, 55, 65, 90]) {
+          for (let i = 0; i < 25; i += 1) {
+            const { totalSlots } = createWeaponItem(archetypeId, rarity, { itemLevel });
+            expect(totalSlots).toBeGreaterThanOrEqual(floor);
+            expect(totalSlots).toBeLessThanOrEqual(9);
+          }
+        }
+      }
+    }
+  });
+
+  it('keeps the layout physical when leading slots are locked, and splits from a locked stem', () => {
+    const locked = {
+      0: makeMod('heavy_brass'),
+      1: makeMod('rivet_bolt'),
+      2: makeMod('on_hit_trigger'),
+    };
+    const trident = createWeaponItem('trident_manifold', 'ace', {
+      forcedSlots: 8,
+      forcedLockedSlots: locked,
+      itemLevel: 55,
+    });
+    expect(getSlotLayout(trident)).toEqual({ stem: [0, 1, 2], lanes: [[3, 6], [4, 7], [5]] });
+    const plan = compileCastPlan(trident, {
+      3: makeMod('arc_spark'),
+      4: makeMod('flak_canister'),
+      5: makeMod('solar_flare'),
+    });
+    expect(plan.blocks[0].triggers.map((t) => t.laneIndex)).toEqual([0, 1, 2]);
+  });
+
+  it('splits into every lane even when the stem chains before its split trigger', () => {
+    const topology = WEAPON_BLUEPRINTS.wishbone_manifold.topology!;
+    const originalStem = topology.stemSlots;
+    topology.stemSlots = 4;
+    try {
+      const wishbone = createWeaponItem('wishbone_manifold', 'ace', {
+        forcedSlots: 9,
+        forcedLockedSlots: {},
+        itemLevel: 55,
+      });
+      const plan = compileCastPlan(
+        wishbone,
+        makeForkedOpenSlots(
+          wishbone,
+          ['rivet_bolt', 'on_hit_trigger', 'flak_canister', 'on_expire_trigger'],
+          [['arc_spark'], ['solar_flare']]
+        )
+      );
+      const inner = plan.blocks[0].triggers[0].payload.triggers;
+      expect(inner.map((t) => t.laneIndex)).toEqual([0, 1]);
+      expect(inner.map((t) => t.payload.depth)).toEqual([2, 2]);
+    } finally {
+      topology.stemSlots = originalStem;
+    }
+  });
+});
+
+describe('Forked Frames — build search', () => {
+  it('returns only legal builds that fire every lane, and covers every split trigger', () => {
+    for (const [archetypeId, laneCount] of [
+      ['wishbone_manifold', 2],
+      ['trident_manifold', 3],
+    ] as const) {
+      const weapon = makeOpenWeapon(archetypeId, 'ace', 9, 55);
+      const pool = sweepBeamSearch(weapon, 'ace', 9, 8, getWeaponTopology(archetypeId));
+      expect(pool.length).toBeGreaterThan(0);
+      for (const build of pool) {
+        const plan = compileCastPlan(weapon, buildOpenSlots(build.archetypes, 'ace', 55));
+        expect(plan.blocks[0].triggers).toHaveLength(laneCount);
+        expect(Object.values(plan.unusedSlots).some(Boolean)).toBe(false);
+      }
+      const splitTriggers = new Set(pool.map((b) => b.archetypes[2]));
+      expect(splitTriggers.size).toBe(
+        Object.values(MODULE_BLUEPRINTS).filter((bp) => bp.kind === 'trigger').length
+      );
+    }
+  }, 30000);
 });

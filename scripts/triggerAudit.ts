@@ -1,4 +1,9 @@
-import { createModuleItem, createWeaponItem } from '../src/game/catalog';
+import {
+  createModuleItem,
+  createWeaponItem,
+  getSlotLayout,
+  WEAPON_BLUEPRINTS,
+} from '../src/game/catalog';
 import { compileCastPlan } from '../src/game/chainCompiler';
 import {
   createInitialWorldState,
@@ -10,7 +15,8 @@ import {
   WORLD_W,
 } from '../src/game/engineState';
 import { emitCastNode, updateFireZonesAndStatus, updatePlayerBullets } from '../src/game/ordnanceCombat';
-import type { ModuleItem } from '../src/game/types';
+import type { ModuleItem, TriggerBinding, TriggerEvent, WeaponItem } from '../src/game/types';
+import { buildForkedSlots } from './lib/forkedPresets';
 
 // ==================== DETERMINISTIC PRNG ====================
 
@@ -211,6 +217,150 @@ function runTriggerScenario(opts: {
       sawNaN,
       childHomingObserved,
     };
+  } finally {
+    restore();
+  }
+}
+
+// ==================== FORKED FRAME SPLITS ====================
+
+const FORKED_ARCHETYPES = Object.values(WEAPON_BLUEPRINTS)
+  .filter((bp) => bp.topology?.kind === 'forked')
+  .map((bp) => bp.archetypeId);
+
+function makeAuditWeapon(archetypeId: string, itemLevel: number): WeaponItem {
+  return createWeaponItem(archetypeId, 'ace', {
+    forcedSlots: 9,
+    forcedLockedSlots: {},
+    itemLevel,
+  });
+}
+
+interface SplitEventCase {
+  event: TriggerEvent;
+  stem: string[];
+  enemies: EnemyUnit[];
+  forceCritChance?: number;
+  aimAngle?: number;
+  originX?: number;
+  originY?: number;
+}
+
+/**
+ * Counts how often each trigger binding's payload is read. The engine reads `payload` a fixed number of
+ * times per launch on every path (bullets, beams, zones), so equal reads mean equal launches, without
+ * counting child bullets, which lanes can merge or fold.
+ */
+function trackPayloadReads(triggers: TriggerBinding[]): number[] {
+  const reads = triggers.map(() => 0);
+  triggers.forEach((trig, i) => {
+    const payload = trig.payload;
+    Object.defineProperty(trig, 'payload', {
+      configurable: true,
+      enumerable: true,
+      get: () => {
+        reads[i] += 1;
+        return payload;
+      },
+    });
+  });
+  return reads;
+}
+
+function runSplitCase(
+  weapon: WeaponItem,
+  slots: Record<number, ModuleItem | null>,
+  c: SplitEventCase,
+  durationSec = 6
+): { payloadReads: number[]; sawNaN: boolean; peakActiveBullets: number } {
+  const restore = installSeededRandom(1337);
+  try {
+    const plan = compileCastPlan(weapon, slots);
+    const root = plan.blocks[0];
+    if (!root) throw new Error(`No CastNode for ${c.stem.join(',')}`);
+    if (c.forceCritChance !== undefined) root.critChance = c.forceCritChance;
+    const world = createInitialWorldState();
+    world.castPlan = plan;
+    world.player.x = c.originX ?? WORLD_W * 0.5;
+    world.player.y = c.originY ?? WORLD_H * 0.6;
+    world.enemies = c.enemies.map((e) => ({ ...e }));
+    const payloadReads = trackPayloadReads(root.triggers);
+    const onDeath = (dead: EnemyUnit) => {
+      dead.hp = 0;
+    };
+    rebuildEnemySpatialGrid(world);
+    emitCastNode(
+      world,
+      root,
+      world.player.x,
+      world.player.y,
+      c.aimAngle ?? -Math.PI / 2,
+      1,
+      -1,
+      onDeath
+    );
+    let sawNaN = false;
+    let peakActiveBullets = world.activePlayerBulletCount;
+    const dt = 1 / 60;
+    for (let f = 0; f < Math.round(durationSec / dt); f += 1) {
+      world.spawnsThisFrame = 0;
+      rebuildEnemySpatialGrid(world);
+      updatePlayerBullets(world, dt, onDeath);
+      updateFireZonesAndStatus(world, dt, onDeath);
+      world.enemies = world.enemies.filter((e) => e.hp > 0);
+      peakActiveBullets = Math.max(peakActiveBullets, world.activePlayerBulletCount);
+      sawNaN ||= world.playerBullets.some(
+        (b) => b.active && ![b.x, b.y, b.vx, b.vy, b.damage].every(Number.isFinite)
+      );
+    }
+    return { payloadReads, sawNaN, peakActiveBullets };
+  } finally {
+    restore();
+  }
+}
+
+/** Sustained auto-fire into a dense pack; returns the highest live bullet count seen. */
+function runSustainedFire(
+  weapon: WeaponItem,
+  slots: Record<number, ModuleItem | null>,
+  durationSec = 6
+): { peakActiveBullets: number; sawNaN: boolean } {
+  const restore = installSeededRandom(1337);
+  try {
+    const plan = compileCastPlan(weapon, slots);
+    const world = createInitialWorldState();
+    world.castPlan = plan;
+    world.player.x = WORLD_W * 0.5;
+    world.player.y = WORLD_H * 0.6;
+    // Fragile targets respawn on death, so On-Kill keeps cascading alongside every other event.
+    const spawnPack = (id: number) =>
+      makeDummyEnemy(id, WORLD_W * 0.5 + ((id % 5) - 2) * 90, WORLD_H * 0.6 - 150 - (id % 2) * 70, 400);
+    world.enemies = Array.from({ length: 10 }, (_, i) => spawnPack(i + 1));
+    const onDeath = (dead: EnemyUnit) => {
+      dead.hp = 0;
+    };
+    const dt = 1 / 60;
+    let fireTimer = 0;
+    let cursor = 0;
+    let peakActiveBullets = 0;
+    let sawNaN = false;
+    for (let f = 0; f < Math.round(durationSec / dt); f += 1) {
+      world.spawnsThisFrame = 0;
+      rebuildEnemySpatialGrid(world);
+      fireTimer -= dt;
+      if (fireTimer <= 0 && plan.blocks.length > 0) {
+        const block = plan.blocks[cursor % plan.blocks.length];
+        cursor += 1;
+        fireTimer = block.castInterval;
+        emitCastNode(world, block, world.player.x, world.player.y, -Math.PI / 2, 1, -1, onDeath);
+      }
+      updatePlayerBullets(world, dt, onDeath);
+      updateFireZonesAndStatus(world, dt, onDeath);
+      world.enemies = world.enemies.map((e) => (e.hp > 0 ? e : spawnPack(e.id)));
+      peakActiveBullets = Math.max(peakActiveBullets, world.activePlayerBulletCount);
+      sawNaN ||= world.playerBullets.some((b) => b.active && !(Number.isFinite(b.x) && Number.isFinite(b.y)));
+    }
+    return { peakActiveBullets, sawNaN };
   } finally {
     restore();
   }
@@ -472,6 +622,94 @@ function main(): void {
       'On-Shatter fires on Frozen Shatter (Crit vs Frozen) and stays silent on unfrozen Chilled hit',
       noShatter.childBulletsSpawned === 0 && shatterTriggered && !critShatter.sawNaN,
       `noShatterSpawns=${noShatter.childBulletsSpawned}, shatterSpawns=${critShatter.childBulletsSpawned}, shatterDmg=${critShatter.childDamageDealt}`
+    );
+  }
+
+  // 12. Forked Frame splits: every event must launch every lane exactly as often as a linear chain
+  //     launches its single payload (no dropped lanes, no per-lane double counting).
+  const sturdy = makeDummyEnemy(1, WORLD_W * 0.5, WORLD_H * 0.6 - 120, 500000);
+  const fragile = makeDummyEnemy(1, WORLD_W * 0.5, WORLD_H * 0.6 - 120, 1);
+  const frozen = { ...sturdy, rimeStacks: 0, rimeTimer: 0, frozenTimer: 1.2 };
+  const wall = { enemies: [], originX: WORLD_W * 0.5, originY: WORLD_H * 0.25 };
+  const splitCases: SplitEventCase[] = [
+    { event: 'onHit', stem: ['rivet_bolt', 'on_hit_trigger'], enemies: [sturdy] },
+    { event: 'onCrit', stem: ['rivet_bolt', 'on_crit_trigger'], enemies: [sturdy], forceCritChance: 1 },
+    { event: 'onKill', stem: ['rivet_bolt', 'on_kill_trigger'], enemies: [fragile] },
+    { event: 'onExpire', stem: ['gyro_glaive', 'on_expire_trigger'], enemies: [], aimAngle: 0 },
+    { event: 'onBounce', stem: ['sawtooth_disc', 'on_bounce_trigger'], ...wall },
+    { event: 'onTimer', stem: ['gyro_glaive', 'fuse_timer_trigger'], enemies: [] },
+    {
+      event: 'onShatter',
+      stem: ['hoarfrost_needle', 'on_shatter_trigger'],
+      enemies: [frozen],
+      forceCritChance: 1,
+    },
+    // Carriers with their own trigger loops: instant beams and lingering zones
+    { event: 'onHit', stem: ['carbon_arc_searchlight', 'on_hit_trigger'], enemies: [sturdy] },
+    { event: 'onExpire', stem: ['napalm_canister', 'on_expire_trigger'], enemies: [sturdy] },
+    { event: 'onTimer', stem: ['napalm_canister', 'fuse_timer_trigger'], enemies: [sturdy] },
+  ];
+  const linearWeapon = makeAuditWeapon('sopwith_rivet', 12);
+  for (const archetypeId of FORKED_ARCHETYPES) {
+    const weapon = makeAuditWeapon(archetypeId, 12);
+    const laneCount = getSlotLayout(weapon).lanes.length;
+    for (const c of splitCases) {
+      const lanes = Array.from({ length: laneCount }, () => ['rivet_bolt']);
+      const forked = runSplitCase(weapon, buildForkedSlots(weapon, c.stem, lanes), c);
+      const linear = runSplitCase(
+        linearWeapon,
+        Object.fromEntries(
+          [...c.stem, 'rivet_bolt'].map((id, i) => [i, createModuleItem(id, 'ace', false, 12)])
+        ),
+        c
+      );
+      const expected = linear.payloadReads[0] ?? 0;
+      record(
+        `Forked ${laneCount}-lane ${c.stem.join(' -> ')} (${c.event}) launches every lane, once per event`,
+        expected >= 1 &&
+          forked.payloadReads.length === laneCount &&
+          forked.payloadReads.every((n) => n === expected) &&
+          !forked.sawNaN,
+        `laneReads=[${forked.payloadReads.join(', ')}], linearReads=${expected}, NaN=${forked.sawNaN}`
+      );
+    }
+  }
+
+  // 13. Worst-case bullet pressure: widest legal multicasts on stem and lanes, every split trigger
+  const POOL_BUDGET = PLAYER_BULLET_CAP * 0.5;
+  const splitTriggers = [
+    'on_hit_trigger',
+    'on_crit_trigger',
+    'on_kill_trigger',
+    'on_expire_trigger',
+    'on_bounce_trigger',
+    'fuse_timer_trigger',
+    'on_shatter_trigger',
+  ];
+  for (const archetypeId of FORKED_ARCHETYPES) {
+    const weapon = makeAuditWeapon(archetypeId, 90);
+    const layout = getSlotLayout(weapon);
+    const lanes = layout.lanes.map((slots) =>
+      slots.length >= 2 ? ['brass_nova', 'sawtooth_disc'] : ['sawtooth_disc']
+    );
+    let worst = { peakActiveBullets: 0, label: '' };
+    let sawNaN = false;
+    for (const carrier of ['sawtooth_disc', 'gyro_glaive', 'soul_shard_lance']) {
+      for (const trig of splitTriggers) {
+        const r = runSustainedFire(
+          weapon,
+          buildForkedSlots(weapon, ['brass_nova', carrier, trig], lanes)
+        );
+        sawNaN ||= r.sawNaN;
+        if (r.peakActiveBullets > worst.peakActiveBullets) {
+          worst = { peakActiveBullets: r.peakActiveBullets, label: `${carrier} -> ${trig}` };
+        }
+      }
+    }
+    record(
+      `Forked ${layout.lanes.length}-lane worst-case bullet load stays under half of PLAYER_BULLET_CAP`,
+      worst.peakActiveBullets > 0 && worst.peakActiveBullets <= POOL_BUDGET && !sawNaN,
+      `peakActive=${worst.peakActiveBullets}/${PLAYER_BULLET_CAP} (${worst.label}), NaN=${sawNaN}`
     );
   }
 
