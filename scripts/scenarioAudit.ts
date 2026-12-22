@@ -12,6 +12,10 @@
  *   npm run scenario-audit -- --seeds=5 --strict
  *   npm run scenario-audit -- --module=hoarfrost_needle,ball_lightning --strict
  *   npm run scenario-audit -- --write-calibration
+ *   npm run scenario-audit -- --write-baseline   # accept today's failures
+ *
+ * Known failures are listed in `scripts/fixtures/scenarioAuditBaseline.json`. A standard run fails
+ * only on a failure that is not listed, or one that got more than 10% worse.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,6 +50,11 @@ const CALIBRATION_OUT_PATH = path.resolve(
   '../src/game/balanceCalibration.generated.json'
 );
 
+const BASELINE_PATH = path.resolve(__dirname, 'fixtures/scenarioAuditBaseline.json');
+/** How much worse a known failure may get before it counts as a regression. */
+const BASELINE_TOLERANCE = 1.1;
+
+const DEFAULT_SEEDS = 3;
 const REF_LEVEL = 55;
 const REF_PAYLOAD_IDS = [
   'rivet_bolt',
@@ -58,6 +67,7 @@ const REF_PAYLOAD_IDS = [
 interface CliOptions {
   strict: boolean;
   writeCalibration: boolean;
+  writeBaseline: boolean;
   fast: boolean;
   seeds: number;
   durationOverrideSec?: number;
@@ -68,8 +78,9 @@ interface CliOptions {
 function parseArgs(argv: string[]): CliOptions {
   let strict = false;
   let writeCalibration = false;
+  let writeBaseline = false;
   let fast = false;
-  let seeds = 3;
+  let seeds = DEFAULT_SEEDS;
   let durationOverrideSec: number | undefined;
   let moduleFilter: Set<string> | null = null;
   let includeSupports = true;
@@ -77,6 +88,7 @@ function parseArgs(argv: string[]): CliOptions {
   for (const arg of argv) {
     if (arg === '--strict') strict = true;
     else if (arg === '--write-calibration') writeCalibration = true;
+    else if (arg === '--write-baseline') writeBaseline = true;
     else if (arg === '--fast') {
       fast = true;
       seeds = 1;
@@ -102,6 +114,7 @@ function parseArgs(argv: string[]): CliOptions {
   return {
     strict,
     writeCalibration,
+    writeBaseline,
     fast,
     seeds,
     durationOverrideSec,
@@ -187,6 +200,19 @@ interface GateFinding {
   archetypeId: string;
   detail: string;
   severity: 'fail' | 'warn';
+  scenario?: ScenarioId;
+  /** How far past the limit, larger is worse. Omitted for yes/no gates. */
+  size?: number;
+}
+
+const findingKey = (f: GateFinding) => [f.gate, f.archetypeId, f.scenario].filter(Boolean).join(' ');
+
+/** Failures that are not in the accepted baseline, or grew past its tolerance. */
+function findRegressions(fails: GateFinding[], baseline: Record<string, number>): GateFinding[] {
+  return fails.filter((f) => {
+    const known = baseline[findingKey(f)];
+    return known === undefined || (f.size ?? 1) > known * BASELINE_TOLERANCE;
+  });
 }
 
 function clampRatio(val: number): number {
@@ -360,6 +386,7 @@ function main() {
         archetypeId: r.archetypeId,
         detail: `geoMean ${r.geoMeanScore.toFixed(2)} outside [${g1Floor.toFixed(2)}, 1.15]`,
         severity: 'fail',
+        size: Math.max(r.geoMeanScore, 1 / Math.max(0.01, r.geoMeanScore)),
       });
     }
 
@@ -372,6 +399,8 @@ function main() {
             archetypeId: r.archetypeId,
             detail: `${sc} clearScore ${r.clearScores[sc].toFixed(2)} > 1.60 ceiling`,
             severity: 'fail',
+            scenario: sc,
+            size: r.clearScores[sc],
           });
         }
       }
@@ -401,6 +430,7 @@ function main() {
         archetypeId: r.archetypeId,
         detail: `carrier childVolleysP95 ${r.carrierP95Volleys.toFixed(1)} > 12`,
         severity: 'fail',
+        size: r.carrierP95Volleys,
       });
     }
     if (r.carrierStatusPerSec > 40) {
@@ -409,6 +439,7 @@ function main() {
         archetypeId: r.archetypeId,
         detail: `statusAppsPerSec ${r.carrierStatusPerSec.toFixed(1)} > 40`,
         severity: 'fail',
+        size: r.carrierStatusPerSec,
       });
     }
 
@@ -420,6 +451,7 @@ function main() {
         archetypeId: r.archetypeId,
         detail: `freezeUptimeRegular ${maxFreeze.toFixed(2)} > 0.35`,
         severity: 'fail',
+        size: maxFreeze,
       });
     }
     const basePackShots = baselineMetrics.pack_front.enemyShotsFired;
@@ -534,11 +566,43 @@ function main() {
   console.log(
     `\nSummary: ${fails.length} fail(s), ${warns.length} warning(s) in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`
   );
-  for (const f of findings.slice(0, 40)) {
+  // The baseline only fits the standard run: other seeds, durations or module sets score differently.
+  const isStandardRun =
+    !opts.fast &&
+    opts.seeds === DEFAULT_SEEDS &&
+    opts.durationOverrideSec === undefined &&
+    !opts.moduleFilter &&
+    opts.includeSupports;
+  if (opts.writeBaseline) {
+    if (!isStandardRun) throw new Error('--write-baseline needs a standard run (no other options)');
+    const next = Object.fromEntries(
+      fails.map((f) => [findingKey(f), Number((f.size ?? 1).toFixed(3))])
+    );
+    fs.writeFileSync(BASELINE_PATH, JSON.stringify(next, null, 2) + '\n', 'utf8');
+    console.log(`Accepted ${fails.length} known failure(s) in ${path.relative(process.cwd(), BASELINE_PATH)}`);
+    return;
+  }
+
+  let shown = findings;
+  if (isStandardRun && !opts.strict) {
+    const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8')) as Record<string, number>;
+    const failKeys = new Set(fails.map(findingKey));
+    const fixed = Object.keys(baseline).filter((key) => !failKeys.has(key));
+    shown = findRegressions(fails, baseline);
+    console.log(
+      `${shown.length > 0 ? 'FAILED' : 'OK'}: ${shown.length} new or worse failure(s), ` +
+        `${fails.length - shown.length} known`
+    );
+    if (fixed.length > 0) {
+      console.log(`  ${fixed.length} known failure(s) no longer occur; run --write-baseline to drop them`);
+    }
+    if (shown.length > 0) process.exitCode = 1;
+  }
+  for (const f of shown.slice(0, 40)) {
     console.log(`  [${f.severity.toUpperCase()} ${f.gate}] ${f.archetypeId}: ${f.detail}`);
   }
-  if (findings.length > 40) {
-    console.log(`  ... and ${findings.length - 40} more finding(s)`);
+  if (shown.length > 40) {
+    console.log(`  ... and ${shown.length - 40} more finding(s)`);
   }
 
   if (opts.strict && fails.length > 0) {

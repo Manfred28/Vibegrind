@@ -54,6 +54,8 @@ export interface FrameParityResult {
   /** Seconds to finish the stage, per enemy HP multiplier, per crate. */
   stageSec: number[][];
   bossDps: number[];
+  /** Boss DPS the Hangar shows for the same builds. */
+  ratedBossDps: number[];
   sawNaN: boolean;
 }
 
@@ -120,16 +122,19 @@ export function firesAllLanes(plan: CastPlan, laneCount: number): boolean {
   return plan.blocks.some(visit);
 }
 
-function tuneFromCrate(weapon: WeaponItem, crate: ModuleItem[], seed: number): CastPlan {
+function rateEndless(plan: CastPlan, weapon: WeaponItem) {
+  return evaluateBuildForAct(plan, weapon, 5, undefined, {
+    areaLevelOverride: weapon.itemLevel,
+    isEndlessDark: true,
+  });
+}
+
+function tuneFromCrate(weapon: WeaponItem, crate: ModuleItem[], seed: number): OpenSlots {
   const topology = getWeaponTopology(weapon);
-  const level = weapon.itemLevel;
   const rate = (slots: OpenSlots): number => {
     const plan = compileCastPlan(weapon, slots);
     if (topology && !firesAllLanes(plan, topology.laneCount)) return 0.0001;
-    return evaluateBuildForAct(plan, weapon, 5, undefined, {
-      areaLevelOverride: level,
-      isEndlessDark: true,
-    }).ratioToActTarget;
+    return rateEndless(plan, weapon).ratioToActTarget;
   };
   const rng = seededRandom(seed * 7919);
   let best = { slots: {} as OpenSlots, score: -1 };
@@ -150,12 +155,25 @@ function tuneFromCrate(weapon: WeaponItem, crate: ModuleItem[], seed: number): C
     const score = rate(slots);
     if (score > best.score) best = { slots, score };
   }
-  return compileCastPlan(weapon, best.slots);
+  return best.slots;
+}
+
+/** The build a frame ends up with from one random crate. */
+export function buildCrateLoadout(
+  archetypeId: string,
+  itemLevel: number,
+  seed: number
+): { weapon: WeaponItem; slots: OpenSlots } {
+  const weapon = makeOpenWeapon(archetypeId, 'ace', 9, itemLevel);
+  return { weapon, slots: tuneFromCrate(weapon, dealCrate(seed, itemLevel), seed) };
 }
 
 export function evaluateParityFrame(archetypeId: string, itemLevel: number): FrameParityResult {
-  const weapon = makeOpenWeapon(archetypeId, 'ace', 9, itemLevel);
-  const plans = CRATE_SEEDS.map((seed) => tuneFromCrate(weapon, dealCrate(seed, itemLevel), seed));
+  const builds = CRATE_SEEDS.map((seed) => buildCrateLoadout(archetypeId, itemLevel, seed));
+  const plans = builds.map(({ weapon, slots }) => compileCastPlan(weapon, slots));
+  const ratedBossDps = builds.map(
+    ({ weapon }, i) => rateEndless(plans[i], weapon).singleTargetDps
+  );
   let sawNaN = false;
   const stageSec = FORKED_PARITY_ENEMY_HP.map((hpMult) =>
     plans.map((plan, i) => {
@@ -175,7 +193,7 @@ export function evaluateParityFrame(archetypeId: string, itemLevel: number): Fra
   const bossDps = plans.map(
     (plan, i) => runScenarioSimulation(plan, 'boss', CRATE_SEEDS[i], { level: itemLevel }).dps
   );
-  return { archetypeId, itemLevel, stageSec, bossDps, sawNaN };
+  return { archetypeId, itemLevel, stageSec, bossDps, ratedBossDps, sawNaN };
 }
 
 export function gradeForkedParity(frames: FrameParityResult[]): ForkedParityRow[] {
@@ -206,6 +224,24 @@ export function gradeForkedParity(frames: FrameParityResult[]): ForkedParityRow[
         failures,
       };
     });
+}
+
+/** No tuned build may show more than this many times the boss DPS it deals in the simulator. */
+export const MAX_BOSS_OVERRATING = 3;
+
+/**
+ * Rated over simulated boss DPS for every tuned crate, worst first. Tuned builds matter here:
+ * the advisor steers towards whatever the Hangar overrates.
+ */
+export function getBossOverratings(frames: FrameParityResult[]): { label: string; ratio: number }[] {
+  return frames
+    .flatMap((f) =>
+      f.ratedBossDps.map((rated, i) => ({
+        label: `${f.archetypeId} iLvl ${f.itemLevel} crate ${CRATE_SEEDS[i]}`,
+        ratio: rated / Math.max(1, f.bossDps[i]),
+      }))
+    )
+    .sort((a, b) => b.ratio - a.ratio);
 }
 
 function runFrameInChild(archetypeId: string, itemLevel: number): Promise<FrameParityResult> {

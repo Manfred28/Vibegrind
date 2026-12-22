@@ -59,7 +59,7 @@ function createStubContext(): CanvasRenderingContext2D {
   }) as unknown as CanvasRenderingContext2D;
 }
 
-function createStubCanvas() {
+export function createStubCanvas() {
   const ctx = createStubContext();
   return {
     width: 1280,
@@ -73,14 +73,14 @@ function createStubCanvas() {
   };
 }
 
-interface StubDom {
+export interface StubDom {
   /** Runs the pending animation frame `FRAME_MS` later. */
   step(): void;
   emit(type: string, event: Record<string, unknown>): void;
   restore(): void;
 }
 
-function installStubDom(): StubDom {
+export function installStubDom(): StubDom {
   const g = globalThis as unknown as Record<string, unknown>;
   const listeners = new Map<string, Set<Listener>>();
   let now = 0;

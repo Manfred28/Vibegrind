@@ -972,7 +972,7 @@ const STRATUM_4_5_T2_PACKS: ReadonlyArray<FixedTier2PackSpec> = [
   { kinds: ['hell_gargoyle', 'magma_tortie'], label: 'T2 Chain-Hook & Furnace Pack' },
   { kinds: ['hell_warlock', 'siamese_sniper'], label: 'T2 Warlock & Sniper Coven' },
   { kinds: ['hell_imp', 'magma_caracal'], label: 'T2 Rift-Imp & Flame Pack' },
-  { kinds: ['hell_gargoyle', 'spider_weaver'], label: 'T2 Hook-Gargoyle & Weavers' },
+  { kinds: ['hell_gargoyle', 'spider_skitter'], label: 'T2 Hook-Gargoyle & Skitters' },
   { kinds: ['hell_warlock', 'calico_bomber'], label: 'T2 Sigil & Heavy Bombers' },
   { kinds: ['hell_gargoyle', 'hell_imp'], label: 'T2 Sanctum Vanguard' },
   { kinds: ['hell_warlock', 'magma_lynx'], label: 'T2 Ritualist & Cinder Drakes' },

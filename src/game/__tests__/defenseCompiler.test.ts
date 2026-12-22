@@ -95,6 +95,31 @@ describe('defenseCompiler', () => {
     expect(['S+', 'S', 'A', 'B', 'C', 'D']).toContain(metrics.overallTier);
   });
 
+  it('keeps current-level cubes in step with enemy damage across Endless Dark', () => {
+    const aceGrid = (level: number) =>
+      compileDefenseProfile(
+        {
+          rows: 3,
+          cols: 3,
+          cells: (['armor', 'hull', 'shield', 'evasion', 'hull', 'armor', 'hull', 'shield', 'evasion'] as const).map(
+            (type) => createPowerCubeItem(type, 'ace', { itemLevel: level, synergyId: null, allowAffix: false })
+          ),
+        },
+        []
+      );
+    const at = (depth: number) => {
+      const metrics = evaluateDefenseMetrics(aceGrid(40 + depth), 40 + depth);
+      const hit = getScaledEnemyAttack('tabby_pellet', 40 + depth).damage;
+      return { hits: metrics.compositeEhp / hit, tier: metrics.overallTier };
+    };
+    // The flat base hull does not grow, so a small loss is expected.
+    expect(at(50).hits / at(25).hits).toBeGreaterThan(0.92);
+    expect(at(50).tier).toBe(at(25).tier);
+    // Gear left behind at D-25 must read worse at D-50.
+    const stale = evaluateDefenseMetrics(aceGrid(65), 90);
+    expect(['A', 'B', 'C', 'D']).toContain(stale.overallTier);
+  });
+
   it('keeps Tuxedo dash slashes well below the telegraphed Void-Lance', () => {
     const slash = getScaledEnemyAttack('void_slash', 68);
     const lance = getScaledEnemyAttack('void_lance', 68);

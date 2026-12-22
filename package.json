@@ -19,6 +19,7 @@
     "elemental-audit": "tsx scripts/elementalBalanceAudit.ts",
     "wave-audit": "tsx scripts/waveAudit.ts",
     "engine-trace": "tsx scripts/engineTrace.ts",
+    "pilot-audit": "tsx scripts/pilotAudit.ts",
     "scenario-audit": "tsx scripts/scenarioAudit.ts",
     "playtest": "tsx scripts/playtest.ts",
     "playtest:parity": "tsx scripts/playtest.ts --mode=parity",

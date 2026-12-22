@@ -1,6 +1,12 @@
 import fs from 'fs';
 import path from 'path';
-import { gradeForkedParity, runForkedParity, type FrameParityResult } from './lib/forkedParity';
+import {
+  getBossOverratings,
+  gradeForkedParity,
+  MAX_BOSS_OVERRATING,
+  runForkedParity,
+  type FrameParityResult,
+} from './lib/forkedParity';
 import {
   BENCHMARK_HP,
   evaluateArmoredTargetTtk,
@@ -347,6 +353,19 @@ function assertForkedFrameParity(frames: FrameParityResult[]): AssertionResult {
           `${r.archetypeId.split('_')[0]}@${r.itemLevel}: stage=${r.stageRatios.map((x) => x.toFixed(2)).join('/')}x (HP ×1/×2) bossDps=${r.bossRatio.toFixed(2)}x${r.failures.length > 0 ? ` [${r.failures.join('; ')}]` : ''}`
       )
       .join(' · '),
+  };
+}
+
+/** See docs/decisions/0017-pulse-relay-rating-and-fork-ratings.md for the bug this would have caught. */
+function assertBossRatingAccuracy(frames: FrameParityResult[]): AssertionResult {
+  const worst = getBossOverratings(frames);
+  const middle = worst[Math.floor(worst.length / 2)];
+  return {
+    name: `Hangar boss rating stays within ${MAX_BOSS_OVERRATING}x of simulated damage on advisor-tuned crates`,
+    passed: worst[0].ratio <= MAX_BOSS_OVERRATING,
+    detail:
+      `median=${middle.ratio.toFixed(2)}x of ${worst.length} builds · worst: ` +
+      worst.slice(0, 3).map((w) => `${w.label}=${w.ratio.toFixed(2)}x`).join(', '),
   };
 }
 
@@ -4674,7 +4693,8 @@ async function main(): Promise<void> {
 
   // 1. Hard invariants
   const assertions = runInvariantAssertions(lootSim);
-  assertions.push(assertForkedFrameParity(await forkedParityPromise));
+  const parityFrames = await forkedParityPromise;
+  assertions.push(assertForkedFrameParity(parityFrames), assertBossRatingAccuracy(parityFrames));
   const allPassed = assertions.every((a) => a.passed);
 
   // 2. Curated benchmarks (Offense + Defense)
