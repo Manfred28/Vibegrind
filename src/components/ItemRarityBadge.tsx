@@ -149,16 +149,16 @@ export function ItemRarityBadge({
 
   const sizeClass =
     size === '2xs'
-      ? 'px-1 py-[1px] text-[8.5px] leading-none rounded-[3px] gap-0.5'
+      ? 'px-1.5 py-[2px] text-[11px] leading-none rounded-[3px] gap-0.5'
       : size === 'xs'
-        ? 'px-1.5 py-[1.5px] text-[9.5px] leading-none rounded-[3px] gap-1'
-        : 'px-1.5 py-0.5 text-[10.5px] leading-none rounded gap-1';
-  const glyphSize = size === '2xs' ? 7 : size === 'xs' ? 8 : 9;
+        ? 'px-1.5 py-[2px] text-[11px] leading-none rounded-[3px] gap-1'
+        : 'px-2 py-0.5 text-[11px] leading-none rounded gap-1';
+  const glyphSize = size === '2xs' ? 8 : size === 'xs' ? 8 : 9;
 
   return (
     <span
       title={`Rarity: ${meta.label}`}
-      className={`inline-flex items-center justify-center border font-mono-tabular font-bold tracking-tight whitespace-nowrap shrink-0 ${style.badgeClass} ${sizeClass} ${className}`}
+      className={`inline-flex items-center justify-center border font-bold tracking-tight whitespace-nowrap shrink-0 ${style.badgeClass} ${sizeClass} ${className}`}
     >
       <RarityGlyph rarity={rarity} size={glyphSize} />
       <span>{variant === 'short' ? style.shortLabel : meta.label}</span>

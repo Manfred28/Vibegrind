@@ -69,6 +69,7 @@ export interface FloatingText {
   active: boolean;
   x: number;
   y: number;
+  vx: number;
   vy: number;
   text: string;
   color: string;

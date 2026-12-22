@@ -233,11 +233,11 @@ export function KeystoneRelicForgePanel({
                             <Lock className="w-3 h-3 text-[#D4A048] shrink-0" />
                           )}
                         </div>
-                        <div className="text-[10.5px] font-mono-tabular text-[#C7B596] mt-0.5">
+                        <div className="text-[11px] text-[#C7B596] mt-0.5">
                           {isEquipped ? 'Equipped · ' : 'Vault · '}
-                          Rank {r}/5 · {item.routeTag}
+                          Rank <span className="font-mono-tabular">{r}/5</span> · {item.routeTag}
                         </div>
-                        <div className="text-[10.5px] text-[#9AA5B8] truncate mt-0.5">
+                        <div className="text-xs text-[#9AA5B8] truncate mt-0.5">
                           {(item.imprints ?? [])
                             .map((imp) => formatRelicImprintLabel(imp, r >= 5))
                             .join(' · ')}
@@ -294,8 +294,10 @@ export function KeystoneRelicForgePanel({
                     <Flame className="w-4 h-4 text-[#F5B041]" />
                     <span>Awaken Keystone Rank</span>
                   </div>
-                  <span className="text-[11px] font-mono-tabular text-[#C7B596]">
-                    {nextCost === null ? 'Solar Apex Reached' : `Next: Rank ${nextRank}`}
+                  <span className="text-[11px] text-[#C7B596]">
+                    {nextCost === null ? 'Solar Apex Reached' : (
+                      <>Next: Rank <span className="font-mono-tabular">{nextRank}</span></>
+                    )}
                   </span>
                 </div>
 
@@ -303,15 +305,15 @@ export function KeystoneRelicForgePanel({
                   <>
                     <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] gap-2.5 items-stretch text-xs">
                       <div className="rounded-md bg-[#18130D] border border-[#3F3120] p-2.5 space-y-1">
-                        <div className="text-[10.5px] font-mono-tabular text-[#9AA5B8]">
-                          Current · Rank {rank}
+                        <div className="text-[11px] text-[#9AA5B8]">
+                          Current · Rank <span className="font-mono-tabular">{rank}</span>
                         </div>
-                        <div className="font-mono-tabular font-semibold text-[#FAF2E2]">
+                        <div className="font-semibold text-[#FAF2E2]">
                           {curPotencyPct === 0
                             ? 'Base Potency (100%)'
                             : `+${curPotencyPct}% Core Potency`}
                         </div>
-                        <div className="text-[11px] text-[#A8987F]">
+                        <div className="text-xs text-[#A8987F]">
                           {rank >= 3 ? `Twist Active: ${bp.twistTitle}` : 'Twist Locked (R3)'}
                         </div>
                       </div>
@@ -321,13 +323,13 @@ export function KeystoneRelicForgePanel({
                       </div>
 
                       <div className="rounded-md bg-[#20180D] border border-[#D4A048]/65 p-2.5 space-y-1">
-                        <div className="text-[10.5px] font-mono-tabular text-[#F6D57A] font-semibold">
-                          Awakened · Rank {nextRank}
+                        <div className="text-[11px] text-[#F6D57A] font-semibold">
+                          Awakened · Rank <span className="font-mono-tabular">{nextRank}</span>
                         </div>
-                        <div className="font-mono-tabular font-semibold text-emerald-300">
-                          +{nextPotencyPct}% Core Potency
+                        <div className="font-semibold text-emerald-300">
+                          <span className="font-mono-tabular">+{nextPotencyPct}%</span> Core Potency
                         </div>
-                        <div className="text-[11px] text-[#FCE8B2] leading-snug">
+                        <div className="text-xs text-[#FCE8B2] leading-snug">
                           {nextRank === 2 && 'Boosts core Keystone stat values to 115%'}
                           {nextRank === 3 &&
                             `Unlocks ${bp.twistTitle}: ${bp.twistSummary}`}
@@ -364,7 +366,7 @@ export function KeystoneRelicForgePanel({
                     <div className="font-semibold">
                       Rank 5 Solar Apex Complete (+45% Core Potency · 1.25× Imprint Power)
                     </div>
-                    <div className="text-[11px] text-[#D7C7A8]">
+                    <div className="text-xs text-[#D7C7A8]">
                       {bp.twistTitle}: {bp.twistSummary}
                     </div>
                   </div>
@@ -378,7 +380,7 @@ export function KeystoneRelicForgePanel({
                     <Sparkles className="w-4 h-4 text-emerald-300" />
                     <span>Celestial Imprints</span>
                   </div>
-                  <span className="text-[11px] font-mono-tabular text-[#9AA5B8]">
+                  <span className="text-xs text-[#9AA5B8]">
                     {rank >= 4
                       ? 'Click lock to preserve 1 Imprint (190 Seals)'
                       : 'Unlock 2nd Imprint & Lock at Rank 4'}
@@ -398,11 +400,11 @@ export function KeystoneRelicForgePanel({
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-[10px] font-mono-tabular text-[#9AA5B8]">
-                            Imprint #{idx + 1}
+                          <div className="text-[11px] text-[#9AA5B8]">
+                            Imprint <span className="font-mono-tabular">#{idx + 1}</span>
                             {isSolarApex ? ' · Solar Apex 1.25×' : ''}
                           </div>
-                          <div className="text-xs font-mono-tabular font-semibold text-emerald-300 truncate">
+                          <div className="text-xs font-semibold text-emerald-300 truncate">
                             {formatRelicImprintLabel(imp, isSolarApex)}
                           </div>
                         </div>

@@ -63,6 +63,7 @@ import { CraftOrbIcon } from './CraftOrbIcon';
 import { DescentMapCanvas } from './DescentMapCanvas';
 import { AbyssalShardIcon } from './AbyssalShardIcon';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
+import { isDevSandboxEnabled } from '../game/version';
 import { SettingsModal } from './SettingsModal';
 import { SolarSealIcon } from './SolarSealIcon';
 import { useSettings } from '../contexts/SettingsContext';
@@ -261,7 +262,9 @@ export function CampaignMap({
     saved: { playerGuidanceEnabled, showExtraDetails },
   } = useSettings();
   const [showSettings, setShowSettings] = useState(false);
-  const [devHoverInfo, setDevHoverInfo] = useState<boolean>(loadDevHoverPreference);
+  const devSandboxEnabled = isDevSandboxEnabled();
+  const [devHoverInfoPref, setDevHoverInfo] = useState<boolean>(loadDevHoverPreference);
+  const devHoverInfo = devSandboxEnabled && devHoverInfoPref;
   const [dismissedHighDecayTip, setDismissedHighDecayTip] = useState(false);
   const [focusStageRequest, setFocusStageRequest] = useState<{
     stageId: string;
@@ -623,24 +626,25 @@ export function CampaignMap({
                   >
                     {headline}
                   </span>
-                  <span className="font-mono-tabular text-[11px] text-[#9AA5B8]">
-                    {stage.name} · {(stats.durationSec ?? 0).toFixed(1)}s · {stats.kills} kills
+                  <span className="text-xs text-[#9AA5B8]">
+                    {stage.name} · <span className="font-mono-tabular">{(stats.durationSec ?? 0).toFixed(1)}s</span> ·{' '}
+                    <span className="font-mono-tabular">{stats.kills}</span> kills
                   </span>
                   {totalDrops > 0 && (
-                    <span className="inline-flex items-center gap-1 font-mono-tabular text-[11px] font-semibold text-emerald-300">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300">
                       <PackageCheck className="w-3.5 h-3.5 shrink-0" />
-                      <span>{totalDrops} drop{totalDrops === 1 ? '' : 's'} kept</span>
+                      <span><span className="font-mono-tabular">{totalDrops}</span> drop{totalDrops === 1 ? '' : 's'} kept</span>
                     </span>
                   )}
                   {bountyOutcome?.cleared && bountyOutcome.escrowScrip > 0 && (
-                    <span className="inline-flex items-center gap-1 font-mono-tabular text-[11px] font-semibold text-[#FDE047]">
+                    <span className="inline-flex items-center gap-1 font-mono-tabular text-xs font-semibold text-[#FDE047]">
                       <BrassScripIcon size={12} />
                       <span>+{bountyOutcome.escrowScrip.toLocaleString()}</span>
                     </span>
                   )}
                 </div>
 
-                <div className="font-mono-tabular text-[11px] text-[#C8B99D]/90 leading-snug">
+                <div className="text-xs text-[#C8B99D]/90 leading-snug">
                   {getSortieFlightLogStamp({
                     outcome,
                     isBossStage: stage.isBossStage,
@@ -656,7 +660,7 @@ export function CampaignMap({
                 {bountyOutcome?.issuerLine && (() => {
                   const issuer = getContractIssuer(bountyOutcome);
                   return (
-                    <div className="flex items-start gap-1.5 text-[11.5px] leading-snug">
+                    <div className="flex items-start gap-1.5 text-xs leading-snug">
                       <span
                         className="w-4 h-4 mt-px shrink-0 rounded-[3px] overflow-hidden border"
                         style={{ borderColor: `${issuer.accentHex}99` }}
@@ -678,30 +682,30 @@ export function CampaignMap({
                 {bountyOutcome?.cleared && typeof bountyOutcome.standingGain === 'number' && bountyOutcome.standingGain > 0 && (() => {
                   const issuer = getContractIssuer(bountyOutcome);
                   return (
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono-tabular">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                       <span className="text-emerald-200">
-                        +{bountyOutcome.standingGain} Standing · {FACTIONS[issuer.factionId].name} ({bountyOutcome.standingAfter})
+                        <span className="font-mono-tabular">+{bountyOutcome.standingGain}</span> Standing · {FACTIONS[issuer.factionId].name} (<span className="font-mono-tabular">{bountyOutcome.standingAfter}</span>)
                       </span>
                       {bountyOutcome.rankUp && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#F5C563]/15 border border-[#F5C563]/60 text-[#FDE68A] font-bold uppercase tracking-wide">
-                          Rank {bountyOutcome.rankUp.rank} reached
+                        <span className="px-1.5 py-0.5 rounded bg-[#F5C563]/15 border border-[#F5C563]/60 text-[11px] text-[#FDE68A] font-bold uppercase tracking-wide">
+                          Rank <span className="font-mono-tabular">{bountyOutcome.rankUp.rank}</span> reached
                         </span>
                       )}
                     </div>
                   );
                 })()}
                 {bountyOutcome?.rankUp?.line && (
-                  <div className="text-[11.5px] leading-snug text-[#FDE68A]">
+                  <div className="text-xs leading-snug text-[#FDE68A]">
                     &ldquo;{bountyOutcome.rankUp.line}&rdquo;
                   </div>
                 )}
                 {bountyOutcome && (bountyOutcome.strongboxShards || bountyOutcome.strongboxSeals) ? (
-                  <div className="text-[11px] leading-snug">
+                  <div className="text-xs leading-snug">
                     <StrongboxExtrasNote outcome={bountyOutcome} />
                   </div>
                 ) : null}
                 {bountyOutcome?.schematicReward && (
-                  <div className="text-[11px] leading-snug">
+                  <div className="text-xs leading-snug">
                     <SchematicRewardNote outcome={bountyOutcome} />
                   </div>
                 )}
@@ -709,7 +713,7 @@ export function CampaignMap({
                   stage.isEndlessDark &&
                   stage.endlessDepth !== undefined &&
                   getSchematicsForTier(stage.endlessDepth).length > 0 && (
-                    <div className="text-[11px] leading-snug text-sky-100">
+                    <div className="text-xs leading-snug text-sky-100">
                       New schematics at the Drafting Table:{' '}
                       {getSchematicsForTier(stage.endlessDepth)
                         .map((sd) => MODULE_BLUEPRINTS[sd.archetypeId]?.name ?? sd.archetypeId)
@@ -721,7 +725,7 @@ export function CampaignMap({
                   <WritStampNote stamp={stats.writStamp} compact />
                 )}
                 {bountyOutcome?.slighted && (
-                  <div className="text-[11px] leading-snug text-[#C8B99D]">
+                  <div className="text-xs leading-snug text-[#C8B99D]">
                     <span className="font-semibold" style={{ color: FACTIONS[bountyOutcome.slighted.factionId].accentHex }}>
                       {FACTIONS[bountyOutcome.slighted.factionId].issuerName}:
                     </span>{' '}
@@ -730,7 +734,7 @@ export function CampaignMap({
                 )}
 
                 {earnedOrbs.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     <span className="text-[#9AA5B8]">Forge Tools Secured:</span>
                     {earnedOrbs.map((orbId, idx) => {
                       const orbMeta = CRAFT_ORB_META[orbId];

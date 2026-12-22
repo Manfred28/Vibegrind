@@ -22,8 +22,8 @@ export function ForgeNotesDrawer({ notes }: { notes: readonly ForgeNoteId[] }) {
         <span className="inline-flex items-center gap-2">
           <BookOpen className="w-4 h-4 text-[#F5C563]" />
           <span className="font-display text-sm font-bold text-[#FAF2E2]">Buster&rsquo;s Forge Notes</span>
-          <span className="font-mono-tabular text-[11px] text-[#C7B79C]">
-            {recovered}/{FORGE_NOTE_ORDER.length} pages
+          <span className="text-xs text-[#C7B79C]">
+            <span className="font-mono-tabular">{recovered}/{FORGE_NOTE_ORDER.length}</span> pages
           </span>
         </span>
         <ChevronDown className={`w-4 h-4 text-[#C7B79C] transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -46,7 +46,7 @@ export function ForgeNotesDrawer({ notes }: { notes: readonly ForgeNoteId[] }) {
                       <p key={line}>{line}</p>
                     ))}
                   </div>
-                  <p className="mt-1.5 text-[10.5px] font-semibold text-[#5B3A12] leading-snug">{meta.unlocks}</p>
+                  <p className="mt-1.5 text-xs font-semibold text-[#5B3A12] leading-snug">{meta.unlocks}</p>
                 </article>
               ) : (
                 <article
@@ -56,13 +56,13 @@ export function ForgeNotesDrawer({ notes }: { notes: readonly ForgeNoteId[] }) {
                   <h4 className="font-display text-[13px] font-bold inline-flex items-center gap-1.5">
                     <Lock className="w-3 h-3" /> Missing page
                   </h4>
-                  <p className="mt-1 text-[11px] leading-snug">Torn out. Rumoured to turn up in: {meta.source}.</p>
+                  <p className="mt-1 text-xs leading-snug">Torn out. Rumoured to turn up in: {meta.source}.</p>
                 </article>
               );
             })}
           </div>
           {!notes.includes('the_seal') && (
-            <p className="text-[11px] text-[#C7B79C] leading-snug">
+            <p className="text-xs text-[#C7B79C] leading-snug">
               <Lock className="inline w-3 h-3 mr-1 -mt-0.5" />
               <Term id="masterwork">Masterwork</Term> bench, the Winghound Seal: locked until Buster&rsquo;s last page turns up.
             </p>

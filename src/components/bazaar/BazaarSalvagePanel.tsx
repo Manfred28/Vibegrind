@@ -142,7 +142,7 @@ export function BazaarSalvagePanel({
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-[#9AA5B8]">
+          <span className="text-xs text-[#9AA5B8]">
             Equipped, locked &amp; Legendary items stay safe from bulk salvage.
           </span>
         </div>
@@ -202,8 +202,8 @@ export function BazaarSalvagePanel({
 
         {/* Item-Level Quick Salvage relative to current Area Level (includes Ace-Grade & Sky Warden) */}
         <div className="pt-2.5 border-t border-[#1F2737] flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-mono-tabular text-[#9AA5B8] mr-1">
-            By iLvl (Area Lv {safeAreaLevel}, all non-Legendary):
+          <span className="text-xs text-[#9AA5B8] mr-1">
+            By iLvl (Area Lv <span className="font-mono-tabular">{safeAreaLevel}</span>, all non-Legendary):
           </span>
 
           <button
@@ -267,8 +267,8 @@ export function BazaarSalvagePanel({
           {/* Spare Weapons */}
           {visibleWeapons.length > 0 && (
             <section>
-              <h3 className="text-xs font-mono-tabular uppercase tracking-wide text-[#F5B041] mb-2">
-                Spare Weapons ({visibleWeapons.length})
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-[#F5B041] mb-2">
+                Spare Weapons (<span className="font-mono-tabular">{visibleWeapons.length}</span>)
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {visibleWeapons.map((wpn) => {
@@ -293,10 +293,10 @@ export function BazaarSalvagePanel({
                           >
                             {wpn.name}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#9AA5B8]">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#9AA5B8]">
                             <ItemLevelBadge level={wpn.itemLevel} size="xs" />
                             <ItemRarityBadge rarity={wpn.rarity} size="xs" />
-                            <span>{wpn.totalSlots}s</span>
+                            <span className="font-mono-tabular">{wpn.totalSlots}s</span>
                           </div>
                         </div>
                       </div>
@@ -354,8 +354,8 @@ export function BazaarSalvagePanel({
           {/* Spare Ordnance Modules */}
           {visibleModules.length > 0 && (
             <section>
-              <h3 className="text-xs font-mono-tabular uppercase tracking-wide text-sky-300 mb-2">
-                Ordnance Cargo ({visibleModules.length})
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-sky-300 mb-2">
+                Ordnance Cargo (<span className="font-mono-tabular">{visibleModules.length}</span>)
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {visibleModules.map((mod) => {
@@ -381,7 +381,7 @@ export function BazaarSalvagePanel({
                           >
                             {mod.name}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#9AA5B8]">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#9AA5B8]">
                             <ItemLevelBadge level={mod.itemLevel} size="xs" />
                             <ItemRarityBadge rarity={mod.rarity} size="xs" />
                             <span>{formatted.coreLines.slice(0, 2).join(' · ')}</span>
@@ -442,8 +442,8 @@ export function BazaarSalvagePanel({
           {/* Spare Power Cubes */}
           {visibleCubes.length > 0 && (
             <section>
-              <h3 className="text-xs font-mono-tabular uppercase tracking-wide text-emerald-300 mb-2">
-                Power Cube Cargo ({visibleCubes.length})
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-emerald-300 mb-2">
+                Power Cube Cargo (<span className="font-mono-tabular">{visibleCubes.length}</span>)
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {visibleCubes.map((cube) => {
@@ -469,11 +469,11 @@ export function BazaarSalvagePanel({
                           >
                             {cube.name}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#9AA5B8]">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#9AA5B8]">
                             <ItemLevelBadge level={cube.itemLevel} size="xs" />
                             <ItemRarityBadge rarity={cube.rarity} size="xs" />
                             <span className={cubeMeta.textClass}>
-                              +{cube.primaryValue} {cubeMeta.label}
+                              <span className="font-mono-tabular">+{cube.primaryValue}</span> {cubeMeta.label}
                             </span>
                           </div>
                         </div>

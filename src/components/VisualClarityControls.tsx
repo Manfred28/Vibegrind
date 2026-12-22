@@ -1,5 +1,6 @@
 import { useSettings } from '../contexts/SettingsContext';
 import { VisualSettings } from '../game/types';
+import { ToggleSwitch } from './ToggleSwitch';
 
 interface VisualClarityControlsProps {
   settings: VisualSettings;
@@ -33,31 +34,17 @@ export function VisualClarityControls({
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">
         {/* Toggleable Subtle Bullet & Ground AoE Outlines */}
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.projectileOutlines}
-            aria-label="Toggle bullet and AoE outlines"
-            onClick={onToggleOutlines}
-            className={`relative inline-flex items-center shrink-0 w-10 h-5 rounded-full border transition-colors cursor-pointer ${
-              settings.projectileOutlines
-                ? 'bg-emerald-500/35 border-emerald-400/80'
-                : 'bg-[#1D2432] border-[#384357]'
-            }`}
-          >
-            <span
-              className={`inline-block w-3.5 h-3.5 rounded-full transition-transform ${
-                settings.projectileOutlines
-                  ? 'translate-x-5 bg-emerald-300'
-                  : 'translate-x-0.5 bg-[#9AA5B8]'
-              }`}
-            />
-          </button>
+          <ToggleSwitch
+            checked={settings.projectileOutlines}
+            onToggle={onToggleOutlines}
+            ariaLabel="Toggle bullet and AoE outlines"
+            size="sm"
+          />
           <div className="flex items-baseline gap-2 text-xs">
             <span className="font-semibold text-[#F4EFE6] whitespace-nowrap">
               Bullet Outlines
             </span>
-            <span className="text-[11px] text-[#9AA5B8] whitespace-nowrap">
+            <span className="text-xs text-[#9AA5B8] whitespace-nowrap">
               <span className="text-emerald-300">Green</span> / <span className="text-rose-300">Red</span>
             </span>
           </div>
@@ -72,7 +59,7 @@ export function VisualClarityControls({
           }`}
         >
           {highlightOpacitySlider && (
-            <span className="pointer-events-none absolute -top-3 left-2.5 px-1.5 py-0.5 rounded bg-cyan-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow animate-pulse">
+            <span className="pointer-events-none absolute -top-3.5 left-2.5 px-1.5 py-0.5 rounded bg-cyan-400 text-[#07131E] text-[11px] font-bold uppercase tracking-wide whitespace-nowrap shadow animate-pulse">
               Tip: Lower for Dense Volleys
             </span>
           )}
@@ -116,61 +103,33 @@ export function VisualClarityControls({
           <div className="text-xs font-semibold text-[#F4EFE6]">
             Shot &amp; Blast Outlines
           </div>
-          <div className="text-[11px] text-[#9AA5B8] leading-snug mt-0.5">
+          <div className="text-xs text-[#9AA5B8] leading-snug mt-0.5">
             <span className="text-emerald-300">Green</span> friendly
             {' · '}
             <span className="text-rose-300">Red</span> enemy
           </div>
         </div>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={settings.projectileOutlines}
-          aria-label="Toggle subtle shot and blast outlines"
-          onClick={onToggleOutlines}
-          className={`relative inline-flex items-center shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer ${
-            settings.projectileOutlines
-              ? 'bg-emerald-500/35 border-emerald-400/80'
-              : 'bg-[#1D2432] border-[#384357]'
-          }`}
-        >
-          <span
-            className={`inline-block w-4 h-4 rounded-full transition-transform ${
-              settings.projectileOutlines
-                ? 'translate-x-5 bg-emerald-300'
-                : 'translate-x-1 bg-[#9AA5B8]'
-            }`}
-          />
-        </button>
+        <ToggleSwitch
+          checked={settings.projectileOutlines}
+          onToggle={onToggleOutlines}
+          ariaLabel="Toggle subtle shot and blast outlines"
+        />
       </div>
 
       {/* Optional hitbox overlay: shows exactly what can hurt Barnaby (outer wings are safe) */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-[#F4EFE6]">Show Hitbox</div>
-          <div className="text-[11px] text-[#9AA5B8] leading-snug mt-0.5">
+          <div className="text-xs text-[#9AA5B8] leading-snug mt-0.5">
             Only the small core and wing roots take hits; shots grazing the outer wings spark and miss.
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={settings.showHitboxCore}
-          aria-label="Toggle hitbox overlay"
-          onClick={toggleShowHitboxCore}
-          className={`relative inline-flex items-center shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer ${
-            settings.showHitboxCore
-              ? 'bg-emerald-500/35 border-emerald-400/80'
-              : 'bg-[#1D2432] border-[#384357]'
-          }`}
-        >
-          <span
-            className={`inline-block w-4 h-4 rounded-full transition-transform ${
-              settings.showHitboxCore ? 'translate-x-5 bg-emerald-300' : 'translate-x-1 bg-[#9AA5B8]'
-            }`}
-          />
-        </button>
+        <ToggleSwitch
+          checked={settings.showHitboxCore}
+          onToggle={toggleShowHitboxCore}
+          ariaLabel="Toggle hitbox overlay"
+        />
       </div>
 
       {/* Player Bullet & Friendly AoE Opacity Slider (30% - 100%) */}
@@ -183,14 +142,14 @@ export function VisualClarityControls({
       >
         {highlightOpacitySlider && (
           <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="text-[10px] font-mono-tabular font-bold uppercase tracking-wide text-cyan-300">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-cyan-300">
               Tip: Lower Shot Opacity for Dense Volleys
             </span>
             {onDismissOpacityHighlight && (
               <button
                 type="button"
                 onClick={onDismissOpacityHighlight}
-                className="text-[10px] text-cyan-200/80 hover:text-cyan-100 underline cursor-pointer"
+                className="text-xs text-cyan-200/80 hover:text-cyan-100 underline cursor-pointer"
               >
                 Dismiss
               </button>
@@ -226,10 +185,10 @@ export function VisualClarityControls({
           }}
           className="w-full h-2 rounded-lg appearance-none bg-[#1D2432] accent-[#D4A048] cursor-pointer"
         />
-        <div className="flex items-center justify-between text-[10px] font-mono-tabular text-[#64748B] mt-1">
-          <span>30%</span>
-          <span>Enemies 100%</span>
-          <span>100%</span>
+        <div className="flex items-center justify-between text-[11px] text-[#7A879C] mt-1">
+          <span className="font-mono-tabular">30%</span>
+          <span>Enemies <span className="font-mono-tabular">100%</span></span>
+          <span className="font-mono-tabular">100%</span>
         </div>
       </div>
     </div>

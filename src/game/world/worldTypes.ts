@@ -386,6 +386,7 @@ export interface EngineWorldState {
   stageDamageTakenHull: number;
   stageDamageTakenShield: number;
   stageDamageTakenBySource: Record<string, number>;
+  stageLastDamageSource: string | null;
   stageHitsTaken: number;
   stageEvades: number;
   stageMinHullPct: number;

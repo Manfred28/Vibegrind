@@ -13,7 +13,10 @@ import {
   VOID_DECAY_TUTORIAL_COPY,
   type FirstSeenSpotlightId,
 } from '../game/tutorialCopy';
-import { getNextUnseenSpotlight } from '../game/tutorialTriggers';
+import {
+  getNextUnseenSpotlight,
+  isCargoFilterSpotlightReady,
+} from '../game/tutorialTriggers';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -714,14 +717,18 @@ export function HangarModal({
     if (isDefenseVisible) {
       ids.push('hangar_defense_tab');
     }
-    if (activeBay === 'ordnance' && showCargoFilterRow) {
+    if (
+      activeBay === 'ordnance' &&
+      showCargoFilterRow &&
+      isCargoFilterSpotlightReady(cargo)
+    ) {
       ids.push('hangar_cargo_filters');
     }
     if (isForgeVisible && !showOrbTutorial) {
       ids.push('hangar_forge_tab');
     }
     return ids;
-  }, [activeBay, isDefenseVisible, isForgeVisible, showCargoFilterRow, showOrbTutorial]);
+  }, [activeBay, cargo, isDefenseVisible, isForgeVisible, showCargoFilterRow, showOrbTutorial]);
 
   const isFirstHangarLessonActive =
     firstHangarLesson != null && firstHangarLesson.step !== 'idle';
@@ -891,73 +898,41 @@ export function HangarModal({
           />
         </div>
 
-        {/* TOP RIVETED WORKSHOP HEADER BAR */}
-        <header className="relative z-10 shrink-0 px-3 sm:px-6 py-2.5 sm:py-3 border-b-2 border-[#7E5B2B]/55 bg-gradient-to-b from-[#1F170F]/95 to-[#140F0B]/95 shadow-[0_4px_14px_rgba(0,0,0,0.45)] flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
-          {/* Row 1 on mobile (Left cluster on desktop: Back to Chart + Title) */}
-          <div className="flex items-center justify-between gap-2.5 min-w-0">
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-              {mode === 'preflight' && (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Back to Chart"
-                  className="wh-btn-steel min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-[#E2E8F0] hover:text-[#FFF8E7] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <ArrowLeft className="w-4 h-4 shrink-0" />
-                  <span>Chart</span>
-                </button>
-              )}
-              <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2.5 min-w-0">
-                <h2 className="font-display text-lg sm:text-2xl font-bold text-[#FAF2E2] tracking-wide leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)] whitespace-nowrap truncate">
-                  Winghound Hangar
-                </h2>
-                <span className="text-[11px] sm:text-xs font-mono-tabular text-[#C9B38D] leading-tight whitespace-nowrap">
-                  {mode === 'preflight'
-                    ? 'Campaign Base'
-                    : mode === 'mid_run_locked'
-                      ? 'Locked in Flight'
-                      : isMidStageHangar
-                        ? 'Mid-Stage Pit Stop'
-                        : 'Post-Stage Refit'}
-                </span>
-              </div>
-            </div>
-
-            {/* Mobile-only right controls on Row 1 */}
-            <div className="flex sm:hidden items-center gap-1.5 shrink-0">
-              <div
-                title="Brass Scrip — earned by salvaging spare gear or cracking the Gilded Baron"
-                className="min-h-[40px] px-2.5 py-1 rounded-lg bg-[#0D0A08]/95 border border-[#D4A048]/55 flex items-center gap-1 text-xs font-mono-tabular font-bold text-[#FDE047]"
+        {/* TOP RIVETED WORKSHOP HEADER BAR (single row on phones so weapon bench fits above the fold) */}
+        <header className="relative z-10 shrink-0 px-2.5 sm:px-6 py-1.5 sm:py-3 border-b-2 border-[#7E5B2B]/55 bg-gradient-to-b from-[#1F170F]/95 to-[#140F0B]/95 shadow-[0_4px_14px_rgba(0,0,0,0.45)] flex items-center justify-between gap-1.5 sm:flex-wrap sm:gap-3">
+          {/* Left cluster: Back to Chart + Desktop Title */}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
+            {mode === 'preflight' && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Back to Chart"
+                className="wh-btn-steel min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-[#E2E8F0] hover:text-[#FFF8E7] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
-                <BrassScripIcon size={13} />
-                <span>{brassScrip.toLocaleString()}</span>
-              </div>
-
-              {mode === 'preflight' && onLaunchSortie ? (
-                <button
-                  type="button"
-                  onClick={onLaunchSortie}
-                  className="wh-btn-brass min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
-                >
-                  <Rocket className="w-3.5 h-3.5" />
-                  <span>{launchLabel ?? 'Launch'}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="wh-btn-brass min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
-                >
-                  {isMidStageHangar ? 'Resume' : 'Done'}
-                </button>
-              )}
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Chart</span>
+              </button>
+            )}
+            <div className="hidden sm:flex items-baseline gap-2.5 min-w-0">
+              <h2 className="font-display text-xl lg:text-2xl font-bold text-[#FAF2E2] tracking-wide leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)] whitespace-nowrap truncate">
+                Winghound Hangar
+              </h2>
+              <span className="text-xs text-[#C9B38D] leading-tight whitespace-nowrap">
+                {mode === 'preflight'
+                  ? 'Campaign Base'
+                  : mode === 'mid_run_locked'
+                    ? 'Locked in Flight'
+                    : isMidStageHangar
+                      ? 'Mid-Stage Pit Stop'
+                      : 'Post-Stage Refit'}
+              </span>
             </div>
           </div>
 
-          {/* Row 2 on mobile (Right cluster on desktop) */}
-          <div className="flex items-center justify-between sm:justify-end flex-wrap gap-2 sm:gap-2.5">
+          {/* Right cluster: Desktop Purse + Bay Selector Tabs + Launch/Done CTA */}
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 min-w-0 flex-1 sm:flex-initial">
             {/* Desktop Brass Scrip & Solar Seals Purse */}
-            <div className="hidden sm:flex items-center gap-1.5">
+            <div className="hidden md:flex items-center gap-1.5 shrink-0">
               <div
                 title="Brass Scrip — earned by salvaging spare gear or cracking the Gilded Baron"
                 className="min-h-[40px] px-3 py-1 rounded-lg bg-[#0D0A08]/95 border border-[#D4A048]/55 shadow-[inset_0_2px_6px_rgba(0,0,0,0.75)] flex items-center gap-1.5 text-xs font-mono-tabular font-bold text-[#FDE047]"
@@ -977,11 +952,11 @@ export function HangarModal({
             </div>
 
             {/* Bolted Brass Bay Selector Switch */}
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0C0907]/95 border border-[#6E5027]/65 shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] flex-1 sm:flex-none">
+            <div className="flex items-center gap-0.5 sm:gap-1 p-0.5 sm:p-1 rounded-xl bg-[#0C0907]/95 border border-[#6E5027]/65 shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] flex-1 sm:flex-none min-w-0 overflow-x-auto hangar-scroll">
               <button
                 type="button"
                 onClick={() => handleSwitchBay('ordnance')}
-                className={`flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-none justify-center min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'ordnance'
                     ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
                     : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
@@ -989,7 +964,7 @@ export function HangarModal({
               >
                 <ItemTypeIcon
                   type="weapon"
-                  className="w-3.5 h-3.5"
+                  className="w-3.5 h-3.5 shrink-0"
                   inheritColor={activeBay === 'ordnance'}
                 />
                 <span>Weapons</span>
@@ -999,7 +974,7 @@ export function HangarModal({
                 type="button"
                 data-tutorial-target="hangar-defense-tab"
                 onClick={() => handleSwitchBay('defense')}
-                className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'defense'
                     ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
                     : highlightDefenseTab
@@ -1008,19 +983,19 @@ export function HangarModal({
                 }`}
               >
                 {highlightDefenseTab && (
-                  <span className="pointer-events-none absolute -top-2.5 right-1 px-1.5 py-0.2 rounded bg-emerald-400 text-[#071318] text-[8.5px] font-mono-tabular font-bold uppercase tracking-wide shadow">
+                  <span className="pointer-events-none absolute -top-2.5 right-1 px-1.5 py-0.5 rounded bg-emerald-400 text-[#071318] text-[11px] font-bold uppercase tracking-wide shadow">
                     Click!
                   </span>
                 )}
                 <ItemTypeIcon
                   type="defense"
-                  className="w-3.5 h-3.5"
+                  className="w-3.5 h-3.5 shrink-0"
                   inheritColor={activeBay === 'defense'}
                 />
                 <span>Defense</span>
                 {defenseCargoCount > 0 && (
                   <span
-                    className={`text-[10px] font-mono-tabular ${
+                    className={`hidden sm:inline text-[11px] font-mono-tabular ${
                       activeBay === 'defense'
                         ? 'text-[#160E05]/80'
                         : 'text-emerald-300'
@@ -1036,7 +1011,7 @@ export function HangarModal({
                   type="button"
                   data-tutorial-target="hangar-forge-tab"
                   onClick={() => handleSwitchBay('forge')}
-                  className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                     activeBay === 'forge'
                       ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
                       : highlightForgeTab
@@ -1048,7 +1023,7 @@ export function HangarModal({
                   <span>Forge</span>
                   {totalCraftOrbs > 0 && (
                     <span
-                      className={`text-[10px] font-mono-tabular ${
+                      className={`hidden sm:inline text-[11px] font-mono-tabular ${
                         activeBay === 'forge'
                           ? 'text-[#160E05]/80'
                           : 'text-purple-300'
@@ -1063,7 +1038,7 @@ export function HangarModal({
                 <button
                   type="button"
                   onClick={() => handleSwitchBay('drafting')}
-                  className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-2 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                     activeBay === 'drafting'
                       ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
                       : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
@@ -1073,7 +1048,7 @@ export function HangarModal({
                   <span>Drafting</span>
                   {drafting && drafting.progress.veteranPicks > 0 && (
                     <span
-                      className={`text-[10px] font-mono-tabular ${
+                      className={`hidden sm:inline text-[11px] font-mono-tabular ${
                         activeBay === 'drafting' ? 'text-[#160E05]/80' : 'text-amber-300'
                       }`}
                     >
@@ -1084,23 +1059,24 @@ export function HangarModal({
               )}
             </div>
 
-            {/* Desktop Primary CTA */}
+            {/* Primary CTA (compact on mobile, full on desktop) */}
             {mode === 'preflight' && onLaunchSortie ? (
               <button
                 type="button"
                 onClick={onLaunchSortie}
-                className="wh-btn-brass hidden sm:inline-flex items-center justify-center gap-1.5 min-h-[40px] px-5 py-2 rounded-lg text-sm font-bold cursor-pointer whitespace-nowrap"
+                className="wh-btn-brass inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Rocket className="w-4 h-4" />
+                <Rocket className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 <span>{launchLabel ?? 'Launch'}</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onClose}
-                className="wh-btn-brass hidden sm:inline-flex items-center justify-center min-h-[40px] px-5 py-2 rounded-lg text-sm font-bold cursor-pointer whitespace-nowrap"
+                className="wh-btn-brass inline-flex items-center justify-center min-h-[38px] sm:min-h-[40px] px-3 sm:px-5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap shrink-0"
               >
-                {isMidStageHangar ? 'Resume Flight' : 'Done'}
+                <span className="sm:hidden">{isMidStageHangar ? 'Resume' : 'Done'}</span>
+                <span className="hidden sm:inline">{isMidStageHangar ? 'Resume Flight' : 'Done'}</span>
               </button>
             )}
           </div>
@@ -1109,11 +1085,11 @@ export function HangarModal({
         {/* MAIN WORKSHOP FLOOR */}
         <div
           ref={workshopScrollRef}
-          className="relative z-10 flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-y-contain hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4"
+          className="relative z-10 flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-y-contain hangar-scroll px-2.5 sm:px-6 py-2 sm:py-3.5 space-y-2.5 sm:space-y-3.5"
         >
           {readOnly && (
             <div className="px-3.5 py-2.5 rounded-xl bg-[#2A1812]/95 border border-amber-400/60 text-xs text-[#F5E6CE] flex flex-wrap items-center gap-2 shadow-md shadow-black/35">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 font-mono-tabular font-bold uppercase tracking-wide text-[10.5px] text-amber-300 shrink-0">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 font-bold uppercase tracking-wide text-[11px] text-amber-300 shrink-0">
                 <Lock className="w-3 h-3" />
                 <span>Weapon Setup Locked</span>
               </span>
@@ -1123,7 +1099,7 @@ export function HangarModal({
             </div>
           )}
 
-          {/* BARNABY MECHANIC WORKSHOP PRESENCE */}
+          {/* BARNABY MECHANIC WORKSHOP PRESENCE (single compact line on desktop, hidden on phones) */}
           <BarnabyMechanicCorner
             line={barnabyLine}
             bayLabel={baySubtitle}
@@ -1299,7 +1275,7 @@ export function HangarModal({
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-1.5 text-[10.5px] font-mono-tabular font-bold uppercase tracking-wider text-sky-300">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-sky-300">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>{FIRST_HANGAR_LESSON_COPY.card2.stepLabel}</span>
               </div>
@@ -1310,7 +1286,7 @@ export function HangarModal({
                 {FIRST_HANGAR_LESSON_COPY.card2.body}
               </p>
               {firstHangarLesson.suggestedTarget && (
-                <div className="text-[11px] text-[#FDE047] font-medium">
+                <div className="text-xs text-[#FDE047] font-medium">
                   {FIRST_HANGAR_LESSON_COPY.card2.suggestionPrefix}
                   <span className="font-bold">
                     {firstHangarLesson.suggestedTarget.moduleName}
@@ -1321,7 +1297,7 @@ export function HangarModal({
               {firstHangarLesson.hintRevealed && (
                 <div
                   data-testid="first-hangar-hint-note"
-                  className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-sky-950/80 border border-sky-400/50 text-[11px] text-sky-200 leading-snug"
+                  className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-sky-950/80 border border-sky-400/50 text-xs text-sky-200 leading-snug"
                 >
                   {firstHangarLesson.wrongActionDetected
                     ? FIRST_HANGAR_LESSON_COPY.card2.wrongActionNote
@@ -1362,7 +1338,7 @@ export function HangarModal({
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
           >
             <div className="w-full max-w-md rounded-2xl bg-[#121622]/98 border-2 border-[#D4A048]/85 shadow-[0_20px_50px_rgba(0,0,0,0.75)] p-5 space-y-3.5">
-              <div className="flex items-center gap-2 text-[11px] font-mono-tabular font-bold uppercase tracking-wider text-emerald-300">
+              <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{FIRST_HANGAR_LESSON_COPY.done.stepLabel}</span>
               </div>
@@ -1379,7 +1355,7 @@ export function HangarModal({
                 <div className="space-y-2.5 rounded-xl bg-[#0B0E17] border border-[#3B4256]/80 p-3">
                   <div className="space-y-1.5 text-xs">
                     <div>
-                      <div className="text-[10px] font-mono-tabular uppercase tracking-wide text-[#94A3B8]">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
                         Before
                       </div>
                       <div className="text-[#CBD5E1] leading-snug">
@@ -1387,7 +1363,7 @@ export function HangarModal({
                       </div>
                     </div>
                     <div className="border-t border-[#262D40] pt-1.5">
-                      <div className="text-[10px] font-mono-tabular uppercase tracking-wide text-[#FDE047]">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#FDE047]">
                         After
                       </div>
                       <div className="text-[#FAF2E2] font-semibold leading-snug">
@@ -1396,12 +1372,12 @@ export function HangarModal({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#262D40] text-center font-mono-tabular">
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#262D40] text-center">
                     <div className="rounded-lg bg-[#141927] px-2 py-1.5">
-                      <div className="text-[9.5px] uppercase text-[#94A3B8]">
+                      <div className="text-[11px] uppercase text-[#94A3B8]">
                         Single DPS
                       </div>
-                      <div className="text-xs font-bold text-[#FAF2E2] flex items-center justify-center gap-1">
+                      <div className="text-xs font-mono-tabular font-bold text-[#FAF2E2] flex items-center justify-center gap-1">
                         <span>{before.singleTargetDps}</span>
                         <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
                         <span className="text-emerald-300">
@@ -1410,7 +1386,7 @@ export function HangarModal({
                       </div>
                       {singleDelta && (
                         <div
-                          className={`text-[10px] font-bold ${
+                          className={`text-[11px] font-mono-tabular font-bold ${
                             after.singleTargetDps >= before.singleTargetDps
                               ? 'text-emerald-300'
                               : 'text-amber-300'
@@ -1421,17 +1397,17 @@ export function HangarModal({
                       )}
                     </div>
                     <div className="rounded-lg bg-[#141927] px-2 py-1.5">
-                      <div className="text-[9.5px] uppercase text-[#94A3B8]">
+                      <div className="text-[11px] uppercase text-[#94A3B8]">
                         Crowd DPS
                       </div>
-                      <div className="text-xs font-bold text-[#FAF2E2] flex items-center justify-center gap-1">
+                      <div className="text-xs font-mono-tabular font-bold text-[#FAF2E2] flex items-center justify-center gap-1">
                         <span>{before.swarmDps}</span>
                         <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
                         <span className="text-emerald-300">{after.swarmDps}</span>
                       </div>
                       {swarmDelta && (
                         <div
-                          className={`text-[10px] font-bold ${
+                          className={`text-[11px] font-mono-tabular font-bold ${
                             after.swarmDps >= before.swarmDps
                               ? 'text-emerald-300'
                               : 'text-amber-300'
@@ -1442,10 +1418,10 @@ export function HangarModal({
                       )}
                     </div>
                     <div className="rounded-lg bg-[#141927] px-2 py-1.5">
-                      <div className="text-[9.5px] uppercase text-[#94A3B8]">
+                      <div className="text-[11px] uppercase text-[#94A3B8]">
                         Fire Rate
                       </div>
-                      <div className="text-xs font-bold text-[#FAF2E2] flex items-center justify-center gap-1">
+                      <div className="text-xs font-mono-tabular font-bold text-[#FAF2E2] flex items-center justify-center gap-1">
                         <span>{before.shotsPerSecond}/s</span>
                         <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
                         <span className="text-sky-300">

@@ -96,7 +96,7 @@ function ToolChips({ tools, size = 'w-4 h-4' }: { tools: readonly CraftOrbId[]; 
         <span
           key={`${t}-${i}`}
           title={`${CRAFT_ORB_META[t].name}: ${CRAFT_ORB_META[t].shortRule}`}
-          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10.5px] font-semibold ${CRAFT_ORB_META[t].borderClass} ${CRAFT_ORB_META[t].bgClass} ${CRAFT_ORB_META[t].textClass}`}
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[11px] font-semibold ${CRAFT_ORB_META[t].borderClass} ${CRAFT_ORB_META[t].bgClass} ${CRAFT_ORB_META[t].textClass}`}
         >
           <CraftOrbIcon orbId={t} className={`${size} shrink-0`} />
           <span className="whitespace-nowrap">{CRAFT_ORB_META[t].name}</span>
@@ -208,15 +208,17 @@ export function WarrantBoardModal({
     return (
       <span
         title="Added to the strongbox. Kept only if you clear the contract."
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-white/15 bg-black/35 text-[10.5px] font-mono-tabular font-semibold"
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-white/15 bg-black/35 text-[11px] font-semibold"
       >
         {extras.shards > 0 ? (
           <span className="inline-flex items-center gap-0.5 text-teal-200">
-            <AbyssalShardIcon className="w-3 h-3" />+{extras.shards.toLocaleString()} Shards
+            <AbyssalShardIcon className="w-3 h-3" />
+            <span className="font-mono-tabular">+{extras.shards.toLocaleString()}</span> Shards
           </span>
         ) : (
           <span className="inline-flex items-center gap-0.5 text-[#FCE8B2]">
-            <SolarSealIcon size={11} />+{extras.seals.toLocaleString()} Seals
+            <SolarSealIcon size={11} />
+            <span className="font-mono-tabular">+{extras.seals.toLocaleString()}</span> Seals
           </span>
         )}
       </span>
@@ -228,9 +230,9 @@ export function WarrantBoardModal({
     const variant = getContractVariantLabel(offer);
     const mutator = BOUNTY_MUTATORS[offer.mutatorId];
     return (
-      <div className="flex flex-wrap items-center gap-1 text-[10.5px] font-mono-tabular">
+      <div className="flex flex-wrap items-center gap-1 text-[11px]">
         {renderPillarBadge(offer.stageId)}
-        <span className="px-1.5 py-0.5 rounded bg-black/40 border border-[#7E5B2B]/70 text-[#F0DDB8] font-bold">
+        <span className="px-1.5 py-0.5 rounded bg-black/40 border border-[#7E5B2B]/70 text-[#F0DDB8] font-mono-tabular font-bold">
           {stage.code}
         </span>
         <span
@@ -255,9 +257,12 @@ export function WarrantBoardModal({
     const gain = getStandingGain(offer.variant);
     const doubled = offer.variant === 'black_market_heist' ? getStandingGain(offer.variant, { heistDoubled: true }) : null;
     return (
-      <span className="font-mono-tabular text-[10.5px] text-emerald-200/90 whitespace-nowrap">
-        +{gain}
-        {doubled ? `/${doubled}` : ''} <Term id="standing">Standing</Term>
+      <span className="text-xs text-emerald-200/90 whitespace-nowrap">
+        <span className="font-mono-tabular">
+          +{gain}
+          {doubled ? `/${doubled}` : ''}
+        </span>{' '}
+        <Term id="standing">Standing</Term>
       </span>
     );
   };
@@ -265,8 +270,9 @@ export function WarrantBoardModal({
   const renderLevels = (offer: BountyContract) => {
     const a = appraise(offer);
     return (
-      <div className="text-[10.5px] font-mono-tabular text-[#C8B99D]">
-        Enemies Lv {a.enemyLevel} · Loot iLvl {a.lootMinIlvl}–{a.lootMaxIlvl}
+      <div className="text-xs text-[#C8B99D]">
+        Enemies Lv <span className="font-mono-tabular">{a.enemyLevel}</span> · Loot iLvl{' '}
+        <span className="font-mono-tabular">{a.lootMinIlvl}–{a.lootMaxIlvl}</span>
       </div>
     );
   };
@@ -278,7 +284,7 @@ export function WarrantBoardModal({
         <button
           type="button"
           onClick={() => setAppraisedIds((prev) => new Set(prev).add(offer.id))}
-          className="inline-flex items-center gap-1 text-[10.5px] text-sky-200 hover:text-sky-100 underline decoration-dotted cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs text-sky-200 hover:text-sky-100 underline decoration-dotted cursor-pointer"
         >
           <Scale className="w-3 h-3" /> Appraise
         </button>
@@ -286,8 +292,10 @@ export function WarrantBoardModal({
     }
     const a = appraise(offer);
     return (
-      <span className="text-[10.5px] font-mono-tabular text-sky-200/95">
-        Appraisal: {a.guaranteedGear}+ gear (up to {a.maxGear}) · top iLvl {a.topIlvl}
+      <span className="text-xs text-sky-200/95">
+        Appraisal: <span className="font-mono-tabular">{a.guaranteedGear}+</span> gear (up to{' '}
+        <span className="font-mono-tabular">{a.maxGear}</span>) · top iLvl{' '}
+        <span className="font-mono-tabular">{a.topIlvl}</span>
       </span>
     );
   };
@@ -308,28 +316,28 @@ export function WarrantBoardModal({
             <FactionCrest crestId={faction.crestId} title={`${faction.name} crest`} />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[10.5px] font-mono-tabular uppercase tracking-wider truncate" style={{ color: faction.accentHex }}>
+            <div className="text-[11px] font-semibold uppercase tracking-wider truncate" style={{ color: faction.accentHex }}>
               {faction.issuerName}
             </div>
             <h4 className="font-display text-sm font-bold text-[#FAF2E2] leading-tight">
               Wanted: the <span className="text-[#FDE68A]">{offer.markName}</span>
             </h4>
-            <div className="text-[10.5px] text-[#C8B99D] truncate">
+            <div className="text-xs text-[#C8B99D] truncate">
               {hull} · {stage.name}
             </div>
           </div>
           {offer.winback && (
-            <span className="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/50 text-[9.5px] font-mono-tabular uppercase text-emerald-200">
+            <span className="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/50 text-[11px] font-semibold uppercase text-emerald-200">
               Win-back
             </span>
           )}
         </header>
         {renderOfferMeta(offer)}
         {offer.offerLine && (
-          <p className="text-[11.5px] italic leading-snug text-[#E9DFCB]">&ldquo;{offer.offerLine}&rdquo;</p>
+          <p className="text-xs italic leading-snug text-[#E9DFCB]">&ldquo;{offer.offerLine}&rdquo;</p>
         )}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[10.5px] text-[#A8977A]">Pays:</span>
+          <span className="text-xs text-[#A8977A]">Pays:</span>
           <ToolChips tools={offer.advertisedTools ?? []} />
           {offer.advertisedSchematic && (
             <SchematicChip
@@ -374,12 +382,12 @@ export function WarrantBoardModal({
           <h4 className="font-display text-sm font-bold text-[#FAF2E2] leading-tight">
             Contested Claim: the <span className="text-[#FDE68A]">{offer.markName}</span>
           </h4>
-          <span className="text-[10.5px] text-[#C8B99D]">
+          <span className="text-xs text-[#C8B99D]">
             {hull} · {stage.name}
           </span>
         </div>
         {renderOfferMeta(offer)}
-        <p className="text-[11px] text-[#D8C7A6]">
+        <p className="text-xs text-[#D8C7A6]">
           Two issuers claim this hull. Serve the writ for one: they pay and earn the Standing. The other
           gets nothing and loses nothing, but will want you back.
         </p>
@@ -396,11 +404,11 @@ export function WarrantBoardModal({
                   <span className="w-7 h-7 shrink-0 rounded overflow-hidden border" style={{ borderColor: `${f.accentHex}AA` }}>
                     <FactionCrest crestId={f.crestId} title={`${f.name} crest`} />
                   </span>
-                  <span className="text-[11px] font-mono-tabular uppercase tracking-wide truncate" style={{ color: f.accentHex }}>
+                  <span className="text-[11px] font-semibold uppercase tracking-wide truncate" style={{ color: f.accentHex }}>
                     {f.issuerName}
                   </span>
                 </div>
-                {side.line && <p className="text-[11px] italic leading-snug text-[#E9DFCB]">&ldquo;{side.line}&rdquo;</p>}
+                {side.line && <p className="text-xs italic leading-snug text-[#E9DFCB]">&ldquo;{side.line}&rdquo;</p>}
                 <div className="flex flex-wrap items-center gap-1.5">
                   <ToolChips tools={side.tools} />
                 </div>
@@ -444,7 +452,7 @@ export function WarrantBoardModal({
     const choices = isCapstone ? getCapstoneSecondaryChoices(step) : [];
     if (!offer) {
       return (
-        <article key={view.file.id} className="relative rounded-lg border border-dashed p-3 text-[11px] text-[#C8B99D]" style={{ borderColor: `${accent}77` }}>
+        <article key={view.file.id} className="relative rounded-lg border border-dashed p-3 text-xs text-[#C8B99D]" style={{ borderColor: `${accent}77` }}>
           <Pin color={accent} />
           {view.file.title}: no free stage for part {step.index}. Serve or burn a contract first.
         </article>
@@ -463,28 +471,28 @@ export function WarrantBoardModal({
             <FactionCrest crestId={view.file.crestId} title={`${view.file.title} crest`} />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[10.5px] font-mono-tabular uppercase tracking-wider truncate" style={{ color: accent }}>
+            <div className="text-[11px] font-semibold uppercase tracking-wider truncate" style={{ color: accent }}>
               <Term id="case_file">Case File</Term> · {view.file.title}
               {total > 1 ? ` · Part ${step.index}/${total}` : ''}
             </div>
             <h4 className="font-display text-sm font-bold text-[#FAF2E2] leading-tight">
               {step.title}: the <span className="text-[#FDE68A]">{offer.markName}</span>
             </h4>
-            <div className="text-[10.5px] text-[#C8B99D] truncate">
+            <div className="text-xs text-[#C8B99D] truncate">
               {step.rookArc ? 'black-lacquer racer' : getMarkHullClass(getContractPrimaryBossKind(offer))} · {stage.name}
             </div>
           </div>
-          <span className="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/50 text-[9.5px] font-mono-tabular uppercase text-emerald-200">
+          <span className="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/50 text-[11px] font-semibold uppercase text-emerald-200">
             Free
           </span>
         </header>
         {renderOfferMeta(offer)}
         {offer.offerLine && (
-          <p className="text-[11.5px] italic leading-snug text-[#E9DFCB]">&ldquo;{offer.offerLine}&rdquo;</p>
+          <p className="text-xs italic leading-snug text-[#E9DFCB]">&ldquo;{offer.offerLine}&rdquo;</p>
         )}
         {isCapstone && (
           <fieldset className="rounded-md border border-[#7E5B2B]/70 bg-black/30 p-2 space-y-1.5">
-            <legend className="px-1 text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#FDE68A]">
+            <legend className="px-1 text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
               Choose the second condition
             </legend>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
@@ -498,11 +506,11 @@ export function WarrantBoardModal({
                     aria-pressed={picked}
                     onClick={() => setCapstoneChoice(m)}
                     title={meta.shortRule}
-                    className={`min-h-[40px] px-2 py-1 rounded-md border text-left text-[11px] leading-snug cursor-pointer ${picked ? 'bg-[#3A2A12] border-[#FDE68A]' : 'bg-black/30 border-white/15 hover:border-white/35'}`}
+                    className={`min-h-[40px] px-2 py-1.5 rounded-md border text-left text-xs leading-snug cursor-pointer ${picked ? 'bg-[#3A2A12] border-[#FDE68A]' : 'bg-black/30 border-white/15 hover:border-white/35'}`}
                     style={{ color: meta.accentHex }}
                   >
                     <span className="font-semibold">{meta.name}</span>
-                    <span className="block text-[10px] text-[#C8B99D]">{meta.shortRule}</span>
+                    <span className="block text-[11px] text-[#C8B99D]">{meta.shortRule}</span>
                   </button>
                 );
               })}
@@ -510,19 +518,20 @@ export function WarrantBoardModal({
           </fieldset>
         )}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[10.5px] text-[#A8977A]">Pays:</span>
+          <span className="text-xs text-[#A8977A]">Pays:</span>
           <ToolChips tools={offer.advertisedTools ?? []} />
           {renderExtras(offer.stageId)}
           {view.file.rewardForgeNoteId && step.index === total && (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-300/50 bg-amber-500/10 text-[10.5px] font-semibold text-amber-100">
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-300/50 bg-amber-500/10 text-[11px] font-semibold text-amber-100">
               <BookOpen className="w-3 h-3" /> Note: {FORGE_NOTE_META[view.file.rewardForgeNoteId].title}
             </span>
           )}
-          <span className="font-mono-tabular text-[10.5px] text-emerald-200/90 whitespace-nowrap">
-            +{getStandingGain(offer.variant, { authored: true })} <Term id="standing">Standing</Term>
+          <span className="text-xs text-emerald-200/90 whitespace-nowrap">
+            <span className="font-mono-tabular">+{getStandingGain(offer.variant, { authored: true })}</span>{' '}
+            <Term id="standing">Standing</Term>
           </span>
         </div>
-        <p className="text-[10.5px] text-[#A8977A]">Free to take. Uses an active slot. Failing keeps it on the board.</p>
+        <p className="text-xs text-[#A8977A]">Free to take. Uses an active slot. Failing keeps it on the board.</p>
         <button
           type="button"
           disabled={atCap || !onAcceptCaseStep || (isCapstone && !capstoneChoice)}
@@ -553,9 +562,9 @@ export function WarrantBoardModal({
         7
       </span>
       <div className="min-w-0">
-        <div className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#7A1E1E]">Warrant No. 7 · sealed</div>
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7A1E1E]">Warrant No. 7 · sealed</div>
         <h4 className="font-display text-sm font-bold leading-tight">{view.file.title}</h4>
-        <p className="text-[12px] italic">&ldquo;{CAPSTONE_SEALED_LINE}&rdquo;</p>
+        <p className="text-xs italic">&ldquo;{CAPSTONE_SEALED_LINE}&rdquo;</p>
       </div>
     </article>
   );
@@ -581,7 +590,7 @@ export function WarrantBoardModal({
               <h2 id="warrant-board-title" className="font-display text-lg sm:text-xl font-bold text-[#FAF2E2] leading-tight">
                 Warrant Board
               </h2>
-              <div className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#C8A66A] truncate">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#C8A66A] truncate">
                 Winghound Post sorting office · No. 7
               </div>
             </div>
@@ -591,15 +600,15 @@ export function WarrantBoardModal({
               <BrassScripIcon size={13} />
               {brassScrip.toLocaleString()}
             </span>
-            <span className="min-h-[34px] px-2.5 py-1 rounded-lg bg-black/40 border border-rose-400/45 inline-flex items-center gap-1 text-xs font-mono-tabular text-rose-100">
-              <Term id="writ">Writs</Term> {held}/{MAX_HELD_WRITS}
+            <span className="min-h-[34px] px-2.5 py-1 rounded-lg bg-black/40 border border-rose-400/45 inline-flex items-center gap-1 text-xs text-rose-100">
+              <Term id="writ">Writs</Term> <span className="font-mono-tabular">{held}/{MAX_HELD_WRITS}</span>
             </span>
             <span
-              className={`min-h-[34px] px-2.5 py-1 rounded-lg bg-black/40 border inline-flex items-center text-xs font-mono-tabular ${
+              className={`min-h-[34px] px-2.5 py-1 rounded-lg bg-black/40 border inline-flex items-center gap-1 text-xs ${
                 atCap ? 'border-amber-400/70 text-amber-200' : 'border-[#7E5B2B]/60 text-[#F0DDB8]'
               }`}
             >
-              Active {activeBounties.length}/{maxActiveBounties}
+              Active <span className="font-mono-tabular">{activeBounties.length}/{maxActiveBounties}</span>
             </span>
             <button
               type="button"
@@ -640,7 +649,7 @@ export function WarrantBoardModal({
                     <h3 className="font-display text-sm font-bold text-[#F4EFE6]">
                       <Term id="case_file">Case Files</Term> on the board
                     </h3>
-                    <span className="text-[11px] text-[#A8977A]">Posted free by the issuers. No writ needed.</span>
+                    <span className="text-xs text-[#A8977A]">Posted free by the issuers. No writ needed.</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1.5">
                     {postedCaseViews.map((v) => (v.status === 'sealed' ? renderSealedCapstone(v) : renderCaseOffer(v)))}
@@ -654,12 +663,12 @@ export function WarrantBoardModal({
                   <h3 className="font-display text-sm font-bold text-[#F4EFE6]">
                     Sealed <Term id="writ">Writs</Term>
                   </h3>
-                  <span className="text-[11px] text-[#A8977A]">
+                  <span className="text-xs text-[#A8977A]">
                     Unseal a writ to see its offers, then accept one.
                   </span>
                 </div>
                 {board.sealedWrits === 0 && board.pendingWrits.length > 0 ? (
-                  <p className="text-[11px] text-[#A8977A]">All writs are open. Choose from the offers below.</p>
+                  <p className="text-xs text-[#A8977A]">All writs are open. Choose from the offers below.</p>
                 ) : board.sealedWrits === 0 ? (
                   <p className="text-xs text-[#C8B99D] rounded-md border border-dashed border-[#7E5B2B]/60 px-3 py-2.5">
                     No writs on the board. Writs turn up after Endless Dark, Final Maw and Radiant Spire
@@ -714,7 +723,7 @@ export function WarrantBoardModal({
                     )}
                   </div>
                   {atCap && (
-                    <p className="text-[11px] text-amber-200">Board full: serve or burn a warrant first.</p>
+                    <p className="text-xs text-amber-200">Board full: serve or burn a warrant first.</p>
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 pt-1.5">
                     {writ.offers.map((offer) =>
@@ -755,12 +764,12 @@ export function WarrantBoardModal({
                               <span className="text-[#A8977A]"> · {getContractVariantLabel(c).title} · {BOUNTY_MUTATORS[c.mutatorId].name}</span>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                              <span className="text-[10px] font-mono-tabular">{renderPillarBadge(c.stageId)}</span>
+                              <span className="text-[11px]">{renderPillarBadge(c.stageId)}</span>
                               {renderExtras(c.stageId)}
                               {c.advertisedTools ? (
                                 <ToolChips tools={c.advertisedTools} size="w-3.5 h-3.5" />
                               ) : (
-                                <span className="text-[10.5px] text-[#A8977A]">Legacy writ: random tool payout</span>
+                                <span className="text-xs text-[#A8977A]">Legacy writ: random tool payout</span>
                               )}
                               {c.advertisedSchematic && (
                                 <SchematicChip
@@ -769,12 +778,12 @@ export function WarrantBoardModal({
                                 />
                               )}
                               {authored ? (
-                                <span className="text-[10.5px] font-mono-tabular text-amber-100 px-1.5 py-0.5 rounded border border-amber-300/50 bg-amber-500/10">
+                                <span className="text-[11px] text-amber-100 px-1.5 py-0.5 rounded border border-amber-300/50 bg-amber-500/10">
                                   Case File · {authored.file.title} · {authored.step.title}
                                 </span>
                               ) : (
                                 maxAttempts > 1 && (
-                                  <span className="text-[10.5px] font-mono-tabular text-amber-200/90">
+                                  <span className="text-[11px] font-mono-tabular text-amber-200/90">
                                     {tries}/{maxAttempts} tries
                                   </span>
                                 )
@@ -838,7 +847,7 @@ export function WarrantBoardModal({
                     })}
                   </div>
                 )}
-                <p className="text-[10.5px] text-[#A8977A] leading-snug">
+                <p className="text-xs text-[#A8977A] leading-snug">
                   Locked loadout and one attempt. Everything picked up goes into the{' '}
                   <Term id="strongbox">strongbox</Term> and is kept only if you clear the run.
                 </p>
@@ -870,16 +879,19 @@ export function WarrantBoardModal({
                           <span className="text-xs font-semibold truncate" style={{ color: f.accentHex }}>
                             {f.name}
                           </span>
-                          <span className="font-mono-tabular text-[10.5px] text-[#F0DDB8] shrink-0">
-                            Rank {rank} · {standing}
-                            {nextAt !== null ? `/${nextAt}` : ''}
+                          <span className="text-[11px] text-[#F0DDB8] shrink-0">
+                            Rank <span className="font-mono-tabular">{rank}</span> ·{' '}
+                            <span className="font-mono-tabular">
+                              {standing}
+                              {nextAt !== null ? `/${nextAt}` : ''}
+                            </span>
                           </span>
                         </div>
-                        <div className="text-[10.5px] text-[#A8977A] truncate">{f.issuerName}</div>
+                        <div className="text-xs text-[#A8977A] truncate">{f.issuerName}</div>
                       </div>
                     </div>
                     <StandingBar standing={standing} accentHex={f.accentHex} />
-                    <div className="text-[10.5px] text-[#C8B99D] leading-snug">
+                    <div className="text-xs text-[#C8B99D] leading-snug">
                       {next ? (
                         <>
                           <span className="text-[#E9DFCB]">Next (Rank {next.rank}):</span> {next.label}
@@ -896,7 +908,7 @@ export function WarrantBoardModal({
                     {/* Faction counter */}
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                       {!counterOpen ? (
-                        <span className="inline-flex items-center gap-1 text-[10.5px] text-[#8C7B60]">
+                        <span className="inline-flex items-center gap-1 text-xs text-[#8C7B60]">
                           <Lock className="w-3 h-3" /> {counter.name} counter opens at Rank 3
                         </span>
                       ) : id === 'treasury' ? (
@@ -905,7 +917,7 @@ export function WarrantBoardModal({
                             type="button"
                             disabled={brassScrip < board.requisition.price}
                             onClick={() => report(onBuyRequisition(), 'Requisition filled: +1 Temper Flux.')}
-                            className="wh-btn-brass min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="wh-btn-brass min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <CraftOrbIcon orbId="upgrade_mod" className="w-3.5 h-3.5" />
                             Requisition {CRAFT_ORB_META.upgrade_mod.name}
@@ -915,7 +927,7 @@ export function WarrantBoardModal({
                             </span>
                           </button>
                         ) : (
-                          <span className="text-[10.5px] text-[#C8B99D]">
+                          <span className="text-xs text-[#C8B99D]">
                             Requisition: next slip arrives with your next Endless Dark Bazaar visit.
                           </span>
                         )
@@ -924,13 +936,13 @@ export function WarrantBoardModal({
                           type="button"
                           disabled={!craftOrbs || !onForgeSwap}
                           onClick={() => setSwapOpen(true)}
-                          className="wh-btn-brass min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="wh-btn-brass min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           <Shuffle className="w-3.5 h-3.5" />
                           Open the Swap Table{preferredClient ? ' · Preferred Client' : ''}
                         </button>
                       ) : (
-                        <span className="text-[10.5px] text-emerald-200/90">
+                        <span className="text-xs text-emerald-200/90">
                           {counter.name} counter open: {counter.detail}
                         </span>
                       )}
@@ -944,7 +956,7 @@ export function WarrantBoardModal({
                   <FolderOpen className="w-3.5 h-3.5" /> <Term id="case_file">Case Files</Term>
                 </h4>
                 {caseFileViews.length === 0 ? (
-                  <p className="text-[10.5px] text-[#A8977A] leading-snug">Each issuer is sitting on a personal file.</p>
+                  <p className="text-xs text-[#A8977A] leading-snug">Each issuer is sitting on a personal file.</p>
                 ) : (
                   caseFileViews.map((v) => {
                     const accent = v.file.kind === 'rival' ? '#F59E0B' : FACTIONS[v.file.factionId].accentHex;
@@ -970,7 +982,7 @@ export function WarrantBoardModal({
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-baseline justify-between gap-2">
-                              <span className="text-[11.5px] font-semibold truncate" style={{ color: accent }}>
+                              <span className="text-xs font-semibold truncate" style={{ color: accent }}>
                                 {v.file.title}
                               </span>
                               <span className="flex items-center gap-0.5 shrink-0" aria-label={`${done} of ${total} parts closed`}>
@@ -983,18 +995,18 @@ export function WarrantBoardModal({
                                 ))}
                               </span>
                             </div>
-                            <div className="text-[10px] text-[#A8977A] leading-snug">{statusText}</div>
+                            <div className="text-xs text-[#A8977A] leading-snug">{statusText}</div>
                           </div>
                         </div>
                         {v.status !== 'complete' && done === 0 && (
-                          <p className="text-[10.5px] text-[#C8B99D] leading-snug">{v.file.teaser}</p>
+                          <p className="text-xs text-[#C8B99D] leading-snug">{v.file.teaser}</p>
                         )}
                         {readable.length > 0 && (
                           <button
                             type="button"
                             onClick={() => setOpenFileId(isOpen ? null : v.file.id)}
                             aria-expanded={isOpen}
-                            className="text-[10.5px] text-sky-200 hover:text-sky-100 underline decoration-dotted cursor-pointer inline-flex items-center gap-1"
+                            className="text-xs text-sky-200 hover:text-sky-100 underline decoration-dotted cursor-pointer inline-flex items-center gap-1"
                           >
                             <BookOpen className="w-3 h-3" /> {isOpen ? 'Close the file' : 'Read the file'}
                           </button>
@@ -1003,12 +1015,12 @@ export function WarrantBoardModal({
                           <div className="space-y-1.5 pt-1 border-t border-white/10">
                             {readable.map((st) => (
                               <div key={st.id} className="space-y-0.5">
-                                <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#FDE68A]">
+                                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
                                   {total > 1 ? `Part ${st.index} · ` : ''}
                                   {st.title}
                                 </div>
                                 {st.debriefClear.map((line, li) => (
-                                  <p key={li} className="text-[10.5px] leading-snug text-[#E9DFCB]">
+                                  <p key={li} className="text-xs leading-snug text-[#E9DFCB]">
                                     <span className="font-semibold" style={{ color: RADIO_SPEAKERS[line.speaker].nameHex }}>
                                       {RADIO_SPEAKERS[line.speaker].name}:
                                     </span>{' '}
@@ -1018,7 +1030,7 @@ export function WarrantBoardModal({
                               </div>
                             ))}
                             {v.status === 'complete' && (
-                              <p className="text-[10.5px] italic text-amber-100/90 leading-snug">{v.file.revealSummary}</p>
+                              <p className="text-xs italic text-amber-100/90 leading-snug">{v.file.revealSummary}</p>
                             )}
                           </div>
                         )}

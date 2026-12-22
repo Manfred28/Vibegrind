@@ -60,7 +60,6 @@ function setupRegularWave(rt: EngineRuntime, stage: StageConfig, waveNum: number
   const w = rt.world;
   const bounty = w.activeBounty;
   const totalWaves = w.totalStageWaves;
-  const areaLevel = bounty ? bounty.scaling.enemyLevel : stage.areaLevel;
   // Active Bounties & Eternal Light replace random Sky Events (pure celestial choreography in Eternal Light)
   const modifier =
     bounty || stage.isEternalLight
@@ -91,12 +90,15 @@ function setupRegularWave(rt: EngineRuntime, stage: StageConfig, waveNum: number
     w.campaignModifierCount += 1;
     w.stageModifierTriggered = true;
     w.stageWaveEvents.push(modifier.id);
-    w.waveBannerText = `${stage.code} · Wave ${waveNum}/${totalWaves} · ${modifier.name}`;
+    w.waveBannerText = `${stage.code} · ${modifier.name}`;
     w.waveBannerTimer = 2.1;
     soundEngine.playWaveModifierAlert(modHandler.alertTone);
-  } else {
-    w.waveBannerText = `${stage.code} ${stage.name} · Wave ${waveNum}/${totalWaves} · Lv ${areaLevel}`;
+  } else if (waveNum === 1) {
+    w.waveBannerText = `${stage.code} · ${stage.name}`;
     w.waveBannerTimer = 1.8;
+  } else {
+    w.waveBannerText = null;
+    w.waveBannerTimer = 0;
   }
 
   if (modHandler && modHandler.setupWave(rt.modifierCtx, waveNum)) {

@@ -81,7 +81,7 @@ export function MasterworkSeal({ className = '' }: { className?: string }) {
     <span
       aria-label="Masterwork"
       title="Masterwork"
-      className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-gradient-to-b from-[#FDE68A] to-[#B7791F] text-[#2A1A05] text-[9px] leading-none font-bold shadow-[0_0_6px_rgba(253,230,138,0.6)] ${className}`}
+      className={`inline-flex items-center justify-center w-4 h-4 rounded-full bg-gradient-to-b from-[#FDE68A] to-[#B7791F] text-[#2A1A05] text-[11px] leading-none font-bold shadow-[0_0_6px_rgba(253,230,138,0.6)] ${className}`}
     >
       {MASTERWORK_GLYPH}
     </span>
@@ -151,10 +151,10 @@ export function DonorList({
                       <ItemRarityBadge rarity={d.rarity} size="xs" />
                       {d.locked && <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />}
                     </div>
-                    <div className="text-[10.5px] text-[#9AA5B8] truncate">{d.sub}</div>
+                    <div className="text-xs text-[#9AA5B8] truncate">{d.sub}</div>
                   </div>
                 </div>
-                <span className="text-[10.5px] font-mono-tabular text-[#9AA5B8] shrink-0">
+                <span className="text-[11px] text-[#9AA5B8] shrink-0">
                   {d.disabledReason ?? (chosen ? selectedLabel : '')}
                 </span>
               </button>
@@ -234,7 +234,7 @@ export function CalibrationChoicePanel({
                     {a.stat === masterworkStat && <MasterworkSeal />}
                     <span>{a.label}</span>
                     {heldStats.includes(a.stat) && col.key !== 'keep' && (
-                      <span className="text-[9.5px] font-mono-tabular text-sky-300/90">held</span>
+                      <span className="text-[11px] text-sky-300/90">held</span>
                     )}
                   </li>
                 ))}

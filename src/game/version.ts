@@ -105,6 +105,24 @@ export function detectBuildChannel(): TelemetryChannel {
   return 'other';
 }
 
+/**
+ * Returns true only in local development (or when explicitly opted in via
+ * `VITE_ENABLE_DEV_SANDBOX=true`) so public builds never expose act-skip and
+ * gear-granting sandbox controls to regular players.
+ */
+export function isDevSandboxEnabled(): boolean {
+  const env =
+    typeof import.meta !== 'undefined'
+      ? (import.meta as { env?: Record<string, string | boolean | undefined> }).env
+      : undefined;
+  if (env?.VITE_ENABLE_DEV_SANDBOX === 'true') return true;
+  if (env?.VITE_ENABLE_DEV_SANDBOX === 'false') return false;
+  if (env?.DEV === true) {
+    return detectBuildChannel() === 'local';
+  }
+  return false;
+}
+
 export const VERSION_TAG = `v${GAME_VERSION}`;
 export const VERSION_COMPACT = `v${GAME_VERSION} · ${BUILD_ID}`;
 export const VERSION_FULL =

@@ -90,8 +90,8 @@ export function OrdnanceCargoPanel({
           <h3 className="font-display text-sm sm:text-[15px] font-bold text-[#FAF2E2] tracking-wide drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
             Ordnance Supply Crates
           </h3>
-          <span className="text-xs font-mono-tabular text-[#C2AE8E]">
-            {cargo.length} crated
+          <span className="text-xs text-[#C2AE8E]">
+            <span className="font-mono-tabular">{cargo.length}</span> crated
           </span>
         </div>
 
@@ -205,7 +205,7 @@ export function OrdnanceCargoPanel({
                 />
 
                 {isTutorialTarget && (
-                  <span className="pointer-events-none absolute top-1 right-2 z-20 px-2 py-0.5 rounded bg-[#F5B041] text-[#140D05] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
+                  <span className="pointer-events-none absolute top-1 right-2 z-20 px-2 py-0.5 rounded bg-[#F5B041] text-[#140D05] text-[11px] font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
                     1. Click Crate
                   </span>
                 )}
@@ -221,7 +221,7 @@ export function OrdnanceCargoPanel({
                         <div className="text-[13px] sm:text-xs font-semibold leading-snug text-[#FAF2E2] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] break-words">
                           {mod.name}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-none">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] leading-none">
                           <Term id="ilvl" plain>
                             <ItemLevelBadge level={mod.itemLevel} size="xs" />
                           </Term>
@@ -236,7 +236,7 @@ export function OrdnanceCargoPanel({
                           {mod.mythicAspectId && (
                             <>
                               <span aria-hidden="true" className="text-[#78654C]">·</span>
-                              <span className="font-mono-tabular font-semibold text-emerald-300">
+                              <span className="font-semibold text-emerald-300">
                                 Unique
                               </span>
                             </>
@@ -290,7 +290,7 @@ export function OrdnanceCargoPanel({
                                 onHoverModule(null);
                                 onScrapModule(mod.id);
                               }}
-                              className="min-h-[38px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              className="min-h-[38px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                             >
                               <BrassScripIcon size={11} />
                               <span>+{getModuleSalvageValue(mod)}</span>
@@ -302,17 +302,17 @@ export function OrdnanceCargoPanel({
 
                   {/* Stenciled Stats on Crate Plank */}
                   <div className="space-y-0.5 pt-1.5 border-t border-[#D4A048]/22">
-                    <div className="text-[11px] font-mono-tabular text-[#EAE0CE] leading-snug">
+                    <div className="text-xs text-[#EAE0CE] leading-snug">
                       <GlossaryText text={formatted.coreLines.join(' · ')} />
                     </div>
                     {formatted.bonusLines.length > 0 && (
-                      <div className="text-[10.5px] font-mono-tabular text-emerald-300 leading-snug">
+                      <div className="text-xs text-emerald-300 leading-snug">
                         Bonus: {formatted.bonusLines.join(' · ')}
                       </div>
                     )}
                     {orbValidation && activeOrbMeta && (
                       <div
-                        className={`pt-0.5 text-[10.5px] font-mono-tabular font-semibold ${
+                        className={`pt-0.5 text-xs font-semibold ${
                           orbValidation.valid
                             ? activeOrbMeta.textClass
                             : 'text-[#94A3B8]'

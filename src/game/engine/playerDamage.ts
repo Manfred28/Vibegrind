@@ -96,11 +96,12 @@ export function damagePlayer(
     soundEngine.playEvade();
     spawnFloatingText(
       w,
-      p.x,
+      p.x - 16,
       p.y - 22,
       prof.silkScarfAwakened ? 'RIPOSTE EVADE!' : 'SCARF EVADE',
       '#34D399',
-      1.05
+      1.05,
+      -22
     );
     spawnExplosionParticles(w, p.x, p.y, '#34D399', 10);
     handleOnEvadeRelics(w);
@@ -120,7 +121,7 @@ export function damagePlayer(
       w.stageEvades += 1;
       p.evadeRingTimer = 0.34;
       soundEngine.playEvade();
-      spawnFloatingText(w, p.x, p.y - 20, 'EVADE', '#34D399', 0.95);
+      spawnFloatingText(w, p.x - 16, p.y - 20, 'EVADE', '#34D399', 0.95, -22);
       spawnExplosionParticles(w, p.x, p.y, '#6EE7B7', 7);
       handleOnEvadeRelics(w);
       return;
@@ -243,11 +244,12 @@ export function damagePlayer(
       w.shakeMagnitude = Math.max(w.shakeMagnitude, 4.5);
       spawnFloatingText(
         w,
-        p.x,
+        p.x + 16,
         p.y - 18,
         `-${Math.round(hit.shieldAbsorbed)} ES`,
         '#38BDF8',
-        0.95
+        0.95,
+        22
       );
       return;
     }
@@ -258,6 +260,7 @@ export function damagePlayer(
   w.stageDamageTakenHull += hullLoss;
   w.stageDamageTakenBySource[sourceLabel] =
     (w.stageDamageTakenBySource[sourceLabel] ?? 0) + hullLoss;
+  w.stageLastDamageSource = sourceLabel;
   p.hp = Math.max(0, p.hp - hullLoss);
   if (p.maxHp > 0) {
     w.stageMinHullPct = Math.min(
@@ -271,7 +274,7 @@ export function damagePlayer(
   w.shakeMagnitude = Math.min(13, 5 + hullLoss * 0.22);
   soundEngine.playPlayerHit();
   spawnExplosionParticles(w, p.x, p.y, '#FB3640', 14);
-  spawnFloatingText(w, p.x, p.y - 20, `-${hullLoss}`, '#FB7185', 1.05);
+  spawnFloatingText(w, p.x + 16, p.y - 20, `-${hullLoss}`, '#FB7185', 1.05, 22);
   clearEnemyBulletsNear(w, p.x, p.y, 85);
 
   if (p.hp <= 0) {

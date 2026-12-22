@@ -14,11 +14,11 @@ export function CaseFileDebriefNote({ caseFile }: { caseFile: CaseFileDebriefSum
   return (
     <div className="rounded-lg border border-amber-300/45 bg-[#21170B]/80 px-2.5 py-2 space-y-1.5" aria-label="Case File debrief">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#FDE68A]">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
           <Term id="case_file">Case File</Term> · {caseFile.fileTitle} · {caseFile.stepTitle}
         </span>
         {caseFile.fileCompleted && (
-          <span className="px-1.5 py-0.5 rounded bg-[#F5C563]/15 border border-[#F5C563]/60 text-[10px] font-bold uppercase tracking-wide text-[#FDE68A]">
+          <span className="px-1.5 py-0.5 rounded bg-[#F5C563]/15 border border-[#F5C563]/60 text-[11px] font-bold uppercase tracking-wide text-[#FDE68A]">
             File closed
           </span>
         )}
@@ -26,7 +26,7 @@ export function CaseFileDebriefNote({ caseFile }: { caseFile: CaseFileDebriefSum
       {caseFile.lines.map((line, i) => {
         const speaker = RADIO_SPEAKERS[line.speaker as RadioSpeakerId];
         return (
-          <p key={i} className="text-[11.5px] leading-snug text-[#E9DFCB]">
+          <p key={i} className="text-xs leading-snug text-[#E9DFCB]">
             <span className="font-semibold" style={{ color: speaker?.nameHex ?? '#FDE68A' }}>
               {speaker?.name ?? line.speaker}:
             </span>{' '}
@@ -35,14 +35,14 @@ export function CaseFileDebriefNote({ caseFile }: { caseFile: CaseFileDebriefSum
         );
       })}
       {(caseFile.scrip || caseFile.forgeNoteId) && (
-        <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
           {caseFile.scrip ? (
             <span className="inline-flex items-center gap-1 font-mono-tabular font-semibold text-[#FDE047]">
               <BrassScripIcon size={12} />+{caseFile.scrip.toLocaleString()}
             </span>
           ) : null}
           {caseFile.forgeNoteId && (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-300/60 bg-amber-500/10 font-semibold text-amber-100">
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-300/60 bg-amber-500/10 text-[11px] font-semibold text-amber-100">
               <BookOpen className="w-3 h-3" /> Buster&rsquo;s Forge Notes: {FORGE_NOTE_META[caseFile.forgeNoteId].title}
             </span>
           )}

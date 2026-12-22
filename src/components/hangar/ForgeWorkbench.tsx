@@ -829,17 +829,17 @@ export function ForgeWorkbench({
             noneLabel="No Hold (1)"
           />
           {targetMasterwork && (
-            <p className="text-[10.5px] text-sky-200/90">The Masterwork affix is held in every candidate for free.</p>
+            <p className="text-xs text-sky-200/90">The Masterwork affix is held in every candidate for free.</p>
           )}
         </div>
       );
       afterContent = (
         <>
           <div className="text-xs font-semibold text-amber-200">3 candidate settings</div>
-          <div className="text-[11px] text-[#F4EFE6] leading-snug">
+          <div className="text-xs text-[#F4EFE6] leading-snug">
             Compare them beside your current setting, then take one or keep what you have.
           </div>
-          <div className="text-[11px] text-[#9AA5B8] leading-snug">
+          <div className="text-xs text-[#9AA5B8] leading-snug">
             Spends {toolCost} Calibrator{toolCost > 1 ? 's' : ''} · Rarity, iLvl &amp; trait unchanged
           </div>
         </>

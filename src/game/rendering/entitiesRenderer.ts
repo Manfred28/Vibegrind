@@ -465,11 +465,31 @@ export function renderPlayer(
   ctx.beginPath();
   ctx.arc(0, 0, 46, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(253, 230, 138, 0.16)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 38, 0, Math.PI * 2);
-  ctx.stroke();
+  const hullFrac = p.maxHp > 0 ? p.hp / p.maxHp : 1;
+  const isLowHull = p.hp > 0 && hullFrac <= 0.35;
+  if (isLowHull) {
+    const isCritical = hullFrac <= 0.2;
+    const pulse = 0.55 + 0.45 * Math.sin(world.totalTime * (isCritical ? 11 : 6.5));
+    const ringAlpha = isCritical ? 0.55 + pulse * 0.38 : 0.38 + pulse * 0.32;
+    ctx.strokeStyle = `rgba(244, 63, 94, ${ringAlpha.toFixed(2)})`;
+    ctx.lineWidth = isCritical ? 2.2 : 1.7;
+    ctx.beginPath();
+    ctx.arc(0, 0, 40, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Subtle remaining-hull crimson arc cue on outer edge
+    ctx.strokeStyle = `rgba(253, 164, 175, ${(ringAlpha * 0.72).toFixed(2)})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 43.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.05, hullFrac));
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.16)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 38, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   const barnabySprite = atlas.units.player_barnaby;
   if (barnabySprite.ready) {
@@ -1699,15 +1719,18 @@ export function renderEnemies(
         ctx.fillRect(bx + bw * 0.33, armorY, 1, 3.8);
         ctx.fillRect(bx + bw * 0.66, armorY, 1, 3.8);
       }
-      if (
+      const stageAreaLevel =
+        world.activeBounty?.scaling.enemyLevel ??
+        world.activeStage?.areaLevel ??
+        e.level;
+      const levelDiffersFromStage = e.level !== stageAreaLevel;
+      const showEnemyLabel =
         isRival ||
         isTreasure ||
         e.isElite ||
-        e.isTier2 ||
-        e.hp < e.maxHp ||
-        hasIntactArmor ||
-        e.armorBrokenTimer > 0
-      ) {
+        levelDiffersFromStage ||
+        e.armorBrokenTimer > 0;
+      if (showEnemyLabel) {
         ctx.font = isRival
           ? '700 11px "JetBrains Mono", monospace'
           : '600 10px "JetBrains Mono", monospace';
@@ -1738,15 +1761,19 @@ export function renderEnemies(
                   : 'rgba(226, 232, 240, 0.85)';
           const tierPrefix = e.isTier2 ? 'VOID ' : '';
           const brokenSuffix = e.armorBrokenTimer > 0 ? ' · BROKEN' : '';
-          ctx.fillText(
-            isTreasure
-              ? `TREASURE Lv ${e.level}`
-              : e.isElite
-                ? `${tierPrefix}ELITE Lv ${e.level}${brokenSuffix}`
-                : `${tierPrefix}Lv ${e.level}${brokenSuffix}`,
-            e.x,
-            labelY
-          );
+          let tag = '';
+          if (isTreasure) {
+            tag = `TREASURE Lv ${e.level}`;
+          } else if (e.isElite) {
+            tag = `${tierPrefix}ELITE Lv ${e.level}${brokenSuffix}`;
+          } else if (levelDiffersFromStage) {
+            tag = `${tierPrefix}Lv ${e.level}${brokenSuffix}`;
+          } else if (e.armorBrokenTimer > 0) {
+            tag = 'BROKEN';
+          }
+          if (tag) {
+            ctx.fillText(tag, e.x, labelY);
+          }
         }
       }
     }

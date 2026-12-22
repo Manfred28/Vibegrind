@@ -85,7 +85,7 @@ export const FIRST_SEEN_SPOTLIGHT_COPY: Record<
   hangar_cargo_filters: {
     stepLabel: 'New Tabs · Cargo',
     title: 'Filter Your Cargo',
-    body: 'Switch between Shots, Modifiers, Triggers, and Multicast tabs to sort your spare modules.',
+    body: 'Use these tabs to sort your spare modules.',
     ctaLabel: 'Got it',
     maxBodyWords: 25,
   },

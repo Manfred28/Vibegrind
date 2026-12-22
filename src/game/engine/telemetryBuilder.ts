@@ -76,6 +76,8 @@ export function buildRunStats(
     damageTakenRaw: Math.round(world.stageDamageTakenRaw),
     damageTakenHull: Math.round(world.stageDamageTakenHull),
     damageTakenShield: Math.round(world.stageDamageTakenShield),
+    damageTakenBySource: { ...world.stageDamageTakenBySource },
+    killedBySource: world.stageLastDamageSource ?? undefined,
     hitsTaken: world.stageHitsTaken,
     evades: world.stageEvades,
     hullRemainingRatio:

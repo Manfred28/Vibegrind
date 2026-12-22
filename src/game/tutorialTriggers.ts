@@ -183,6 +183,20 @@ export function getNextUnseenSpotlight(
   return null;
 }
 
+export const CARGO_FILTER_SPOTLIGHT_MIN_SPARES = 4;
+
+/**
+ * Holds back the "Filter Your Cargo" spotlight until the player has several
+ * spare modules spanning at least two different types in cargo.
+ */
+export function isCargoFilterSpotlightReady(
+  cargo: readonly Pick<ModuleItem, 'kind'>[]
+): boolean {
+  if (cargo.length < CARGO_FILTER_SPOTLIGHT_MIN_SPARES) return false;
+  const cargoKinds = new Set(cargo.map((mod) => mod.kind));
+  return cargoKinds.size >= 2;
+}
+
 // ==================== READINESS PREDICATES ====================
 
 /**

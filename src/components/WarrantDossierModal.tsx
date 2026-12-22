@@ -97,10 +97,10 @@ export function WarrantDossierModal({ dossier, onStamp, onClose }: WarrantDossie
               <FactionCrest crestId={dossier.crestId} title={`${dossier.factionName} crest`} />
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.14em] text-[#DFC9A1]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#DFC9A1]">
                 <span style={{ color: dossier.accentHex }}>{dossier.factionName}</span>
                 <span aria-hidden="true" className="text-[#8E7752]">·</span>
-                <span>{dossier.stageCode}</span>
+                <span className="font-mono-tabular">{dossier.stageCode}</span>
               </div>
               <h2
                 id="warrant-dossier-title"
@@ -112,7 +112,7 @@ export function WarrantDossierModal({ dossier, onStamp, onClose }: WarrantDossie
                 <Term id="mark">Mark</Term>: {dossier.hullClass} over {dossier.stageName}
               </div>
               {dossier.caseFile && (
-                <div className="text-[11px] font-mono-tabular uppercase tracking-[0.12em] text-[#FDE68A] mt-0.5">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#FDE68A] mt-0.5">
                   <Term id="case_file">Case File</Term>: {dossier.caseFile.title} · {dossier.caseFile.stepLabel}
                 </div>
               )}
@@ -138,14 +138,14 @@ export function WarrantDossierModal({ dossier, onStamp, onClose }: WarrantDossie
           />
 
           <div className="relative z-10 space-y-3.5">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono-tabular">
-              <span className="px-1.5 py-0.5 rounded bg-[#1E1410] border border-[#7E5B2B]/70 text-[#F0DDB8]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="px-1.5 py-0.5 rounded bg-[#1E1410] border border-[#7E5B2B]/70 text-[#F0DDB8] font-medium">
                 {dossier.variantTitle}
               </span>
-              <span className="px-1.5 py-0.5 rounded bg-[#1E1410] border border-[#7E5B2B]/70 text-[#F0DDB8]">
+              <span className="px-1.5 py-0.5 rounded bg-[#1E1410] border border-[#7E5B2B]/70 text-[#F0DDB8] font-medium">
                 {dossier.mutatorName}
               </span>
-              <span className="text-[#9E9484]">
+              <span className="text-xs text-[#9E9484]">
                 Issued by {dossier.issuerName}
               </span>
             </div>
@@ -169,7 +169,7 @@ export function WarrantDossierModal({ dossier, onStamp, onClose }: WarrantDossie
                   </div>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     {!continues && (
-                      <div className="font-mono-tabular text-[11px] uppercase tracking-[0.12em]">
+                      <div className="text-[11px] uppercase tracking-[0.12em]">
                         <span className="font-bold" style={{ color: speaker.nameHex }}>
                           {speaker.name}
                         </span>
@@ -182,7 +182,7 @@ export function WarrantDossierModal({ dossier, onStamp, onClose }: WarrantDossie
             })}
 
             <div className="pt-3 border-t border-[#5B4326]/55 flex flex-wrap items-center justify-between gap-3">
-              <span className="font-mono-tabular text-[11px] text-[#9E9484]">
+              <span className="text-xs text-[#9E9484]">
                 Space / Enter to {dossier.kind === 'case_file' ? 'launch' : 'stamp'} · Esc to close
               </span>
               <div className="flex items-center gap-2 ml-auto">

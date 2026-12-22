@@ -202,7 +202,7 @@ export function DefenseCargoPanel({
                 />
 
                 {isTutorialTarget && (
-                  <span className="pointer-events-none absolute top-1 right-2 z-20 px-2 py-0.5 rounded bg-emerald-400 text-[#071318] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
+                  <span className="pointer-events-none absolute top-1 right-2 z-20 px-2 py-0.5 rounded bg-emerald-400 text-[#071318] text-[11px] font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
                     {tutorialHighlightLabel}
                   </span>
                 )}
@@ -217,21 +217,21 @@ export function DefenseCargoPanel({
                         <div className="text-[12.5px] sm:text-xs font-semibold leading-snug text-[#FAF2E2] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] break-words">
                           {cube.name}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-none">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] leading-none">
                           <ItemLevelBadge level={cube.itemLevel} size="xs" />
                           <ItemRarityBadge rarity={cube.rarity} size="xs" />
                           {isPrismConduit ? (
                             <>
                               <span aria-hidden="true" className="text-[#78654C]">·</span>
-                              <span className="font-mono-tabular font-semibold text-emerald-300">
+                              <span className="font-semibold text-emerald-300">
                                 Limit 1
                               </span>
                             </>
                           ) : !cube.synergy ? (
                             <>
                               <span aria-hidden="true" className="text-[#78654C]">·</span>
-                              <span className="font-mono-tabular text-[#C4B49C]">
-                                Plain +25%
+                              <span className="text-[#C4B49C]">
+                                Plain <span className="font-mono-tabular">+25%</span>
                               </span>
                             </>
                           ) : null}
@@ -292,7 +292,7 @@ export function DefenseCargoPanel({
                             onHoverLine(null);
                             onScrapCube(cube.id);
                           }}
-                          className="min-h-[38px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          className="min-h-[38px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <BrassScripIcon size={11} />
                           <span>+{getCubeSalvageValue(cube)}</span>
@@ -302,19 +302,19 @@ export function DefenseCargoPanel({
                   </div>
 
                   {isPrismConduit ? (
-                    <div className="mt-1.5 pt-1.5 border-t border-emerald-400/25 text-[10.5px] leading-snug text-emerald-200/95">
+                    <div className="mt-1.5 pt-1.5 border-t border-emerald-400/25 text-xs leading-snug text-emerald-200/95">
                       <span className="font-semibold text-emerald-300">
                         Wildcard All-4 Pillars
                       </span>
                       <span aria-hidden="true" className="text-[#78654B] mx-1">
                         ·
                       </span>
-                      <span className="font-mono-tabular text-[#D9F4E8]">
+                      <span className="text-[#D9F4E8]">
                         +60% Adjacent Active Synergies (0 base stats)
                       </span>
                     </div>
                   ) : cube.synergy ? (
-                    <div className="mt-1.5 pt-1.5 border-t border-[#D4A048]/22 flex items-start gap-1.5 text-[10.5px] leading-snug">
+                    <div className="mt-1.5 pt-1.5 border-t border-[#D4A048]/22 flex items-start gap-1.5 text-xs leading-snug">
                       <Star className="w-3 h-3 mt-0.5 fill-[#F5B041] text-[#F5B041] shrink-0" />
                       <div className="min-w-0 break-words">
                         <span className="text-[#F5C563] font-medium">
@@ -323,7 +323,7 @@ export function DefenseCargoPanel({
                         <span aria-hidden="true" className="text-[#78654B] mx-1">
                           →
                         </span>
-                        <span className="font-mono-tabular text-emerald-300 font-medium">
+                        <span className="text-emerald-300 font-medium">
                           {cube.synergy.bonusText}
                         </span>
                       </div>
@@ -331,7 +331,7 @@ export function DefenseCargoPanel({
                   ) : null}
 
                   {cube.affixLabel && (
-                    <div className="mt-1 text-[10px] font-mono-tabular text-emerald-300 leading-snug break-words">
+                    <div className="mt-1 text-xs text-emerald-300 leading-snug break-words">
                       {cube.affixLabel}
                     </div>
                   )}

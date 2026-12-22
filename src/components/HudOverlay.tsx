@@ -203,9 +203,9 @@ export function HudOverlay({
         <div className="flex items-start justify-between gap-2 sm:gap-3">
           {/* Top-Left Cluster: Ultra-compact translucent edge-hugging status bar */}
           <div
-            className={`bg-[#0B101B]/82 backdrop-blur-[2px] border border-[#D4A048]/30 rounded-md px-2 py-1.5 flex-1 min-w-0 max-w-[216px] sm:flex-none sm:w-[234px] transition-opacity duration-200 ${
-              hud.hudDangerTopLeft ? 'opacity-35' : 'opacity-100'
-            }`}
+            className={`bg-[#0B101B]/82 backdrop-blur-[2px] border rounded-md px-2 py-1.5 flex-1 min-w-0 max-w-[216px] sm:flex-none sm:w-[234px] transition-opacity duration-200 ${
+              hpPct <= 35 ? 'border-rose-500/75' : 'border-[#D4A048]/30'
+            } ${hud.hudDangerTopLeft && hpPct > 50 ? 'opacity-65' : 'opacity-100'}`}
           >
             {/* Line 1: Stage Code · Lv · Wave · Hostiles */}
             <div className="flex items-center justify-between gap-1.5 text-[10.5px] font-mono-tabular leading-none mb-1">

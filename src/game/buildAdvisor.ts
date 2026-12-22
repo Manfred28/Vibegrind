@@ -100,6 +100,18 @@ export function suggestBuildImprovement(
   return best;
 }
 
+export function getBuildSuggestionHeadline(suggestion: BuildSuggestion): string {
+  const hasSwap = suggestion.steps.some((step) => step.kind === 'swap');
+  const hasInstall = suggestion.steps.some((step) => step.kind === 'install');
+  if (hasSwap && !hasInstall) {
+    return 'Rearranging your modules would make this build stronger.';
+  }
+  if (hasInstall && !hasSwap) {
+    return 'A spare module would make this build stronger.';
+  }
+  return 'A few changes would make this build stronger.';
+}
+
 export function describeSuggestionStep(step: BuildSuggestionStep): string {
   const label = (mod: ModuleItem) => `${RARITY_META[mod.rarity].label} ${mod.name}`;
   if (step.kind === 'install') {

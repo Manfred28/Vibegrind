@@ -75,17 +75,17 @@ function SchematicRow({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="font-display font-bold text-sm text-[#FAF2E2]">{bp?.name ?? def.archetypeId}</span>
-            <span className={`text-[10px] font-mono-tabular uppercase ${KIND_ACCENTS[bp?.kind ?? 'projectile']}`}>
+            <span className={`text-[11px] font-semibold uppercase ${KIND_ACCENTS[bp?.kind ?? 'projectile']}`}>
               {KIND_LABELS[bp?.kind ?? 'projectile']}
             </span>
           </div>
-          <p className="text-[11px] leading-snug text-[#D6C9B4]">{bp?.summary}</p>
-          {role && <p className="text-[11px] leading-snug italic text-[#C8B99D] mt-0.5">{role.identity}</p>}
+          <p className="text-xs leading-snug text-[#D6C9B4]">{bp?.summary}</p>
+          {role && <p className="text-xs leading-snug italic text-[#C8B99D] mt-0.5">{role.identity}</p>}
         </div>
       </div>
 
       {role && (role.strongIn.length > 0 || role.weakIn.length > 0) && (
-        <div className="flex flex-wrap gap-1 text-[10px] font-mono-tabular">
+        <div className="flex flex-wrap gap-1 text-[11px]">
           {role.strongIn.map((sc) => (
             <span key={`s-${sc}`} className="px-1.5 py-0.5 rounded border border-emerald-400/45 bg-emerald-500/10 text-emerald-200">
               Strong vs {SCENARIO_DISPLAY_LABELS[sc]}
@@ -188,27 +188,27 @@ export function DraftingTable({
           <span className="font-display font-bold text-sm text-sky-100 inline-flex items-center gap-1.5">
             <ScrollText className="w-4 h-4" /> Drafting Table
           </span>
-          <span className="font-mono-tabular text-[11px] text-sky-200/85">
-            {ownedCount}/{total} on file · {brassScrip.toLocaleString()} Scrip
+          <span className="text-xs text-sky-200/85">
+            <span className="font-mono-tabular">{ownedCount}/{total}</span> on file · <span className="font-mono-tabular">{brassScrip.toLocaleString()}</span> Scrip
           </span>
           {progress.veteranPicks > 0 && (
-            <span className="font-mono-tabular text-[11px] text-amber-200">
-              {progress.veteranPicks} free pick{progress.veteranPicks === 1 ? '' : 's'}
+            <span className="text-xs text-amber-200">
+              <span className="font-mono-tabular">{progress.veteranPicks}</span> free pick{progress.veteranPicks === 1 ? '' : 's'}
             </span>
           )}
         </div>
-        <p className="mt-1 text-[11.5px] text-[#B9CBDA]">
+        <p className="mt-1 text-xs text-[#B9CBDA]">
           Endless Dark ordnance. A schematic puts its module into your drops and the Bazaar. New
           tiers open as you clear deeper. Warrants sometimes pay schematics too.
         </p>
         {next && (
-          <p className="mt-1 text-[11.5px] text-amber-100">
+          <p className="mt-1 text-xs text-amber-100">
             Next: D-{next.depth} ·{' '}
             {next.schematics.map((s) => MODULE_BLUEPRINTS[s.archetypeId]?.name ?? s.archetypeId).join(', ')}
           </p>
         )}
         {feedback && (
-          <p role="status" className={`mt-1 text-[11.5px] ${feedback.ok ? 'text-emerald-200' : 'text-rose-200'}`}>
+          <p role="status" className={`mt-1 text-xs ${feedback.ok ? 'text-emerald-200' : 'text-rose-200'}`}>
             {feedback.text}
           </p>
         )}
@@ -218,8 +218,8 @@ export function DraftingTable({
         const unlocked = isSchematicTierUnlocked(depth, clearedStageIds);
         return (
           <div key={depth}>
-            <h3 className="mb-1.5 text-[11px] font-mono-tabular uppercase tracking-wide text-[#C9A25A] inline-flex items-center gap-1.5">
-              {unlocked ? null : <Lock className="w-3 h-3" />}D-{depth} tier
+            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[#C9A25A] inline-flex items-center gap-1.5">
+              {unlocked ? null : <Lock className="w-3 h-3" />}D-<span className="font-mono-tabular">{depth}</span> tier
             </h3>
             <ul className="grid gap-2 sm:grid-cols-2">
               {getSchematicsForTier(depth).map((def) => (

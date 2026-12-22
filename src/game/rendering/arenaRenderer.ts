@@ -61,14 +61,14 @@ export function renderSkyArena(
     // Calibrated 60-30-10 darkening scrim + subtle vignette so enemy bullets and telegraphs stay razor-sharp
     const scrimTint =
       biome.style === 'cavern'
-        ? 'rgba(10, 7, 20, 0.40)'
+        ? 'rgba(10, 7, 20, 0.42)'
         : biome.style === 'volcanic'
-          ? 'rgba(13, 7, 6, 0.38)'
+          ? 'rgba(13, 7, 6, 0.44)'
           : biome.style === 'sanctum'
-            ? 'rgba(11, 5, 7, 0.38)'
+            ? 'rgba(11, 5, 7, 0.42)'
             : biome.style === 'celestial'
               ? 'rgba(8, 12, 28, 0.42)'
-              : 'rgba(9, 14, 26, 0.40)';
+              : 'rgba(9, 14, 26, 0.42)';
     ctx.fillStyle = scrimTint;
     ctx.fillRect(fillMinX, fillMinY, fillW, fillH);
 
@@ -80,8 +80,8 @@ export function renderSkyArena(
       WORLD_H * 0.5,
       fillW * 0.64
     );
-    vignette.addColorStop(0, 'rgba(6, 9, 16, 0.06)');
-    vignette.addColorStop(1, 'rgba(5, 7, 14, 0.44)');
+    vignette.addColorStop(0, 'rgba(6, 9, 16, 0.08)');
+    vignette.addColorStop(1, 'rgba(5, 7, 14, 0.46)');
     ctx.fillStyle = vignette;
     ctx.fillRect(fillMinX, fillMinY, fillW, fillH);
   }
@@ -106,14 +106,16 @@ export function renderSkyArena(
   ctx.arc(WORLD_W * 0.5, WORLD_H * 0.5, 190, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Drifting twilight clouds or cavern crystal mist
-  for (const c of world.clouds) {
-    ctx.fillStyle = c.warm
-      ? `rgba(${biome.warmCloudRgb}, ${c.alpha})`
-      : `rgba(${biome.coolCloudRgb}, ${c.alpha})`;
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
-    ctx.fill();
+  // Procedural fallback clouds only when the painted backdrop (which already includes clouds/mist) is unavailable
+  if (!bgAsset?.ready) {
+    for (const c of world.clouds) {
+      ctx.fillStyle = c.warm
+        ? `rgba(${biome.warmCloudRgb}, ${c.alpha})`
+        : `rgba(${biome.coolCloudRgb}, ${c.alpha})`;
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Subtle Cinder Caverns crystalline ceiling/wall facets along extreme edges (preserves 60% dark arena clarity)

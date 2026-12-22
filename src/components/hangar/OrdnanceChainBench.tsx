@@ -9,7 +9,11 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ActBuildEvaluation } from '../../game/balanceAnalyzer';
-import { describeSuggestionStep, type BuildSuggestion } from '../../game/buildAdvisor';
+import {
+  describeSuggestionStep,
+  getBuildSuggestionHeadline,
+  type BuildSuggestion,
+} from '../../game/buildAdvisor';
 import {
   getSlotLayout,
   getWeaponTopology,
@@ -69,14 +73,14 @@ function BuildSuggestionStrip({
               const text = describeSuggestionStep(step);
               return <div key={text}>{text}</div>;
             })}
-            <div className="font-mono-tabular text-[11px] text-emerald-300">
-              Rating {suggestion.before.toFixed(2)}× → {suggestion.after.toFixed(2)}×
+            <div className="text-xs text-emerald-300">
+              Rating <span className="font-mono-tabular">{suggestion.before.toFixed(2)}× → {suggestion.after.toFixed(2)}×</span>
             </div>
           </div>
           <button
             type="button"
             onClick={onApply}
-            className="wh-btn-brass min-h-[32px] px-3 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            className="wh-btn-brass min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             Apply
           </button>
@@ -84,12 +88,12 @@ function BuildSuggestionStrip({
       ) : (
         <>
           <span className="text-[#FDE68A] font-semibold">
-            You own gear that would make this build stronger.
+            {getBuildSuggestionHeadline(suggestion)}
           </span>
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="wh-btn-steel min-h-[32px] px-3 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            className="wh-btn-steel min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
             Suggest an improvement
           </button>
@@ -268,7 +272,7 @@ export function OrdnanceChainBench({
       ? {
           diameter: 'w-[48px] h-[48px] sm:w-[50px] sm:h-[50px]',
           iconSize: 24,
-          colClass: 'w-[74px] sm:w-[78px] lg:w-auto lg:flex-1 lg:max-w-[92px]',
+          colClass: 'w-[84px] sm:w-[88px] lg:w-auto lg:flex-1 lg:max-w-[100px]',
           connectorMt: 'mt-[21px] sm:mt-[22px]',
           connectorW: 'w-2 sm:w-2.5',
         }
@@ -276,14 +280,14 @@ export function OrdnanceChainBench({
         ? {
             diameter: 'w-[54px] h-[54px] sm:w-[56px] sm:h-[56px]',
             iconSize: 28,
-            colClass: 'w-[84px] sm:w-[90px] lg:w-auto lg:flex-1 lg:max-w-[104px]',
+            colClass: 'w-[92px] sm:w-[98px] lg:w-auto lg:flex-1 lg:max-w-[112px]',
             connectorMt: 'mt-[24px] sm:mt-[25px]',
             connectorW: 'w-2.5 sm:w-3',
           }
         : {
             diameter: 'w-[62px] h-[62px] sm:w-[66px] sm:h-[66px]',
             iconSize: 34,
-            colClass: 'w-[94px] sm:w-[106px]',
+            colClass: 'w-[102px] sm:w-[112px]',
             connectorMt: 'mt-[28px] sm:mt-[30px]',
             connectorW: 'w-3.5 sm:w-4',
           };
@@ -332,7 +336,7 @@ export function OrdnanceChainBench({
             ) : (
               <span
                 title="Weapon swapping is locked until this sortie finishes"
-                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-[#1A120E]/90 border border-amber-500/45 text-[11px] font-mono-tabular font-semibold text-amber-300 whitespace-nowrap"
+                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-[#1A120E]/90 border border-amber-500/45 text-[11px] font-semibold text-amber-300 whitespace-nowrap"
               >
                 <Lock className="w-3 h-3 shrink-0" />
                 <span>Swap Locked</span>
@@ -478,26 +482,26 @@ export function OrdnanceChainBench({
                 {voidDecay.decayedSlotCount > 0 && (
                   <span
                     title={`${voidDecay.decayedSlotCount} lagging module${voidDecay.decayedSlotCount === 1 ? '' : 's'} totaling -${voidDecay.totalDecayPct}% Void-Decay — upgrade in Forge or swap higher-iLvl drops`}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2A0E46]/95 border border-purple-400 text-[10.5px] font-mono-tabular font-bold text-purple-100 shadow-[0_0_12px_rgba(168,85,247,0.5)]"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2A0E46]/95 border border-purple-400 text-[11px] font-bold text-purple-100 shadow-[0_0_12px_rgba(168,85,247,0.5)]"
                   >
                     <AlertTriangle className="w-3 h-3 text-fuchsia-300 shrink-0" />
                     <span>
-                      Void-Decay -{voidDecay.totalDecayPct}% ({voidDecay.decayedSlotCount})
+                      Void-Decay <span className="font-mono-tabular">-{voidDecay.totalDecayPct}% ({voidDecay.decayedSlotCount})</span>
                     </span>
                   </span>
                 )}
                 {isInspectingPreview && (
-                  <span className="text-[11px] font-mono-tabular font-semibold text-[#F5C563]">
+                  <span className="text-[11px] font-semibold text-[#F5C563]">
                     Preview
                   </span>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono-tabular text-[#DFD1B8] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] mt-0.5">
-                <span>{equippedWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#DFD1B8] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] mt-0.5">
+                <span><span className="font-mono-tabular">{equippedWeapon.baseStats.damageMult.toFixed(2)}×</span> Dmg</span>
                 <span aria-hidden="true" className="text-[#8B7351]">·</span>
-                <span>{equippedWeapon.baseStats.cadenceMult.toFixed(2)}× Fire Rate</span>
+                <span><span className="font-mono-tabular">{equippedWeapon.baseStats.cadenceMult.toFixed(2)}×</span> Fire Rate</span>
                 <span aria-hidden="true" className="text-[#8B7351]">·</span>
-                <span>{equippedWeapon.baseStats.velocityMult.toFixed(2)}× Shot Spd</span>
+                <span><span className="font-mono-tabular">{equippedWeapon.baseStats.velocityMult.toFixed(2)}×</span> Shot Spd</span>
                 <span aria-hidden="true" className="text-[#8B7351]">·</span>
                 <span
                   title="Shot-weighted effective critical strike chance across all compiled projectiles in this weapon."
@@ -507,14 +511,14 @@ export function OrdnanceChainBench({
                       : 'text-[#A6977E]'
                   }
                 >
-                  {Math.round(castPlan.overallCritChance * 100)}% Crit
+                  <span className="font-mono-tabular">{Math.round(castPlan.overallCritChance * 100)}%</span> Crit
                   {castPlan.overallCritChance > 0 && castPlan.overallCritMult > 1.76
-                    ? ` (${castPlan.overallCritMult.toFixed(2)}×)`
+                    ? <span className="font-mono-tabular">{` (${castPlan.overallCritMult.toFixed(2)}×)`}</span>
                     : ''}
                 </span>
               </div>
               {equippedWeapon.specialtyName && (
-                <div className="text-[11px] text-teal-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-snug mt-0.5">
+                <div className="text-xs text-teal-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-snug mt-0.5">
                   <strong className="text-teal-300">{equippedWeapon.specialtyName}</strong>
                   {equippedWeapon.specialtySummary && (
                     <span className="text-[#D4E3EE] ml-1.5">
@@ -525,7 +529,7 @@ export function OrdnanceChainBench({
               )}
               {equippedWeapon.mythicAspectId &&
                 MYTHIC_WEAPON_ASPECTS[equippedWeapon.mythicAspectId] && (
-                  <div className="text-[11px] text-emerald-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-snug mt-0.5">
+                  <div className="text-xs text-emerald-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-snug mt-0.5">
                     <strong className="text-emerald-300">
                       Mythic · {MYTHIC_WEAPON_ASPECTS[equippedWeapon.mythicAspectId].name}
                     </strong>
@@ -535,22 +539,22 @@ export function OrdnanceChainBench({
                   </div>
                 )}
               {actEval && (
-                <div className="text-[11px] font-mono-tabular text-[#E3D8C5] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-tight mt-0.5">
+                <div className="text-xs text-[#E3D8C5] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-snug mt-0.5">
                   <Term id="build_rating">
                     {isEndlessDarkEval ? 'Depth' : `Act ${actEval.actNumber}`} rating
                   </Term>{' '}
-                  <strong className={TIER_TEXT_CLASSES[actEval.tier]}>
+                  <strong className={`font-mono-tabular ${TIER_TEXT_CLASSES[actEval.tier]}`}>
                     {actEval.tier}
                   </strong>{' '}
                   <span className="text-[#C7BA9F]">
                     · {actEval.verdictLabel}
-                    <span className="font-sans text-[#B8AA8F]">
+                    <span className="text-[#B8AA8F]">
                       {' '}({describeBuildRating(actEval, isEndlessDarkEval)})
                     </span>
                     {showExtraDetails && (
-                      <>
+                      <span className="font-mono-tabular">
                         {' '}· {actEval.singleTargetDps} DPS · ~{actEval.actBossTtkSec}s Boss
-                      </>
+                      </span>
                     )}
                   </span>
                 </div>
@@ -559,8 +563,8 @@ export function OrdnanceChainBench({
           </div>
 
           {showExtraDetails && (
-            <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#EFE5D1] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-              <span className="text-[#F5C563] font-bold">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#EFE5D1] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+              <span className="text-[#F5C563] font-mono-tabular font-bold">
                 {(
                   castPlan.blocks.length / Math.max(0.05, castPlan.totalCycleDuration)
                 ).toFixed(1)}
@@ -569,15 +573,15 @@ export function OrdnanceChainBench({
               {castPlan.blocks.length > 1 && (
                 <>
                   <span aria-hidden="true" className="text-[#8B7351]">·</span>
-                  <span>{castPlan.totalCycleDuration.toFixed(2)}s volley</span>
+                  <span><span className="font-mono-tabular">{castPlan.totalCycleDuration.toFixed(2)}s</span> volley</span>
                 </>
               )}
               <span aria-hidden="true" className="text-[#8B7351]">·</span>
-              <span>Burst ~{castPlan.estimatedBurst}</span>
+              <span>Burst <span className="font-mono-tabular">~{castPlan.estimatedBurst}</span></span>
               {castPlan.maxDepth > 0 && (
                 <>
                   <span aria-hidden="true" className="text-[#8B7351]">·</span>
-                  <span className="text-violet-300">Depth {castPlan.maxDepth}/3</span>
+                  <span className="text-violet-300">Depth <span className="font-mono-tabular">{castPlan.maxDepth}/3</span></span>
                 </>
               )}
             </div>
@@ -587,8 +591,8 @@ export function OrdnanceChainBench({
         {/* ===================================================================
             COMPACT SINGLE-ROW ROUND SOCKETS OVER THE MOUNTED GUN BARREL
            =================================================================== */}
-        <div className="relative z-10 px-3 sm:px-5 pt-3 pb-4 sm:pt-5 sm:pb-5">
-          <div className="flex items-center justify-between gap-2 mb-2 text-[10.5px] font-mono-tabular text-[#E5D2AE] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+        <div className="relative z-10 px-3 sm:px-5 pt-2.5 pb-3.5 sm:pt-4 sm:pb-5">
+          <div className="flex items-center justify-between gap-2 mb-2 text-xs text-[#E5D2AE] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
             <span className="inline-flex flex-wrap items-center gap-2">
               <Term id="cast_order">Fires left → right</Term>
               <Term id="socket_key">Reading the sockets</Term>
@@ -608,9 +612,9 @@ export function OrdnanceChainBench({
             <div data-testid="forked-frame-layout" className="space-y-2.5">
               {/* Stem Row */}
               <div className="rounded-xl bg-[#16120D]/80 border border-[#D4A048]/30 px-3 pb-2 pt-1.5">
-                <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular uppercase tracking-wider text-[#F5C563]">
-                  <span>Stem ({slotLayout.stem.length} sockets)</span>
-                  <span className="text-[#C7B391] normal-case tracking-normal">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#F5C563]">
+                  <span className="text-[11px] font-bold uppercase tracking-wider">Stem ({slotLayout.stem.length} sockets)</span>
+                  <span className="text-[#C7B391]">
                     {isSplitActive
                       ? `Split Trigger active on Socket #${(splitSocketIndex ?? 0) + 1}`
                       : `Place a Trigger in Socket #${(splitSocketIndex ?? 0) + 1} to split lanes`}
@@ -646,7 +650,7 @@ export function OrdnanceChainBench({
               {/* Visible Split Connector Bar */}
               <div
                 data-testid="forked-split-connector"
-                className={`flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-[10.5px] font-mono-tabular ${
+                className={`flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs ${
                   isSplitActive
                     ? 'bg-[#0E202A]/90 border-cyan-400/55 text-cyan-200'
                     : 'bg-[#1A1510]/85 border-[#9C8057]/45 text-[#CFC1A7]'
@@ -672,12 +676,12 @@ export function OrdnanceChainBench({
                         : 'bg-[#15120E]/80 border-[#D4A048]/25'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular uppercase tracking-wider">
-                      <span className={isSplitActive ? 'text-cyan-300 font-bold' : 'text-[#D8C7A8]'}>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className={`text-[11px] uppercase tracking-wider ${isSplitActive ? 'text-cyan-300 font-bold' : 'text-[#D8C7A8] font-semibold'}`}>
                         Lane {laneIdx + 1}
                       </span>
-                      <span className="text-[#9E8F78] normal-case tracking-normal">
-                        {laneSlots.length} {laneSlots.length === 1 ? 'socket' : 'sockets'}
+                      <span className="text-[#A8977D]">
+                        <span className="font-mono-tabular">{laneSlots.length}</span> {laneSlots.length === 1 ? 'socket' : 'sockets'}
                       </span>
                     </div>
                     <SlotRow
@@ -819,9 +823,9 @@ export function OrdnanceChainBench({
             {chainReadout.issues.map((issue, i) => (
               <div
                 key={i}
-                className="flex items-start gap-1.5 text-[11px] text-amber-300/95 leading-snug"
+                className="flex items-start gap-1.5 text-xs text-amber-300/95 leading-snug"
               >
-                <AlertTriangle className="w-3 h-3 shrink-0 mt-[2px]" />
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-[2px]" />
                 <span>{issue}</span>
               </div>
             ))}
@@ -829,7 +833,7 @@ export function OrdnanceChainBench({
             {explainOpen && actEval && (
               <div
                 id="hangar-explain-build"
-                className="mt-1 px-3 py-2 rounded-lg bg-[#16120D]/95 border border-[#D4A048]/45 text-[11.5px] leading-snug text-[#E8DDC8] space-y-1"
+                className="mt-1 px-3 py-2 rounded-lg bg-[#16120D]/95 border border-[#D4A048]/45 text-xs leading-snug text-[#E8DDC8] space-y-1"
               >
                 <p>
                   <strong className="text-[#F5C563]">Rating:</strong>{' '}
@@ -866,7 +870,7 @@ export function OrdnanceChainBench({
                   {castPlan.summaryLines.map((line, i) => (
                     <div
                       key={`s-${i}`}
-                      className="text-[11px] font-mono-tabular text-[#CFC3AD] leading-snug"
+                      className="text-xs text-[#CFC3AD] leading-snug"
                     >
                       {line}
                     </div>
@@ -874,7 +878,7 @@ export function OrdnanceChainBench({
                   {castPlan.warnings.map((w, i) => (
                     <div
                       key={`w-${i}`}
-                      className="text-[10.5px] font-mono-tabular text-amber-300/80"
+                      className="text-xs text-amber-300/85"
                     >
                       {w}
                     </div>
@@ -888,14 +892,14 @@ export function OrdnanceChainBench({
           {!inspectorOpened ? (
             <div
               data-testid="ordnance-module-inspector"
-              className="text-[11px] text-[#9F907A] italic"
+              className="text-xs text-[#B3A48D] italic"
             >
               Tip: hover or tap a socket or crate to see what it does.
             </div>
           ) : (
           <div
             data-testid="ordnance-module-inspector"
-            className={`h-[104px] sm:h-[96px] overflow-y-auto hangar-scroll rounded-lg border px-3 py-2 transition-colors flex flex-col ${
+            className={`h-[114px] sm:h-[106px] overflow-y-auto hangar-scroll rounded-lg border px-3 py-2 transition-colors flex flex-col ${
               inspectedModule
                 ? 'bg-[#16120D]/95 border-[#D4A048]/55 shadow-[inset_0_1px_0_rgba(245,197,99,0.16)]'
                 : 'bg-[#100D0A]/70 border-[#D4A048]/20'
@@ -922,6 +926,19 @@ export function OrdnanceChainBench({
                   inspectedSlotIndex !== null
                     ? castPlan.slotLane?.[inspectedSlotIndex]
                     : undefined;
+                const inspectedDepth =
+                  inspectedSlotIndex !== null
+                    ? (castPlan.slotDepths[inspectedSlotIndex] ?? 0)
+                    : 0;
+                const isInspectedSplitTrigger =
+                  isSplitActive &&
+                  inspectedSlotIndex !== null &&
+                  splitSocketIndex === inspectedSlotIndex &&
+                  !inspectedUnused;
+                const isInspectedSharedStem =
+                  inspectedSlotIndex !== null &&
+                  sharedModSlotSet.has(inspectedSlotIndex) &&
+                  !inspectedUnused;
                 const inspectedCompiledNode =
                   inspectedSlotIndex !== null && inspectedModule.kind === 'projectile'
                     ? castPlan.slotCompiledNodes?.[inspectedSlotIndex]
@@ -940,32 +957,47 @@ export function OrdnanceChainBench({
                         <ItemRarityBadge rarity={inspectedModule.rarity} size="xs" />
                       </Term>
                       {inspectedSlotIndex !== null && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#231B11] border border-[#D4A048]/45 text-[10px] font-mono-tabular font-semibold text-[#F5C563]">
-                          Socket #{inspectedSlotIndex + 1}
+                        <span className="px-1.5 py-0.5 rounded bg-[#231B11] border border-[#D4A048]/45 text-[11px] font-semibold text-[#F5C563]">
+                          Socket <span className="font-mono-tabular">#{inspectedSlotIndex + 1}</span>
                           {typeof inspectedLane === 'number' ? ` · Lane ${inspectedLane + 1}` : ''}
                           {isInspectedLocked ? ' · Riveted' : ''}
                         </span>
                       )}
+                      {isInspectedSplitTrigger && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#14252E] border border-cyan-400/75 text-[11px] font-semibold text-cyan-200">
+                          Split Trigger
+                        </span>
+                      )}
+                      {isInspectedSharedStem && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#14252E] border border-cyan-400/60 text-[11px] font-semibold text-cyan-200">
+                          All lanes <span className="font-mono-tabular">{sharedModEfficiencyPct}%</span>
+                        </span>
+                      )}
+                      {inspectedDepth > 0 && !inspectedUnused && !isInspectedSharedStem && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#22152E] border border-violet-400/70 text-[11px] font-semibold text-violet-200">
+                          Trigger <span className="font-mono-tabular">{inspectedDepth}</span>
+                        </span>
+                      )}
                       {inspectedSat && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#2C1B0B] border border-amber-400/60 text-[10px] font-mono-tabular font-semibold text-amber-200">
-                          Overload #{inspectedSat.ordinal} · {Math.round(inspectedSat.effectivenessMult * 100)}% power
+                        <span className="px-1.5 py-0.5 rounded bg-[#2C1B0B] border border-amber-400/60 text-[11px] font-semibold text-amber-200">
+                          Overload <span className="font-mono-tabular">#{inspectedSat.ordinal} · {Math.round(inspectedSat.effectivenessMult * 100)}%</span> power
                         </span>
                       )}
                       <Term id={inspectedModule.kind}>
-                        <span className={`text-[11px] font-semibold ${KIND_ACCENTS[inspectedModule.kind]}`}>
+                        <span className={`text-xs font-semibold ${KIND_ACCENTS[inspectedModule.kind]}`}>
                           {KIND_LABELS[inspectedModule.kind]}
                         </span>
                       </Term>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-snug">
-                      <span className="font-mono-tabular font-semibold text-[#F1E8D6]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-snug">
+                      <span className="font-semibold text-[#F1E8D6]">
                         <GlossaryText text={fmt.coreLines.join(' · ')} />
                       </span>
                       {fmt.bonusLines.length > 0 && (
                         <>
                           <span aria-hidden="true" className="text-[#6B5A42]">·</span>
-                          <span className="font-mono-tabular text-emerald-300 font-medium">
+                          <span className="text-emerald-300 font-medium">
                             Bonus: {fmt.bonusLines.join(' · ')}
                           </span>
                         </>
@@ -977,13 +1009,16 @@ export function OrdnanceChainBench({
                     </div>
 
                     {inspectedCompiledNode && !inspectedUnused && (
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-mono-tabular leading-snug text-[#E5D7BE]">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-snug text-[#E5D7BE]">
                         <span className="text-[#C7B391] font-semibold">Compiled:</span>
                         <span>
-                          {inspectedCompiledNode.count > 1
-                            ? `${inspectedCompiledNode.count}× `
-                            : ''}
-                          {inspectedCompiledNode.damage} dmg
+                          <span className="font-mono-tabular">
+                            {inspectedCompiledNode.count > 1
+                              ? `${inspectedCompiledNode.count}× `
+                              : ''}
+                            {inspectedCompiledNode.damage}
+                          </span>{' '}
+                          dmg
                         </span>
                         <span aria-hidden="true" className="text-[#6B5A42]">·</span>
                         <span
@@ -993,9 +1028,9 @@ export function OrdnanceChainBench({
                               : 'text-[#A6977E]'
                           }
                         >
-                          {Math.round(inspectedCompiledNode.critChance * 100)}% Crit
+                          <span className="font-mono-tabular">{Math.round(inspectedCompiledNode.critChance * 100)}%</span> Crit
                           {inspectedCompiledNode.critChance > 0
-                            ? ` (${inspectedCompiledNode.critMult.toFixed(2)}×)`
+                            ? <span className="font-mono-tabular">{` (${inspectedCompiledNode.critMult.toFixed(2)}×)`}</span>
                             : ''}
                         </span>
                         {inspectedCompiledNode.depth > 0 && (
@@ -1003,9 +1038,9 @@ export function OrdnanceChainBench({
                             <span aria-hidden="true" className="text-[#6B5A42]">·</span>
                             <Term id="trigger_depth">
                               <span className="text-violet-300">
-                                Launched by Trigger {inspectedCompiledNode.depth}
+                                Launched by Trigger <span className="font-mono-tabular">{inspectedCompiledNode.depth}</span>
                                 {showExtraDetails
-                                  ? ` (${inspectedCompiledNode.chainDamageMult.toFixed(2)}×)`
+                                  ? <span className="font-mono-tabular">{` (${inspectedCompiledNode.chainDamageMult.toFixed(2)}×)`}</span>
                                   : ''}
                               </span>
                             </Term>
@@ -1014,7 +1049,7 @@ export function OrdnanceChainBench({
                                 className="text-amber-300"
                                 title="This payload's combined boosts are past the Overload limit. Boosts beyond that still help, but less."
                               >
-                                Overloaded: {Math.round((inspectedCompiledNode.overloadMult ?? 1) * 100)}% Dmg
+                                Overloaded: <span className="font-mono-tabular">{Math.round((inspectedCompiledNode.overloadMult ?? 1) * 100)}%</span> Dmg
                               </span>
                             )}
                           </>
@@ -1024,7 +1059,7 @@ export function OrdnanceChainBench({
 
                     {(inspectedUnused || inspectedLag || inspectedSat) && (
                       <div
-                        className={`text-[10.5px] font-mono-tabular leading-snug ${
+                        className={`text-xs leading-snug ${
                           inspectedLag && !inspectedUnused
                             ? 'text-purple-300 font-semibold'
                             : 'text-amber-300'
@@ -1043,7 +1078,7 @@ export function OrdnanceChainBench({
                 );
               })()
             ) : (
-              <div className="my-auto text-[11px] text-[#B3A48D]">
+              <div className="my-auto text-xs text-[#B3A48D]">
                 Hover or tap any barrel socket or supply crate below to inspect its details.
               </div>
             )}

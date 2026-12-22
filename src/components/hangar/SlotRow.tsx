@@ -11,7 +11,6 @@ import {
   RARITY_META,
   WeaponItem,
 } from '../../game/types';
-import { ItemRarityBadge } from '../ItemRarityBadge';
 import { MODULE_KIND_RING_STYLES } from './hangarAssets';
 import {
   DragOrdnancePayload,
@@ -73,9 +72,6 @@ export function SlotRow({
   onUnequipSlot,
   onClearSelection,
   onHoverModule,
-  sharedModSlotSet,
-  sharedModEfficiencyPct,
-  splitTriggerSlotIndex = null,
   className,
 }: SlotRowProps) {
   const isSlotOrbActive =
@@ -118,10 +114,6 @@ export function SlotRow({
         const formatted = slottedMod
           ? formatModuleStatLines(slottedMod)
           : null;
-        const compiledSlotNode =
-          slottedMod?.kind === 'projectile'
-            ? castPlan.slotCompiledNodes?.[idx]
-            : undefined;
         const orbValidation =
           isSlotOrbActive && activeOrbId
             ? isLocked
@@ -253,11 +245,11 @@ export function SlotRow({
               >
                 {/* Tutorial Callout OR Selected State Pill */}
                 {isTutorialTarget && !isSlotOrbActive ? (
-                  <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded bg-[#F5B041] text-[#140D05] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
+                  <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded bg-[#F5B041] text-[#140D05] text-[11px] font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
                     2. Click Socket
                   </span>
                 ) : isSelected && !isSlotOrbActive ? (
-                  <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded bg-[#FDE047] text-[#140D05] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
+                  <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded bg-[#FDE047] text-[#140D05] text-[11px] font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
                     Selected
                   </span>
                 ) : null}
@@ -298,7 +290,7 @@ export function SlotRow({
 
                 {/* Slot Index Stamp (Top-Left of Circle) */}
                 <span
-                  className={`pointer-events-none absolute -top-1.5 -left-1 z-10 min-w-[18px] h-[17px] px-1 rounded-full border text-[8.5px] font-mono-tabular font-bold flex items-center justify-center shadow ${
+                  className={`pointer-events-none absolute -top-2 -left-1.5 z-10 min-w-[20px] h-[19px] px-1 rounded-full border text-[11px] font-mono-tabular font-bold flex items-center justify-center shadow ${
                     depth > 0 && slottedMod && !isUnused
                       ? 'bg-[#22152E] border-violet-400/80 text-violet-200'
                       : isLocked
@@ -362,7 +354,7 @@ export function SlotRow({
                 {/* Compact Rim iLvl / Saturation Stamp */}
                 {slottedMod && (
                   <span
-                    className={`pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-10 px-1.5 rounded text-[8.5px] font-mono-tabular font-bold leading-tight whitespace-nowrap shadow ${
+                    className={`pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 z-10 px-1.5 py-[1px] rounded text-[11px] font-mono-tabular font-bold leading-none whitespace-nowrap shadow ${
                       calLag
                         ? 'bg-[#2B0F47] text-purple-100 border border-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.65)]'
                         : satInfo
@@ -386,62 +378,20 @@ export function SlotRow({
                 )}
               </div>
 
-              {/* CLEAN FLOATING LABEL (CLICKABLE WITH SOCKET) DIRECTLY BENEATH EACH SOCKET */}
-              <div className="mt-2.5 w-full px-0.5 text-center">
+              {/* CLEAN FLOATING LABEL (NAME + ONE KEY STAT ONLY; FULL DETAILS IN INSPECTOR) */}
+              <div className="mt-3 w-full px-0.5 text-center">
                 {slottedMod ? (
                   <>
                     <div
-                      className={`${
-                        totalSlotCount >= 9 ? 'text-[9.5px]' : 'text-[10px]'
-                      } font-semibold leading-[1.15] line-clamp-2 break-words drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
+                      className={`text-xs font-semibold leading-tight line-clamp-2 break-words drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
                         kindStyle ? kindStyle.badgeTextClass : 'text-[#F5EFE2]'
                       }`}
                       title={slottedMod.name}
                     >
                       {slottedMod.name}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1">
-                      <ItemRarityBadge
-                        rarity={slottedMod.rarity}
-                        size="2xs"
-                        variant="short"
-                      />
-                      {splitTriggerSlotIndex === idx && !isUnused && (
-                        <span
-                          title="Split Trigger: launches every lane simultaneously."
-                          className="inline-flex items-center px-1 py-[1px] rounded bg-[#14252E] border border-cyan-400/80 text-[7.5px] font-mono-tabular font-bold uppercase tracking-wider text-cyan-200 shadow-sm whitespace-nowrap"
-                        >
-                          Split
-                        </span>
-                      )}
-                      {depth > 0 && !isUnused && !(sharedModSlotSet?.has(idx)) && (
-                        <span
-                          title={`Part of what Trigger ${depth} launches, not the gun's direct fire (chains stop at 3).`}
-                          className="inline-flex items-center px-1 py-[1px] rounded bg-[#22152E] border border-violet-400/75 text-[7.5px] font-mono-tabular font-bold uppercase tracking-wider text-violet-200 shadow-sm whitespace-nowrap"
-                        >
-                          Trigger {depth}
-                        </span>
-                      )}
-                      {isLocked && (
-                        <span
-                          title="Riveted Innate Module"
-                          className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#2F200C] border border-[#F5B041]/85 text-[7.5px] font-mono-tabular font-bold uppercase tracking-wider text-[#FDE047] shadow-sm"
-                        >
-                          <Lock className="w-2 h-2 shrink-0" />
-                          Riveted
-                        </span>
-                      )}
-                    </div>
-                    {sharedModSlotSet?.has(idx) && !isUnused && (
-                      <div
-                        className="text-[8.5px] font-mono-tabular leading-tight truncate mt-0.5 text-cyan-200 font-semibold drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)]"
-                        title={`Shared stem modifier: feeds every lane at ${sharedModEfficiencyPct ?? 85}% effectiveness.`}
-                      >
-                        all lanes {sharedModEfficiencyPct ?? 85}%
-                      </div>
-                    )}
                     <div
-                      className={`text-[9px] font-mono-tabular leading-tight truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
+                      className={`text-[11px] leading-snug truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
                         isValidTapTarget
                           ? 'text-[#FDE047] font-semibold'
                           : isUnused
@@ -456,27 +406,13 @@ export function SlotRow({
                     >
                       {isValidTapTarget ? 'Swap' : shortStatLine}
                     </div>
-                    {compiledSlotNode &&
-                      compiledSlotNode.critChance > 0 &&
-                      !isUnused &&
-                      !isValidTapTarget && (
-                        <div
-                          className="text-[8.5px] font-mono-tabular leading-tight truncate text-[#FDE047] drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)]"
-                          title={`Compiled Crit: ${Math.round(compiledSlotNode.critChance * 100)}% (${compiledSlotNode.critMult.toFixed(2)}×)`}
-                        >
-                          {Math.round(compiledSlotNode.critChance * 100)}% Crit
-                          {compiledSlotNode.critMult > 1.76
-                            ? ` · ${compiledSlotNode.critMult.toFixed(1)}×`
-                            : ''}
-                        </div>
-                      )}
                   </>
                 ) : (
                   <div
-                    className={`text-[9.5px] font-mono-tabular drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+                    className={`text-xs drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
                       isValidTapTarget
                         ? 'text-[#FDE047] font-semibold'
-                        : 'text-[#9A876B]'
+                        : 'text-[#A69375]'
                     }`}
                   >
                     {isValidTapTarget

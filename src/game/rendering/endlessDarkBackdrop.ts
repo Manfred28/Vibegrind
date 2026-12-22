@@ -671,16 +671,16 @@ export function renderEndlessDarkArenaBackdrop(
 
   // 2b. 10-Band Deeper-Darkish Scrim (progressively darker every 5 stages; keeps bullets razor-sharp!)
   const scrimByBand: Record<EndlessBand, string> = {
-    1: 'rgba(8, 12, 26, 0.28)',
-    2: 'rgba(8, 11, 24, 0.32)',
-    3: 'rgba(9, 8, 22, 0.38)',
-    4: 'rgba(8, 7, 20, 0.42)',
-    5: 'rgba(4, 10, 16, 0.44)',
-    6: 'rgba(3, 8, 14, 0.47)',
-    7: 'rgba(8, 4, 17, 0.48)',
-    8: 'rgba(6, 3, 14, 0.50)',
-    9: 'rgba(3, 3, 8, 0.46)',
-    10: 'rgba(2, 2, 6, 0.50)',
+    1: 'rgba(8, 12, 26, 0.34)',
+    2: 'rgba(8, 11, 24, 0.38)',
+    3: 'rgba(9, 8, 22, 0.44)',
+    4: 'rgba(8, 7, 20, 0.48)',
+    5: 'rgba(4, 10, 16, 0.46)',
+    6: 'rgba(3, 8, 14, 0.49)',
+    7: 'rgba(8, 4, 17, 0.50)',
+    8: 'rgba(6, 3, 14, 0.52)',
+    9: 'rgba(3, 3, 8, 0.48)',
+    10: 'rgba(2, 2, 6, 0.52)',
   };
   ctx.fillStyle = scrimByBand[band];
   ctx.fillRect(fillMinX, fillMinY, fillW, fillH);

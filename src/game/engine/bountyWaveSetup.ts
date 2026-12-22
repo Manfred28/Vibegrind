@@ -88,7 +88,6 @@ export function setupBountyWave(
   waveNum: number
 ): void {
   const w = rt.world;
-  const totalWaves = w.totalStageWaves;
   const areaLevel = bounty.scaling.enemyLevel;
   const ab = w.arenaBounds;
   const centerX = (ab.minX + ab.maxX) * 0.5;
@@ -97,8 +96,11 @@ export function setupBountyWave(
   const mut = BOUNTY_MUTATORS[bounty.contract.mutatorId];
   const secMut = bounty.secondaryMutatorId ? BOUNTY_MUTATORS[bounty.secondaryMutatorId] : null;
   const variantPrefix = BOUNTY_VARIANT_LABELS[bounty.contract.variant];
-  w.waveBannerText = `${variantPrefix.badge.toUpperCase()} · Wave ${waveNum}/${totalWaves} · ${mut.name}${secMut ? ` + ${secMut.name}` : ''} (Lv ${areaLevel})`;
-  w.waveBannerTimer = waveNum === 1 ? 3.2 : 2.1;
+  w.waveBannerText =
+    waveNum === 1
+      ? `${variantPrefix.badge.toUpperCase()} · ${mut.name}${secMut ? ` + ${secMut.name}` : ''} (Lv ${areaLevel})`
+      : null;
+  w.waveBannerTimer = waveNum === 1 ? 3.2 : 0;
   if (waveNum === 1) {
     soundEngine.playWarrantStamp();
   }

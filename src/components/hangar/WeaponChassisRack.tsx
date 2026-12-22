@@ -62,18 +62,18 @@ export function WeaponChassisRack({
           <h3 className="font-display text-sm sm:text-[15px] font-bold text-[#FAF2E2] tracking-wide drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
             Armory Weapon Shelf
           </h3>
-          <span className="text-xs font-mono-tabular text-[#C2AE8E]">
-            {weapons.length} {weapons.length === 1 ? 'frame' : 'frames'}
+          <span className="text-xs text-[#C2AE8E]">
+            <span className="font-mono-tabular">{weapons.length}</span> {weapons.length === 1 ? 'frame' : 'frames'}
           </span>
           {weapons.length > 1 && !isSocketTargeting && (
-            <span className="hidden sm:inline text-[11px] text-[#9E8E75]">
+            <span className="hidden sm:inline text-xs text-[#A8977D]">
               · Click a chassis to inspect slots before bolting it on
             </span>
           )}
         </div>
         {/* Weapon multipliers live once, in the bench detail header below (no duplicate strip here). */}
         {inspectedWeapon && (
-          <div className="text-xs font-mono-tabular text-[#F5C563] font-semibold">
+          <div className="text-xs text-[#F5C563] font-semibold">
             Inspecting: {inspectedWeapon.name}
           </div>
         )}
@@ -216,7 +216,7 @@ export function WeaponChassisRack({
                         <div className="font-display font-bold text-[13.5px] leading-snug text-[#FAF2E2] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] truncate">
                           {wpn.name}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-none">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] leading-none">
                           <Term id="ilvl" plain className="pointer-events-auto z-30">
                             <ItemLevelBadge level={wpn.itemLevel} size="xs" />
                           </Term>
@@ -224,7 +224,7 @@ export function WeaponChassisRack({
                             <ItemRarityBadge rarity={wpn.rarity} size="xs" />
                           </Term>
                           {isInspected && !isSocketTargeting && (
-                            <span className="inline-flex items-center gap-0.5 font-mono-tabular font-semibold text-[#F5C563]">
+                            <span className="inline-flex items-center gap-0.5 font-semibold text-[#F5C563]">
                               <Eye className="w-3 h-3" />
                               <span>Inspect</span>
                             </span>
@@ -235,7 +235,7 @@ export function WeaponChassisRack({
 
                     <div className="pointer-events-auto relative z-30 flex items-center gap-1 shrink-0">
                       {isEquipped && !isSocketTargeting && (
-                        <span className="text-[10.5px] font-mono-tabular font-bold uppercase tracking-wide text-[#FDE047] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-[#FDE047] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
                           Mounted
                         </span>
                       )}
@@ -243,7 +243,7 @@ export function WeaponChassisRack({
                         <button
                           type="button"
                           onClick={() => onEquipWeapon(wpn.id)}
-                          className="wh-btn-brass min-h-[38px] sm:min-h-[30px] px-3 sm:px-2.5 py-1 sm:py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                          className="wh-btn-brass min-h-[38px] sm:min-h-[30px] px-3 sm:px-2.5 py-1 sm:py-0.5 rounded-md text-xs font-bold cursor-pointer whitespace-nowrap"
                         >
                           Equip
                         </button>
@@ -251,7 +251,7 @@ export function WeaponChassisRack({
                       {readOnly && !isEquipped && !isSocketTargeting && (
                         <span
                           title="Weapon setup is locked during this sortie — cannot swap weapons"
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1A130D]/90 border border-amber-500/40 text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-amber-300/90 whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1A130D]/90 border border-amber-500/40 text-[11px] font-semibold uppercase tracking-wide text-amber-300/90 whitespace-nowrap"
                         >
                           <Lock className="w-2.5 h-2.5 shrink-0" />
                           <span>Locked</span>
@@ -291,7 +291,7 @@ export function WeaponChassisRack({
                           aria-label={`Salvage ${wpn.name} for ${getWeaponSalvageValue(wpn)} Brass Scrip`}
                           title={`Salvage for +${getWeaponSalvageValue(wpn)} Brass Scrip`}
                           onClick={() => onScrapWeapon?.(wpn.id)}
-                          className="min-h-[38px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          className="min-h-[38px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <BrassScripIcon size={11} />
                           <span>+{getWeaponSalvageValue(wpn)}</span>
@@ -300,18 +300,18 @@ export function WeaponChassisRack({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono-tabular text-[#DFD3BD] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-[#DFD3BD] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
                     <span>{socketSummaryLabel}</span>
                     {wpn.id !== headerWeapon.id && (
                       <span className="text-[#E5D2AE]">
-                        {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
-                        {wpn.baseStats.cadenceMult.toFixed(2)}× Rate
+                        <span className="font-mono-tabular">{wpn.baseStats.damageMult.toFixed(2)}×</span> Dmg ·{' '}
+                        <span className="font-mono-tabular">{wpn.baseStats.cadenceMult.toFixed(2)}×</span> Rate
                       </span>
                     )}
                   </div>
 
                   {wpn.specialtyName && (
-                    <div className="pt-1 border-t border-teal-400/25 text-[10.5px] leading-snug">
+                    <div className="pt-1 border-t border-teal-400/25 text-xs leading-snug">
                       <span className="font-semibold text-teal-300">
                         {wpn.specialtyName}
                       </span>
@@ -324,7 +324,7 @@ export function WeaponChassisRack({
                   )}
 
                   {wpn.masterwork && wpn.masterworkStat && (
-                    <div className="pt-1 border-t border-amber-300/35 text-[10.5px] leading-snug inline-flex items-center gap-1.5 w-full">
+                    <div className="pt-1 border-t border-amber-300/35 text-xs leading-snug inline-flex items-center gap-1.5 w-full">
                       <MasterworkSeal />
                       <span className="font-semibold text-amber-200">Masterwork</span>
                       <span className="text-[#F3E6C8]">
@@ -334,7 +334,7 @@ export function WeaponChassisRack({
                   )}
 
                   {wpn.mythicAspectId && MYTHIC_WEAPON_ASPECTS[wpn.mythicAspectId] && (
-                    <div className="pt-1 border-t border-emerald-400/35 text-[10.5px] leading-snug">
+                    <div className="pt-1 border-t border-emerald-400/35 text-xs leading-snug">
                       <span className="font-semibold text-emerald-300">
                         Mythic · {MYTHIC_WEAPON_ASPECTS[wpn.mythicAspectId].name}
                       </span>
@@ -345,10 +345,10 @@ export function WeaponChassisRack({
                   )}
 
                   {lockedCount > 0 && (
-                    <div className="mt-1 px-2 py-1 rounded-md bg-[#26190B]/90 border border-[#E5B45D]/55 flex flex-wrap items-center gap-1.5 text-[10px] leading-tight">
-                      <span className="inline-flex items-center gap-1 font-mono-tabular font-bold uppercase tracking-wide text-[#FDE047] shrink-0">
+                    <div className="mt-1 px-2 py-1 rounded-md bg-[#26190B]/90 border border-[#E5B45D]/55 flex flex-wrap items-center gap-1.5 text-[11px] leading-tight">
+                      <span className="inline-flex items-center gap-1 font-bold uppercase tracking-wide text-[#FDE047] shrink-0">
                         <Lock className="w-3 h-3 text-[#F5B041]" />
-                        <span>Riveted ({lockedCount}):</span>
+                        <span>Riveted (<span className="font-mono-tabular">{lockedCount}</span>):</span>
                       </span>
                       {lockedEntries.map(([slotIdx, mod]) => (
                         <span
@@ -371,7 +371,7 @@ export function WeaponChassisRack({
 
                   {orbValidation && (
                     <div
-                      className={`pt-1 border-t border-white/10 text-[10.5px] font-mono-tabular font-semibold ${
+                      className={`pt-1 border-t border-white/10 text-xs font-semibold ${
                         orbValidation.valid ? 'text-purple-200' : 'text-[#94A3B8]'
                       }`}
                     >

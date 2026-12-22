@@ -156,6 +156,7 @@ export function startStage(
   w.stageDamageTakenHull = 0;
   w.stageDamageTakenShield = 0;
   w.stageDamageTakenBySource = {};
+  w.stageLastDamageSource = null;
   w.stageHitsTaken = 0;
   w.stageEvades = 0;
   w.stageMinHullPct = 100;

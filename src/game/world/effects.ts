@@ -78,7 +78,8 @@ export function spawnFloatingText(
   y: number,
   text: string,
   color: string,
-  scale = 1
+  scale = 1,
+  vx = 0
 ): void {
   for (let i = 0; i < FLOATING_TEXT_CAP; i += 1) {
     const ft = world.floatingTexts[i];
@@ -86,6 +87,7 @@ export function spawnFloatingText(
       ft.active = true;
       ft.x = Math.max(90, Math.min(WORLD_W - 90, x));
       ft.y = Math.max(40, Math.min(WORLD_H - 40, y));
+      ft.vx = vx;
       ft.vy = -34;
       ft.text = text;
       ft.color = color;
@@ -230,6 +232,7 @@ export function updateFloatingTexts(world: EngineWorldState, dt: number): void {
       ft.active = false;
       continue;
     }
+    ft.x += ft.vx * dt;
     ft.y += ft.vy * dt;
   }
 }

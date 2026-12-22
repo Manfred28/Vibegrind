@@ -1349,26 +1349,44 @@ export default function App() {
       {/* Standard / Endless Dark / Bounty Defeat Screen */}
       {run.phase === 'GAME_OVER' &&
         !run.endStats.mawOutcome &&
-        !run.endStats.lightOutcome && (
-          <EndModal
-            mode="defeat"
-            stage={run.activeStage}
-            stats={run.endStats}
-            onResume={run.openCampaignMap}
-            onReturnMap={run.openCampaignMap}
-            onReturnTitle={run.returnTitle}
-            onRetryStage={
-              run.endStats.bountyOutcome &&
-              !run.endStats.bountyOutcome.contractPreserved
-                ? undefined
-                : () => run.launchStage(run.activeStage)
+        !run.endStats.lightOutcome && (() => {
+          let emptyWeaponSlots = 0;
+          for (let i = 0; i < loadout.equippedWeapon.totalSlots; i += 1) {
+            if (!loadout.equippedWeapon.lockedSlots[i] && !loadout.openSlots[i]) {
+              emptyWeaponSlots += 1;
             }
-            onOpenHangarFromDebrief={() => {
-              run.openCampaignMap();
-              run.openHangarFromMap();
-            }}
-          />
-        )}
+          }
+          const equippedCubeCount = loadout.defenseGrid.cells.filter(Boolean).length;
+          return (
+            <EndModal
+              mode="defeat"
+              stage={run.activeStage}
+              stats={run.endStats}
+              defeatLoadout={{
+                weaponItemLevel: loadout.equippedWeapon.itemLevel,
+                maxHp: loadout.defenseProfile.maxHull,
+                maxShield: loadout.defenseProfile.maxShield,
+                armor: loadout.defenseProfile.armor,
+                evasion: loadout.defenseProfile.evasion,
+                equippedCubeCount,
+                emptyWeaponSlots,
+              }}
+              onResume={run.openCampaignMap}
+              onReturnMap={run.openCampaignMap}
+              onReturnTitle={run.returnTitle}
+              onRetryStage={
+                run.endStats.bountyOutcome &&
+                !run.endStats.bountyOutcome.contractPreserved
+                  ? undefined
+                  : () => run.launchStage(run.activeStage)
+              }
+              onOpenHangarFromDebrief={() => {
+                run.openCampaignMap();
+                run.openHangarFromMap();
+              }}
+            />
+          );
+        })()}
 
       {/* Keep ongoing Cockpit Radio Chatter visible & finishing cleanly when returning to Map after Boss Clear */}
       {run.phase === 'CAMPAIGN_MAP' && run.activeChatter && (

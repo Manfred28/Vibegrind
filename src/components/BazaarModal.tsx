@@ -275,8 +275,8 @@ export function BazaarModal({
             {/* Bottom Header Overlay: Title + Live Purse + Restock & Quick Salvage Controls */}
             <div className="relative z-10 px-3.5 sm:px-6 pb-3 pt-10 sm:pt-14 flex flex-wrap items-end justify-between gap-2.5 sm:gap-3">
               <div className="min-w-0">
-                <div className="text-[10.5px] sm:text-[11px] font-mono-tabular uppercase tracking-wider text-[#F5B041]">
-                  Act {session.actNumber}-{session.stageIndex} · Smuggled Cargo
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F5B041]">
+                  Act <span className="font-mono-tabular">{session.actNumber}-{session.stageIndex}</span> · Smuggled Cargo
                 </div>
                 <h2 className="font-display text-xl sm:text-3xl font-bold text-[#F4EFE6] leading-tight drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
                   Gilded Baron Bazaar
@@ -288,7 +288,7 @@ export function BazaarModal({
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0B0F19]/92 border border-[#D4A048]/65 shadow-md shadow-black/50">
                   <BrassScripIcon size={18} />
                   <div className="leading-none">
-                    <div className="text-[9px] font-mono-tabular uppercase tracking-wide text-[#9AA5B8]">
+                    <div className="text-[11px] uppercase tracking-wide text-[#9AA5B8]">
                       Brass Scrip
                     </div>
                     <div className="text-sm sm:text-base font-mono-tabular font-bold text-[#FDE047]">
@@ -391,8 +391,8 @@ export function BazaarModal({
               <p className="text-xs sm:text-[13px] text-[#F4EFE6] leading-snug">
                 &ldquo;{baronLine}&rdquo;
               </p>
-              <p className="mt-1 text-[11px] italic text-[#C8B99D]/90 leading-snug">
-                <span className="not-italic font-mono-tabular uppercase tracking-wide text-[10px] text-[#D4A048]/90 mr-1.5">
+              <p className="mt-1 text-xs italic text-[#C8B99D]/90 leading-snug">
+                <span className="not-italic font-semibold uppercase tracking-wide text-[11px] text-[#D4A048]/90 mr-1.5">
                   Word down the shaft:
                 </span>
                 {rumorLine}
@@ -422,12 +422,12 @@ export function BazaarModal({
                         </span>
                         {session.warrantOffer.price === 0 &&
                           !session.warrantOffer.purchased && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/60 text-[10px] font-mono-tabular font-bold uppercase tracking-wide text-emerald-200">
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/60 text-[11px] font-bold uppercase tracking-wide text-emerald-200">
                               First Warrant Free
                             </span>
                           )}
-                        <span className="text-[10.5px] font-mono-tabular uppercase tracking-wide text-rose-300">
-                          Endless Dark Exclusive · Writs {heldWrits}/{maxHeldWrits} · {activeBountiesCount}/{maxActiveBounties} Active
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-rose-300">
+                          Endless Dark Exclusive · Writs <span className="font-mono-tabular">{heldWrits}/{maxHeldWrits}</span> · <span className="font-mono-tabular">{activeBountiesCount}/{maxActiveBounties}</span> Active
                         </span>
                       </div>
                       <p className="text-xs text-[#CBD5E1] mt-0.5 leading-snug">

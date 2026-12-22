@@ -70,7 +70,7 @@ export function BazaarOfferCard({
       <div>
         {/* Crisp single-line callout strip only for Special Deals & Ace-Grade Reserve */}
         {offer.isSpecialDeal ? (
-          <div className="px-3 py-1 bg-[#2D1F0D] border-b border-[#F5B041]/40 flex items-center justify-between gap-2 text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-[#FDE047]">
+          <div className="px-3 py-1 bg-[#2D1F0D] border-b border-[#F5B041]/40 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-[#FDE047]">
             <span className="inline-flex items-center gap-1">
               <Sparkles className="w-3 h-3 shrink-0" />
               Special Deal · Smuggled Import
@@ -78,7 +78,7 @@ export function BazaarOfferCard({
             {offer.isAceChase && <span className="text-sky-300">Ace</span>}
           </div>
         ) : offer.isAceChase ? (
-          <div className="px-3 py-1 bg-sky-950/55 border-b border-sky-400/30 flex items-center justify-between gap-2 text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300">
+          <div className="px-3 py-1 bg-sky-950/55 border-b border-sky-400/30 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-sky-300">
             <span>Ace-Grade Reserve</span>
           </div>
         ) : null}
@@ -186,12 +186,12 @@ function WeaponSpecs({
   const lockedMods = Object.values(weapon.lockedSlots);
   return (
     <>
-      <div className="font-mono-tabular text-[11px] text-[#CBD5E1]">
-        {weapon.totalSlots} {weapon.totalSlots === 1 ? 'Socket' : 'Sockets'}
-        {' '}· {weapon.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
-        {weapon.baseStats.cadenceMult.toFixed(2)}× Rate
+      <div className="text-xs text-[#CBD5E1]">
+        <span className="font-mono-tabular">{weapon.totalSlots}</span> {weapon.totalSlots === 1 ? 'Socket' : 'Sockets'}
+        {' '}· <span className="font-mono-tabular">{weapon.baseStats.damageMult.toFixed(2)}×</span> Dmg ·{' '}
+        <span className="font-mono-tabular">{weapon.baseStats.cadenceMult.toFixed(2)}×</span> Rate
       </div>
-      <div className="text-[11px] text-[#9AA5B8]">
+      <div className="text-xs text-[#9AA5B8]">
         {lockedMods.length > 0 ? (
           <span>
             Riveted:{' '}
@@ -211,11 +211,11 @@ function ModuleSpecs({ mod }: { mod: ModuleItem }) {
   const formatted = formatModuleStatLines(mod);
   return (
     <>
-      <div className="font-mono-tabular text-[11px] text-[#CBD5E1] leading-snug">
+      <div className="text-xs text-[#CBD5E1] leading-snug">
         {formatted.coreLines.join(' · ')}
       </div>
       {formatted.bonusLines.length > 0 && (
-        <div className="font-mono-tabular text-[10.5px] text-emerald-300 leading-snug">
+        <div className="text-xs text-emerald-300 leading-snug">
           Bonus: {formatted.bonusLines.join(' · ')}
         </div>
       )}
@@ -227,28 +227,28 @@ function CubeSpecs({ cube }: { cube: PowerCubeItem }) {
   const cubeMeta = CUBE_TYPE_META[cube.cubeType];
   return (
     <>
-      <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular">
+      <div className="flex items-center justify-between gap-2 text-xs">
         <span className={`font-semibold ${cubeMeta.textClass}`}>
-          +{cube.primaryValue} {cubeMeta.label}
+          <span className="font-mono-tabular">+{cube.primaryValue}</span> {cubeMeta.label}
         </span>
         {!cube.synergy && (
-          <span className="text-[#9AA5B8]">High-Output (+25%)</span>
+          <span className="text-[#9AA5B8]">High-Output (<span className="font-mono-tabular">+25%</span>)</span>
         )}
       </div>
       {cube.synergy && (
-        <div className="flex items-start gap-1.5 text-[11px] leading-snug">
+        <div className="flex items-start gap-1.5 text-xs leading-snug">
           <Star className="w-3 h-3 mt-0.5 fill-[#F5B041] text-[#F5B041] shrink-0" />
           <span className="min-w-0">
             <span className="text-[#F5B041]">{cube.synergy.conditionText}</span>
             <span aria-hidden="true" className="text-[#64748B] mx-1">→</span>
-            <span className="font-mono-tabular text-emerald-300">
+            <span className="text-emerald-300">
               {cube.synergy.bonusText}
             </span>
           </span>
         </div>
       )}
       {cube.affixLabel && (
-        <div className="font-mono-tabular text-[10.5px] text-emerald-300 leading-snug">
+        <div className="text-xs text-emerald-300 leading-snug">
           {cube.affixLabel}
         </div>
       )}

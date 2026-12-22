@@ -187,12 +187,12 @@ export function ForgePreview({
                               {opt.name}
                             </span>
                             {opt.isCurrent ? (
-                              <span className="text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
+                              <span className="text-[11px] text-[#9AA5B8] shrink-0">
                                 Current
                               </span>
                             ) : opt.wouldBeActive !== undefined ? (
                               <span
-                                className={`text-[10px] font-mono-tabular font-semibold shrink-0 ${
+                                className={`text-[11px] font-semibold shrink-0 ${
                                   opt.wouldBeActive ? 'text-emerald-300' : 'text-amber-300'
                                 }`}
                               >
@@ -200,7 +200,7 @@ export function ForgePreview({
                               </span>
                             ) : null}
                           </div>
-                          <div className="text-[11px] text-[#9AA5B8] mt-0.5 leading-snug">
+                          <div className="text-xs text-[#9AA5B8] mt-0.5 leading-snug">
                             {opt.conditionText} ·{' '}
                             <span className="text-teal-200">{opt.bonusText}</span>
                           </div>

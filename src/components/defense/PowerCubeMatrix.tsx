@@ -9,7 +9,6 @@ import {
   RARITY_META,
 } from '../../game/types';
 import { HANGAR_ASSETS } from '../hangar/hangarAssets';
-import { ItemRarityBadge } from '../ItemRarityBadge';
 import { DefenseHoveredLine, DragCubePayload, PowerCubeIcon } from './CubeGlyph';
 
 interface PowerCubeMatrixProps {
@@ -332,17 +331,13 @@ export function PowerCubeMatrix({
                     className={`group relative min-h-[86px] sm:min-h-[96px] p-1.5 sm:p-2 rounded-lg border-[2px] flex flex-col justify-between transition-all ${cellStyle}`}
                   >
                     {isTutorialTarget && (
-                      <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 px-1.5 py-0.5 rounded bg-emerald-400 text-[#071318] text-[8.5px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
+                      <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 px-1.5 py-0.5 rounded bg-emerald-400 text-[#071318] text-[11px] font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
                         {tutorialHighlightLabel}
                       </span>
                     )}
 
                     {/* Top Row: Pillar Tag + Level + Golden Synergy Spark / Remove */}
-                    <div
-                      className={`flex items-center justify-between gap-0.5 font-mono-tabular leading-none ${
-                        grid.cols >= 4 ? 'text-[8.5px] sm:text-[9px]' : 'text-[9.5px]'
-                      }`}
-                    >
+                    <div className="flex items-center justify-between gap-0.5 leading-none text-[11px]">
                       <span
                         className={`min-w-0 font-bold flex items-center gap-0.5 truncate ${
                           isPrismConduit
@@ -355,12 +350,12 @@ export function PowerCubeMatrix({
                         {cube ? (
                           <>
                             <span className="shrink-0">{cube.shortCode}</span>
-                            <span className="text-[8px] text-[#BFB39D] font-normal truncate">
+                            <span className="text-[11px] font-mono-tabular text-[#BFB39D] font-normal truncate">
                               L{cube.itemLevel}
                             </span>
                           </>
                         ) : (
-                          `#${idx + 1}`
+                          <span className="font-mono-tabular">#{idx + 1}</span>
                         )}
                       </span>
 
@@ -405,10 +400,10 @@ export function PowerCubeMatrix({
                         <div className="min-w-0 leading-tight">
                           {isPrismConduit ? (
                             <>
-                              <div className="text-[11px] sm:text-xs font-mono-tabular font-bold text-emerald-200">
-                                0 Base
+                              <div className="text-[11px] sm:text-xs font-bold text-emerald-200">
+                                <span className="font-mono-tabular">0</span> Base
                               </div>
-                              <div className="text-[8.5px] font-mono-tabular font-bold text-emerald-300">
+                              <div className="text-[11px] font-mono-tabular font-bold text-emerald-300">
                                 +{Math.round((cube.prismAdjacentSynergyAmp ?? 0.6) * 100)}% Adj
                               </div>
                             </>
@@ -420,11 +415,11 @@ export function PowerCubeMatrix({
                                 +{Math.round(cube.primaryValue * mult)}
                               </div>
                               {isSynergyActive ? (
-                                <div className="text-[8.5px] font-mono-tabular font-bold text-[#FDE047]">
+                                <div className="text-[11px] font-mono-tabular font-bold text-[#FDE047]">
                                   +{Math.round((mult - 1) * 100)}%
                                 </div>
                               ) : !cube.synergy ? (
-                                <div className="text-[8.5px] font-mono-tabular text-[#B8AB96]">
+                                <div className="text-[11px] font-mono-tabular text-[#B8AB96]">
                                   +25%
                                 </div>
                               ) : null}
@@ -434,25 +429,20 @@ export function PowerCubeMatrix({
                       </div>
                     ) : (
                       <div
-                        className={`my-auto text-center text-[10px] font-mono-tabular ${
+                        className={`my-auto text-center text-xs ${
                           isTutorialTarget
                             ? 'text-emerald-200 font-semibold'
-                            : 'text-[#8C7B63]'
+                            : 'text-[#9A8970]'
                         }`}
                       >
                         {isTutorialTarget ? 'Bolt' : 'Empty'}
                       </div>
                     )}
 
-                    {/* Bottom Rarity Badge + Compact Rule Text */}
+                    {/* Bottom Compact Rule Text (full rarity & details shown in inspector strip) */}
                     {cube ? (
                       <div className="flex flex-col items-center gap-0.5">
-                        <ItemRarityBadge
-                          rarity={cube.rarity}
-                          size="2xs"
-                          variant="short"
-                        />
-                        <div className="w-full text-[8.5px] sm:text-[9px] font-mono-tabular leading-tight truncate text-center">
+                        <div className="w-full text-[11px] leading-tight truncate text-center">
                           {isPrismConduit ? (
                             <span className="text-emerald-300 font-semibold">
                               All-4 · Limit 1

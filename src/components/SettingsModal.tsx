@@ -36,12 +36,13 @@ import {
   BountyVariant,
   SortieMode,
 } from '../game/types';
-import { VERSION_COMPACT } from '../game/version';
+import { isDevSandboxEnabled, VERSION_COMPACT } from '../game/version';
 import { AdminTelemetryPanel } from './AdminTelemetryPanel';
 import { BountySealIcon } from './BountySealIcon';
 import { CraftOrbIcon } from './CraftOrbIcon';
 import { HANGAR_ASSETS } from './hangar/hangarAssets';
 import { SolarSealIcon } from './SolarSealIcon';
+import { ToggleSwitch } from './ToggleSwitch';
 import { VisualClarityControls } from './VisualClarityControls';
 
 export interface SettingsModalProps {
@@ -182,6 +183,7 @@ export function SettingsModal({
     experimentalMythics,
     telemetryEnabled,
   } = saved;
+  const devSandboxEnabled = isDevSandboxEnabled();
   const [activeTab, setActiveTab] = useState<'flight' | 'dev'>('flight');
   const [confirmReset, setConfirmReset] = useState(false);
   const [tutorialsResetNotice, setTutorialsResetNotice] = useState(false);
@@ -249,49 +251,52 @@ export function SettingsModal({
               <h2 className="font-display text-lg sm:text-xl font-bold text-[#FAF2E2] leading-tight">
                 Settings &amp; Flight Log
               </h2>
-              <div className="text-[11px] font-mono-tabular text-[#B8A485]">
-                Audio · Visual Clarity · Controls · Dev Sandbox · {VERSION_COMPACT}
+              <div className="text-xs text-[#B8A485]">
+                Audio · Visual Clarity · Controls{devSandboxEnabled ? ' · Dev Sandbox' : ''} ·{' '}
+                <span className="font-mono-tabular">{VERSION_COMPACT}</span>
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Tab Switch */}
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0D0A08] border border-[#6E5027]/65">
-              <button
-                type="button"
-                onClick={() => setActiveTab('flight')}
-                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'flight'
-                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow'
-                    : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
-                }`}
-              >
-                <Sliders className="w-3.5 h-3.5" />
-                <span>Flight &amp; Audio</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('dev')}
-                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'dev'
-                    ? 'bg-gradient-to-b from-[#7DD3FC] to-[#0284C7] text-[#071522] shadow'
-                    : 'text-[#CFC2AC] hover:text-sky-200'
-                }`}
-              >
-                <Wrench className="w-3.5 h-3.5" />
-                <span>Dev &amp; Sandbox</span>
-                {devHoverInfo && (
-                  <span
-                    className={`font-mono-tabular text-[10px] ${
-                      activeTab === 'dev' ? 'text-[#071522]/80' : 'text-sky-300'
-                    }`}
-                  >
-                    · ON
-                  </span>
-                )}
-              </button>
-            </div>
+            {/* Tab Switch (only shown when Dev & Sandbox is enabled in local dev) */}
+            {devSandboxEnabled && (
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0D0A08] border border-[#6E5027]/65">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('flight')}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'flight'
+                      ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow'
+                      : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
+                  }`}
+                >
+                  <Sliders className="w-3.5 h-3.5" />
+                  <span>Flight &amp; Audio</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('dev')}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'dev'
+                      ? 'bg-gradient-to-b from-[#7DD3FC] to-[#0284C7] text-[#071522] shadow'
+                      : 'text-[#CFC2AC] hover:text-sky-200'
+                  }`}
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>Dev &amp; Sandbox</span>
+                  {devHoverInfo && (
+                    <span
+                      className={`text-[11px] ${
+                        activeTab === 'dev' ? 'text-[#071522]/80' : 'text-sky-300'
+                      }`}
+                    >
+                      · ON
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
 
             <button
               type="button"
@@ -306,7 +311,7 @@ export function SettingsModal({
 
         {/* BODY */}
         <div className="relative z-10 flex-1 overflow-y-auto hangar-scroll px-4 sm:px-6 py-4 sm:py-5 space-y-5">
-          {activeTab === 'flight' ? (
+          {!devSandboxEnabled || activeTab === 'flight' ? (
             <>
               {/* AUDIO & COMMS */}
               <section className="rounded-xl bg-[#16120E]/92 border border-[#7E5B2B]/45 p-4 space-y-3.5">
@@ -326,23 +331,15 @@ export function SettingsModal({
                         )}
                         <span>Sound Effects</span>
                       </div>
-                      <div className="text-[11px] text-[#9E9484] mt-0.5">
+                      <div className="text-xs text-[#A89B86] mt-0.5">
                         Guns, flak &amp; hits (M)
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={!muted}
-                      onClick={onToggleMute}
-                      className={`min-h-[32px] px-3 py-1 rounded-md border text-xs font-mono-tabular font-bold transition-colors cursor-pointer shrink-0 ${
-                        !muted
-                          ? 'bg-emerald-500/20 border-emerald-400/80 text-emerald-200'
-                          : 'bg-[#181B24] border-[#393F50] text-[#9AA5B8]'
-                      }`}
-                    >
-                      {!muted ? 'ON' : 'OFF'}
-                    </button>
+                    <ToggleSwitch
+                      checked={!muted}
+                      onToggle={onToggleMute}
+                      ariaLabel="Toggle sound effects"
+                    />
                   </div>
 
                   {/* Biome Music */}
@@ -352,23 +349,15 @@ export function SettingsModal({
                         <Music className="w-3.5 h-3.5 text-[#F5C563] shrink-0" />
                         <span>Biome Music</span>
                       </div>
-                      <div className="text-[11px] text-[#9E9484] mt-0.5">
+                      <div className="text-xs text-[#A89B86] mt-0.5">
                         Adaptive 1930s score
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={!musicMuted}
-                      onClick={onToggleMusicMute}
-                      className={`min-h-[32px] px-3 py-1 rounded-md border text-xs font-mono-tabular font-bold transition-colors cursor-pointer shrink-0 ${
-                        !musicMuted
-                          ? 'bg-emerald-500/20 border-emerald-400/80 text-emerald-200'
-                          : 'bg-[#181B24] border-[#393F50] text-[#9AA5B8]'
-                      }`}
-                    >
-                      {!musicMuted ? 'ON' : 'OFF'}
-                    </button>
+                    <ToggleSwitch
+                      checked={!musicMuted}
+                      onToggle={onToggleMusicMute}
+                      ariaLabel="Toggle biome music"
+                    />
                   </div>
 
                   {/* Radio Chatter */}
@@ -378,23 +367,15 @@ export function SettingsModal({
                         <Radio className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                         <span>Radio Chatter</span>
                       </div>
-                      <div className="text-[11px] text-[#9E9484] mt-0.5">
+                      <div className="text-xs text-[#A89B86] mt-0.5">
                         Boss banter &amp; realm briefings
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={radioChatterEnabled}
-                      onClick={onToggleRadioChatter}
-                      className={`min-h-[32px] px-3 py-1 rounded-md border text-xs font-mono-tabular font-bold transition-colors cursor-pointer shrink-0 ${
-                        radioChatterEnabled
-                          ? 'bg-emerald-500/20 border-emerald-400/80 text-emerald-200'
-                          : 'bg-[#181B24] border-[#393F50] text-[#9AA5B8]'
-                      }`}
-                    >
-                      {radioChatterEnabled ? 'ON' : 'OFF'}
-                    </button>
+                    <ToggleSwitch
+                      checked={radioChatterEnabled}
+                      onToggle={onToggleRadioChatter}
+                      ariaLabel="Toggle radio chatter"
+                    />
                   </div>
                 </div>
               </section>
@@ -412,27 +393,18 @@ export function SettingsModal({
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-[#F4EFE6]">
                           Predictive Auto-Aim{' '}
-                          <span className="font-mono-tabular text-[11px] text-[#A89B86]">
-                            (Q)
-                          </span>
+                          <span className="text-xs text-[#A89B86]">(Q)</span>
                         </div>
-                        <div className="text-[11px] text-[#9E9484] mt-0.5 leading-snug">
+                        <div className="text-xs text-[#A89B86] mt-0.5 leading-snug">
                           Automatically leads targets while you focus on dodging
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={autoAimEnabled}
-                        onClick={onToggleAutoAim}
-                        className={`min-h-[32px] px-3 py-1 rounded-md border text-xs font-mono-tabular font-bold transition-colors cursor-pointer shrink-0 ${
-                          autoAimEnabled
-                            ? 'bg-amber-500/20 border-[#F5B041] text-[#FDE047]'
-                            : 'bg-[#181B24] border-[#393F50] text-[#9AA5B8]'
-                        }`}
-                      >
-                        {autoAimEnabled ? 'ON' : 'OFF'}
-                      </button>
+                      <ToggleSwitch
+                        checked={autoAimEnabled}
+                        onToggle={onToggleAutoAim}
+                        ariaLabel="Toggle predictive auto-aim"
+                        tone="amber"
+                      />
                     </div>
 
                     {onTogglePlayerGuidance && (
@@ -442,23 +414,15 @@ export function SettingsModal({
                             <Compass className="w-3.5 h-3.5 text-[#F5C563] shrink-0" />
                             <span>Build &amp; Farming Guidance</span>
                           </div>
-                          <div className="text-[11px] text-[#9E9484] mt-0.5 leading-snug">
+                          <div className="text-xs text-[#A89B86] mt-0.5 leading-snug">
                             Targeted farm routes &amp; Hangar low wave-clear tips
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={playerGuidanceEnabled}
-                          onClick={onTogglePlayerGuidance}
-                          className={`min-h-[32px] px-3 py-1 rounded-md border text-xs font-mono-tabular font-bold transition-colors cursor-pointer shrink-0 ${
-                            playerGuidanceEnabled
-                              ? 'bg-emerald-500/20 border-emerald-400/80 text-emerald-200'
-                              : 'bg-[#181B24] border-[#393F50] text-[#9AA5B8]'
-                          }`}
-                        >
-                          {playerGuidanceEnabled ? 'ON' : 'OFF'}
-                        </button>
+                        <ToggleSwitch
+                          checked={playerGuidanceEnabled}
+                          onToggle={onTogglePlayerGuidance}
+                          ariaLabel="Toggle build and farming guidance"
+                        />
                       </div>
                     )}
 
@@ -471,7 +435,7 @@ export function SettingsModal({
                           <button
                             type="button"
                             onClick={() => onChangeSortieMode('open_bench')}
-                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                            className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                               sortieMode === 'open_bench'
                                 ? 'bg-[#D4A048] text-[#160E05]'
                                 : 'text-[#B5A791] hover:text-[#FAF2E2]'
@@ -482,7 +446,7 @@ export function SettingsModal({
                           <button
                             type="button"
                             onClick={() => onChangeSortieMode('locked_loadout')}
-                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                            className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                               sortieMode === 'locked_loadout'
                                 ? 'bg-[#D4A048] text-[#160E05]'
                                 : 'text-[#B5A791] hover:text-[#FAF2E2]'
@@ -492,7 +456,7 @@ export function SettingsModal({
                           </button>
                         </div>
                       </div>
-                      <p className="text-[11px] text-[#9E9484] leading-snug">
+                      <p className="text-xs text-[#A89B86] leading-snug">
                         {sortieMode === 'open_bench'
                           ? 'Swap weapons, barrel sockets, and freshly looted gear mid-flight.'
                           : 'Lock your build before launch; mid-stage Hangar is inspect-only.'}
@@ -520,23 +484,15 @@ export function SettingsModal({
                           <div className="text-xs font-semibold text-[#F4EFE6]">
                             Extra Stat Details
                           </div>
-                          <div className="text-[11px] text-[#9E9484] mt-0.5 leading-snug">
+                          <div className="text-xs text-[#A89B86] mt-0.5 leading-snug">
                             Show exact DPS, volley math, multipliers &amp; detailed combat readouts
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={showExtraDetails}
-                          onClick={onToggleExtraDetails}
-                          className={`min-h-[32px] px-3 py-1 rounded-md border text-xs font-mono-tabular font-bold transition-colors cursor-pointer shrink-0 ${
-                            showExtraDetails
-                              ? 'bg-emerald-500/20 border-emerald-400/80 text-emerald-200'
-                              : 'bg-[#181B24] border-[#393F50] text-[#9AA5B8]'
-                          }`}
-                        >
-                          {showExtraDetails ? 'ON' : 'OFF'}
-                        </button>
+                        <ToggleSwitch
+                          checked={showExtraDetails}
+                          onToggle={onToggleExtraDetails}
+                          ariaLabel="Toggle extra stat details"
+                        />
                       </div>
                     )}
                   </div>
@@ -1163,21 +1119,13 @@ export function SettingsModal({
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={experimentalMythics}
-                      onClick={onToggleExperimentalMythics}
-                      className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                        experimentalMythics
-                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                          : 'bg-[#131F22] border-[#2C4246] hover:border-emerald-400/60 text-[#9AA5B8]'
-                      }`}
-                    >
-                      {experimentalMythics ? 'ON · Mythic Chase' : 'OFF (Default)'}
-                    </button>
+                    <ToggleSwitch
+                      checked={experimentalMythics}
+                      onToggle={onToggleExperimentalMythics}
+                      ariaLabel="Toggle experimental mythic chase drops"
+                    />
                   </div>
-                  <div className="rounded-lg bg-[#091315]/90 border border-emerald-500/25 p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] leading-snug text-[#9AA5B8]">
+                  <div className="rounded-lg bg-[#091315]/90 border border-emerald-500/25 p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-xs leading-snug text-[#9AA5B8]">
                     <div>
                       <span className="font-semibold text-emerald-200">
                         Deep Final Maw (M-20+ Charybdis):
@@ -1236,19 +1184,12 @@ export function SettingsModal({
                       </span>
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={devHoverInfo}
-                    onClick={onToggleDevHoverInfo}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                      devHoverInfo
-                        ? 'bg-sky-500/20 border-sky-400 text-sky-200'
-                        : 'bg-[#182030] border-[#32405B] hover:border-sky-400/60 text-[#9AA5B8]'
-                    }`}
-                  >
-                    {devHoverInfo ? 'ON · Dev Tooltips' : 'OFF (Default)'}
-                  </button>
+                  <ToggleSwitch
+                    checked={devHoverInfo}
+                    onToggle={onToggleDevHoverInfo}
+                    ariaLabel="Toggle dev extra hover info"
+                    tone="sky"
+                  />
                 </div>
 
                 {/* Playtest Log Export Row */}
@@ -1310,7 +1251,7 @@ export function SettingsModal({
 
         {/* FOOTER */}
         <footer className="relative z-10 shrink-0 px-4 sm:px-6 py-3 border-t border-[#5B4326]/50 bg-[#120E0B]/92 flex items-center justify-between gap-3">
-          <span className="text-[11px] font-mono-tabular text-[#9A8B74]">
+          <span className="text-xs text-[#A89B86]">
             All preferences save automatically to this browser.
           </span>
           <button

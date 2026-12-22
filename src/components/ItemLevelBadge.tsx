@@ -31,8 +31,8 @@ export function ItemLevelBadge({
 
   const sizeStyle =
     size === 'xs'
-      ? 'px-1 py-[1px] text-[9px] leading-none rounded-[3px]'
-      : 'px-1.5 py-0.5 text-[10px] leading-none rounded';
+      ? 'px-1.5 py-[2px] text-[11px] leading-none rounded-[3px]'
+      : 'px-1.5 py-0.5 text-[11px] leading-none rounded';
 
   return (
     <span

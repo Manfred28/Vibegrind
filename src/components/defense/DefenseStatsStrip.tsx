@@ -47,10 +47,10 @@ export function DefenseStatsStrip({
           <div className="flex items-center gap-2 min-w-0">
             <PowerCubeIcon type="hull" size={24} />
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-rose-300 leading-none">
+              <div className="text-xs font-semibold text-rose-300 leading-none">
                 Hull
               </div>
-              <div className="text-[10px] font-mono-tabular text-[#B6A993] mt-0.5 truncate">
+              <div className="text-[11px] text-[#B6A993] mt-0.5 truncate">
                 {profile.hullRegenPerSec > 0
                   ? `+${profile.hullRegenPerSec.toFixed(1)}/s repair`
                   : 'Airframe'}
@@ -67,10 +67,10 @@ export function DefenseStatsStrip({
           <div className="flex items-center gap-2 min-w-0">
             <PowerCubeIcon type="shield" size={24} />
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-sky-300 leading-none">
+              <div className="text-xs font-semibold text-sky-300 leading-none">
                 Shield
               </div>
-              <div className="text-[10px] font-mono-tabular text-[#B6A993] mt-0.5 truncate">
+              <div className="text-[11px] text-[#B6A993] mt-0.5 truncate">
                 {profile.maxShield > 0
                   ? showExtraDetails
                     ? `${profile.esRechargeRate}/s · ${profile.esRechargeDelay}s`
@@ -104,18 +104,18 @@ export function DefenseStatsStrip({
           {showExtraDetails && hoveredStatTip === 'armor' && (
             <div
               role="tooltip"
-              className="pointer-events-none absolute left-0 right-0 bottom-full mb-2 z-20 rounded-lg bg-[#0D0B09] border border-amber-400/70 px-2.5 py-1.5 shadow-xl text-[10.5px] font-mono-tabular text-amber-200"
+              className="pointer-events-none absolute left-0 right-0 bottom-full mb-2 z-20 rounded-lg bg-[#0D0B09] border border-amber-400/70 px-2.5 py-1.5 shadow-xl text-xs text-amber-200"
             >
-              Cap {Math.round(profile.armorCap * 100)}% · Lv {safeAreaLevel} ({lightAtk.damage}/{heavyAtk.damage} dmg)
+              Cap <span className="font-mono-tabular">{Math.round(profile.armorCap * 100)}%</span> · Lv <span className="font-mono-tabular">{safeAreaLevel} ({lightAtk.damage}/{heavyAtk.damage}</span> dmg)
             </div>
           )}
           <div className="flex items-center gap-2 min-w-0">
             <PowerCubeIcon type="armor" size={24} />
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-amber-300 leading-none">
+              <div className="text-xs font-semibold text-amber-300 leading-none">
                 Armor
               </div>
-              <div className="text-[10px] font-mono-tabular text-[#B6A993] mt-0.5 truncate">
+              <div className="text-[11px] text-[#B6A993] mt-0.5 truncate">
                 {showExtraDetails
                   ? `${lightMitPct}% lt · ${heavyMitPct}% hvy`
                   : `~${lightMitPct}% block`}
@@ -147,18 +147,18 @@ export function DefenseStatsStrip({
           {showExtraDetails && hoveredStatTip === 'evasion' && (
             <div
               role="tooltip"
-              className="pointer-events-none absolute left-0 right-0 bottom-full mb-2 z-20 rounded-lg bg-[#0D0B09] border border-emerald-400/70 px-2.5 py-1.5 shadow-xl text-[10.5px] font-mono-tabular text-emerald-200"
+              className="pointer-events-none absolute left-0 right-0 bottom-full mb-2 z-20 rounded-lg bg-[#0D0B09] border border-emerald-400/70 px-2.5 py-1.5 shadow-xl text-xs text-emerald-200"
             >
-              Cap {Math.round(profile.evasionCap * 100)}% · vs Lv {safeAreaLevel} ({lightAtk.accuracy} acc)
+              Cap <span className="font-mono-tabular">{Math.round(profile.evasionCap * 100)}%</span> · vs Lv <span className="font-mono-tabular">{safeAreaLevel} ({lightAtk.accuracy}</span> acc)
             </div>
           )}
           <div className="flex items-center gap-2 min-w-0">
             <PowerCubeIcon type="evasion" size={24} />
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-emerald-300 leading-none">
+              <div className="text-xs font-semibold text-emerald-300 leading-none">
                 Evasion
               </div>
-              <div className="text-[10px] font-mono-tabular text-[#B6A993] mt-0.5 truncate">
+              <div className="text-[11px] text-[#B6A993] mt-0.5 truncate">
                 {showExtraDetails
                   ? `~${waveEvadePct}% evade (Lv ${safeAreaLevel})`
                   : `~${waveEvadePct}% dodge`}
@@ -172,27 +172,27 @@ export function DefenseStatsStrip({
       </div>
 
       {/* Integrated Fixed-Height Inspector Readout */}
-      <div className="pt-2 border-t border-[#D4A048]/18 h-[52px] sm:h-[44px] overflow-y-auto hangar-scroll flex flex-col">
+      <div className="pt-2 border-t border-[#D4A048]/18 h-[56px] sm:h-[48px] overflow-y-auto hangar-scroll flex flex-col">
         {inspectedLine ? (
-          <div className="my-auto text-[11px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
+          <div className="my-auto text-xs flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
             <span className="font-semibold text-[#FAF2E2]">
               {inspectedLine.title}
             </span>
             <span aria-hidden="true" className="text-[#6B573A]">·</span>
             <span
-              className={`font-mono-tabular ${
+              className={
                 inspectedLine.accent === 'gold'
                   ? 'text-[#F5C563]'
                   : inspectedLine.accent === 'emerald'
                     ? 'text-emerald-300'
                     : 'text-[#D6CBB8]'
-              }`}
+              }
             >
               {inspectedLine.detail}
             </span>
           </div>
         ) : (
-          <div className="my-auto text-[11px] text-[#9A8E7C]">
+          <div className="my-auto text-xs text-[#A89B86]">
             Hover or tap any core bay or supply crate below to inspect synergy rules and stats.
           </div>
         )}

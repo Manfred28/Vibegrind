@@ -80,18 +80,18 @@ export function OrbPicker({
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-1">
                   <span
-                    className={`text-[11.5px] sm:text-xs font-semibold leading-tight break-words ${
+                    className={`text-xs font-semibold leading-tight break-words ${
                       count > 0 || isSelected ? meta.textClass : 'text-[#A89A84]'
                     }`}
                   >
                     {meta.name}
                   </span>
-                  <span className="font-mono-tabular text-[11px] sm:text-xs font-bold text-[#FAF2E2] shrink-0">
+                  <span className="font-mono-tabular text-xs font-bold text-[#FAF2E2] shrink-0">
                     ×{count}
                   </span>
                 </div>
                 <div
-                  className={`text-[10px] sm:text-[10.5px] truncate mt-0.5 ${
+                  className={`text-[11px] truncate mt-0.5 ${
                     known ? 'text-[#A89A84]' : 'italic text-[#C7B79C]'
                   }`}
                 >

@@ -32,7 +32,7 @@ export function SchematicChip({
           ? `Schematic: ${name}. Unlocks ${name} in drops and the Bazaar.`
           : 'You already have the advertised schematic, so this pays another one you do not have yet.'
       }
-      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-300/60 bg-sky-500/15 text-[10.5px] font-semibold text-sky-100"
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-300/60 bg-sky-500/15 text-[11px] font-semibold text-sky-100"
     >
       <ScrollText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       <span className="whitespace-nowrap">{label}</span>

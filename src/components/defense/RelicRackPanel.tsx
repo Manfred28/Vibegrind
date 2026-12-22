@@ -173,7 +173,7 @@ export function RelicRackPanel({
           {/* Rank 3 Secondary Twist + Celestial Imprints */}
           <div className="pt-2 border-t border-[#D4A048]/25 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11px]">
             <div className="space-y-0.5">
-              <div className="flex items-center gap-1.5 font-mono-tabular">
+              <div className="flex items-center gap-1.5">
                 <span
                   className={
                     activeRank >= 3
@@ -181,9 +181,9 @@ export function RelicRackPanel({
                       : 'text-[#7A8499]'
                   }
                 >
-                  Rank 3 Twist · {activeBlueprint.twistTitle}
+                  Rank <span className="font-mono-tabular">3</span> Twist · {activeBlueprint.twistTitle}
                 </span>
-                <span className="text-[10px] text-[#8E9BB0]">
+                <span className="text-[11px] text-[#8E9BB0]">
                   {activeRank >= 3 ? 'Active' : 'Locked'}
                 </span>
               </div>
@@ -199,14 +199,14 @@ export function RelicRackPanel({
             </div>
 
             <div className="space-y-0.5">
-              <div className="font-mono-tabular text-[#C7B596]">
-                Celestial Imprints ({activeRelic.imprints?.length ?? 0}/{activeRank >= 4 ? 2 : 1})
+              <div className="text-[#C7B596]">
+                Celestial Imprints (<span className="font-mono-tabular">{activeRelic.imprints?.length ?? 0}/{activeRank >= 4 ? 2 : 1}</span>)
                 {activeRank < 4 && (
                   <span className="text-[#7A8499] ml-1.5">· 2nd slot at R4</span>
                 )}
               </div>
               {(activeRelic.imprints ?? []).length > 0 ? (
-                <div className="space-y-0.5 text-emerald-300 font-mono-tabular">
+                <div className="space-y-0.5 text-emerald-300">
                   {(activeRelic.imprints ?? []).map((imp) => (
                     <div key={imp.id} className="truncate">
                       · {formatRelicImprintLabel(imp, isSolarApex)}
@@ -224,7 +224,7 @@ export function RelicRackPanel({
           <span>
             Empty Keystone Relic Socket — equip 1 build-defining Relic from your Vault below.
           </span>
-          <span className="font-mono-tabular text-[11px] text-[#C7B596]">
+          <span className="text-xs text-[#C7B596]">
             Dropped in The Eternal Light &amp; Maw M-10+ Charybdis
           </span>
         </div>
@@ -276,14 +276,14 @@ export function RelicRackPanel({
                         <div className="text-xs font-semibold text-[#FAF2E2] truncate">
                           {relic.name}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono-tabular text-[#C7B596]">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#C7B596]">
                           <ItemRarityBadge
                             rarity={relic.rarity}
                             size="2xs"
                             variant="short"
                           />
                           <span>
-                            Rank {rank}/5 · {relic.routeTag}
+                            Rank <span className="font-mono-tabular">{rank}/5</span> · {relic.routeTag}
                           </span>
                         </div>
                       </div>
@@ -327,7 +327,7 @@ export function RelicRackPanel({
                               onHoverLine(null);
                               onSalvageRelicForSeals(relic.id);
                             }}
-                            className="min-h-[28px] px-2 rounded border border-[#9E7539]/75 bg-[#23190E] hover:border-[#F6D57A] text-[10.5px] font-mono-tabular font-semibold text-[#FCE8B2] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            className="min-h-[28px] px-2 rounded border border-[#9E7539]/75 bg-[#23190E] hover:border-[#F6D57A] text-[11px] font-mono-tabular font-semibold text-[#FCE8B2] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                           >
                             <SolarSealIcon size={11} />
                             <span>+{salvageSeals}</span>
@@ -337,12 +337,12 @@ export function RelicRackPanel({
                     )}
                   </div>
 
-                  <div className="text-[10.5px] text-[#BFB39C] line-clamp-2 leading-snug">
+                  <div className="text-xs text-[#BFB39C] line-clamp-2 leading-snug">
                     {relic.summary}
                   </div>
 
                   {(relic.imprints ?? []).length > 0 && (
-                    <div className="text-[10px] font-mono-tabular text-emerald-300/90 truncate">
+                    <div className="text-xs text-emerald-300/90 truncate">
                       {(relic.imprints ?? [])
                         .map((imp) => formatRelicImprintLabel(imp, apex))
                         .join(' · ')}
@@ -350,7 +350,7 @@ export function RelicRackPanel({
                   )}
 
                   {!readOnly && onOpenForgeForRelic && (
-                    <div className="pt-1 flex items-center justify-between gap-2 text-[10.5px]">
+                    <div className="pt-1 flex items-center justify-between gap-2 text-xs">
                       <span className="text-[#F6D57A]/90 font-semibold">
                         Click card to Equip
                       </span>

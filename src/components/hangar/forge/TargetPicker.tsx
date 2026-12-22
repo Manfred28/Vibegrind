@@ -111,7 +111,7 @@ export function TargetPicker({
                 className="lg:hidden px-3 py-2 rounded-lg bg-[#231A0F] border border-[#F5C563]/75 flex items-center justify-between gap-2 text-xs shadow-md"
               >
                 <div className="min-w-0">
-                  <div className="text-[10px] font-mono-tabular uppercase tracking-wide text-[#F5C563] font-bold">
+                  <div className="text-[11px] uppercase tracking-wide text-[#F5C563] font-bold">
                     On Anvil · {selectedMeta.name}
                   </div>
                   <div className="font-semibold text-[#FAF2E2] truncate">

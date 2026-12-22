@@ -94,8 +94,11 @@ export function setupMawWave(rt: EngineRuntime, stage: StageConfig, waveNum: num
   const eventLabel = w.mawActiveEvent
     ? ` · ${MAW_EVENT_SPECS[w.mawActiveEvent].name.toUpperCase()}`
     : '';
-  w.waveBannerText = `FINAL MAW · M-${w.mawDepth} · Wave ${waveNum}/${stage.totalWaves}${eventLabel} · Lv ${mawLv}`;
-  w.waveBannerTimer = w.mawActiveEvent && waveNum === 1 ? 2.4 : 1.5;
+  w.waveBannerText =
+    waveNum === 1
+      ? `FINAL MAW · M-${w.mawDepth}${eventLabel} · Lv ${mawLv}`
+      : null;
+  w.waveBannerTimer = waveNum === 1 ? (w.mawActiveEvent ? 2.4 : 1.5) : 0;
   w.waveClearGraceSec = 0.75;
 
   const count = Math.min(11, 7 + Math.floor(w.mawDepth / 8) + (waveNum === 2 ? 2 : 0));

@@ -1461,6 +1461,8 @@ export interface RunStats {
   damageTakenRaw?: number;
   damageTakenHull?: number;
   damageTakenShield?: number;
+  damageTakenBySource?: Record<string, number>;
+  killedBySource?: string;
   hitsTaken?: number;
   evades?: number;
   hullRemainingRatio?: number;
