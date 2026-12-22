@@ -27,7 +27,7 @@ export const GAME_VERSION: string =
  * Bump whenever combat math, enemy HP/damage, drop weights, or iLvl scaling changes
  * so telemetry dashboards and exports cleanly separate balance iterations.
  */
-export const BALANCE_VERSION = '1.17.0';
+export const BALANCE_VERSION = '1.17.1';
 
 /**
  * Hard lower bound for eligible balance telemetry. Any live or local playtest log

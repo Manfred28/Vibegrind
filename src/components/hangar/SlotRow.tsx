@@ -437,7 +437,7 @@ export function SlotRow({
                         className="text-[8.5px] font-mono-tabular leading-tight truncate mt-0.5 text-cyan-200 font-semibold drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)]"
                         title={`Shared stem modifier: feeds every lane at ${sharedModEfficiencyPct ?? 85}% effectiveness.`}
                       >
-                        feeds all lanes ({sharedModEfficiencyPct ?? 85}%)
+                        all lanes {sharedModEfficiencyPct ?? 85}%
                       </div>
                     )}
                     <div

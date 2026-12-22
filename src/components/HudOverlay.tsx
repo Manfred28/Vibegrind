@@ -135,6 +135,8 @@ export function HudOverlay({
     !showDefenseTutorialBanner &&
     !showArmorTutorialBanner &&
     showBulletVisibilityTip &&
+    !hud.waveModifier &&
+    !hud.bountyInfo &&
     !hud.boss &&
     hud.bossLootWindowSec <= 0;
 

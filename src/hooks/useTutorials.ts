@@ -400,7 +400,8 @@ export function useTutorials(params: UseTutorialsParams) {
       !bulletTipTriggered &&
       !saved.bulletVisibilityTipDismissed &&
       visualSettings.playerProjectileOpacity > 0.75 &&
-      (hud.activePlayerBullets >= 20 || hud.peakBullets >= 26)
+      hud.activePlayerBullets >= 20 &&
+      hud.activePlayerBullets > hud.activeEnemyBullets
     ) {
       setBulletTipTriggered(true);
       emitShownOnce('bullet_visibility', 'hud_banner');
@@ -409,7 +410,7 @@ export function useTutorials(params: UseTutorialsParams) {
     bulletTipTriggered,
     emitShownOnce,
     hud.activePlayerBullets,
-    hud.peakBullets,
+    hud.activeEnemyBullets,
     saved.bulletVisibilityTipDismissed,
     visualSettings.playerProjectileOpacity,
   ]);

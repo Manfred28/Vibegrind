@@ -5,6 +5,7 @@ import {
   getCanonicalEnemyHp,
   getStageAreaLevel,
 } from './progression';
+import { MAX_ACTIVE_MINES } from './engineState';
 import balanceCalibration from './balanceCalibration.generated.json';
 import { CastNode, CastPlan, CompiledDefenseProfile, WeaponItem } from './types';
 
@@ -198,6 +199,40 @@ interface SwarmEval {
   vortexSwarmDpsEntries: Array<{ dps: number; expectedCoveredCats: number; activeZones: number }>;
 }
 
+/**
+ * Fraction of Sky-Mines released *away from the target* (Pulse Relay, wall bounces) that land a
+ * blast live. They need to arm while the target keeps moving, and the engine force-detonates the
+ * oldest mine past MAX_ACTIVE_MINES, so a fast remote spawner mostly wastes them. Mines spawned by
+ * a contact trigger (On Hit / Crit / Expire) go off on the target and are not affected.
+ * Calibrated in the live engine: docs/decisions/0014-live-calibrated-ratings-and-snare-pacing.md
+ */
+const REMOTE_MINE_LAND_RATE = 0.45;
+const REMOTE_MINE_LAND_RATE_HOMING = 0.7;
+
+function getMineCapThroughput(minesPerSec: number): number {
+  return Math.min(1, MAX_ACTIVE_MINES / Math.max(1, minesPerSec));
+}
+
+function getPulseMineLandRate(payload: CastNode, minesPerSec: number): number {
+  if (payload.mineTriggerRadius <= 0) return 1;
+  return (
+    (payload.homing > 0 ? REMOTE_MINE_LAND_RATE_HOMING : REMOTE_MINE_LAND_RATE) *
+    getMineCapThroughput(minesPerSec)
+  );
+}
+
+/** Share of ring-thrown lingering zones close enough to the target for their pulses to matter. */
+const RING_ZONE_PULSE_REACH = 0.45;
+/** Burn uptime left when the only fire is a lingering zone scattered by a 360° ring volley. */
+const RING_ZONE_BURN_UPTIME = 0.4;
+
+/** True when the node ignites its target reliably, not just with zones flung out by a 360° ring. */
+function nodeHasReliableBurnSource(node: CastNode): boolean {
+  if (node.igniteDuration > 0 || node.scorchedDuration > 0) return true;
+  if (node.zoneDuration > 0 && node.pattern !== 'ring') return true;
+  return node.triggers.some((trig) => nodeHasReliableBurnSource(trig.payload));
+}
+
 function nodeHasBurnSource(node: CastNode): boolean {
   if (node.igniteDuration > 0 || node.scorchedDuration > 0 || node.zoneDuration > 0) {
     return true;
@@ -310,6 +345,8 @@ function chainHasChargeSource(plan: CastPlan): boolean {
 
 interface ExperimentalEvalContext {
   hasBurnSource: boolean;
+  /** 1 for dependable burns; lower when the only fire is ring-scattered zones. */
+  burnReliability?: number;
   hasSunderSource: boolean;
   hasFractureSource?: boolean;
   hasRimeSource?: boolean;
@@ -344,7 +381,7 @@ function getDirectHitSignatureMult(
 
   // 4. Incendiary Flare / Thermite Jacket / Thermal Overpressure: bonus vs Burning / Scorched targets.
   if (node.burningBonusMult > 0 && ctx.hasBurnSource) {
-    const uptime = isSingleTarget ? 0.85 : 0.55;
+    const uptime = (isSingleTarget ? 0.85 : 0.55) * (ctx.burnReliability ?? 1);
     mult *= 1 + node.burningBonusMult * uptime;
   }
 
@@ -726,13 +763,19 @@ function evaluateNodeSingleTarget(
       }
       const align =
         zoneDurationSt > 0
-          ? 0.94
+          ? node.pattern === 'ring'
+            ? RING_ZONE_PULSE_REACH
+            : 0.94
           : node.pattern === 'ring'
             ? trig.payload.homing > 0
               ? Math.min(1, contact + 0.4)
               : Math.max(contact, 0.45)
             : 0.92;
       procCount = waspTriggerCountSt * expectedPulses * align;
+      procCount *= getPulseMineLandRate(
+        trig.payload,
+        procCount * trig.payload.count * parentProcScale * cyclesPerSec
+      );
     } else if (trig.event === 'onExpire') {
       // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
       // Detonating/returning projectiles always expire in-arena; straight 0-pierce rounds expire on impact.
@@ -1283,7 +1326,14 @@ function evaluateNodeSwarm(
                               )) / Math.max(0.2, pulseInterval)
                 )
               );
-      procCount = waspTriggerCountSw * expectedPulses;
+      procCount =
+        waspTriggerCountSw *
+        expectedPulses *
+        (zoneDurationSw > 0 && node.pattern === 'ring' ? RING_ZONE_PULSE_REACH : 1);
+      procCount *= getPulseMineLandRate(
+        trig.payload,
+        procCount * trig.payload.count * parentProcScale * cyclesPerSec
+      );
     } else if (trig.event === 'onExpire') {
       procCount = (isDetonatingOrReturning ? effectiveCount : contactedRounds) * waspTriggerScaleSw;
     } else if (trig.event === 'onBounce') {
@@ -1522,6 +1572,9 @@ export function evaluateCastPlan(
 
   const evalCtx: ExperimentalEvalContext = {
     hasBurnSource: chainHasBurnSource(plan),
+    burnReliability: plan.blocks.some((blk) => nodeHasReliableBurnSource(blk))
+      ? 1
+      : RING_ZONE_BURN_UPTIME,
     hasSunderSource: chainHasSunderSource(plan),
     hasFractureSource: chainHasFractureSource(plan),
     hasRimeSource: chainHasRimeSource(plan),

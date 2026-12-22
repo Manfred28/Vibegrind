@@ -120,6 +120,9 @@ const PROJECTILE_LABELS: Record<ProjectileArchetype, string> = {
   ball_lightning: 'Ball Lightning (BLT)',
 };
 
+/** Boss fight length (s) after which realised boss DPS is a fair sample of sustained output. */
+const DRIFT_SUSTAINED_BOSS_SEC = 12;
+
 export function computeStageAnomalyFlags(
   rec: Omit<PlaytestStageRecord, 'flags'>,
   isBounty = false
@@ -161,6 +164,11 @@ export function computeStageAnomalyFlags(
   ) {
     flags.push('PROGRESSION_WALL');
   }
+  // Low realised DPS only disproves the build model when the fight was damage-limited. A strong build
+  // that melts the boss or clears waves faster than they spawn runs out of targets, and overkill is
+  // not counted, so a clear without a sustained boss fight says nothing about the low side.
+  const lowSideMeaningful =
+    rec.outcome !== 'clear' || (rec.bossCombatSec ?? 0) >= DRIFT_SUSTAINED_BOSS_SEC;
   if (
     rec.bossCombatSec !== undefined &&
     rec.bossCombatSec >= 5 &&
@@ -168,7 +176,7 @@ export function computeStageAnomalyFlags(
     rec.buildDps >= 50 &&
     rec.bossDpsVsModelRatio !== undefined
   ) {
-    if (rec.bossDpsVsModelRatio >= 2.2 || rec.bossDpsVsModelRatio <= 0.18) {
+    if (rec.bossDpsVsModelRatio >= 2.2 || (lowSideMeaningful && rec.bossDpsVsModelRatio <= 0.18)) {
       flags.push('DPS_MODEL_DRIFT');
     }
   } else if (
@@ -183,7 +191,7 @@ export function computeStageAnomalyFlags(
       rec.effectiveDps !== undefined && upperRef > 0
         ? rec.effectiveDps / upperRef
         : rec.dpsVsModelRatio;
-    if (upperRatio >= 2.4 || rec.dpsVsModelRatio <= 0.18) {
+    if (upperRatio >= 2.4 || (lowSideMeaningful && rec.dpsVsModelRatio <= 0.18)) {
       flags.push('DPS_MODEL_DRIFT');
     }
   }

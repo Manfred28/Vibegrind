@@ -2605,8 +2605,9 @@ function runInvariantAssertions(
     };
     const driftOkFlag = computeStageAnomalyFlags({ ...baseDriftSample, dpsVsModelRatio: 1.0 }).includes('DPS_MODEL_DRIFT');
     const driftHighFlag = computeStageAnomalyFlags({ ...baseDriftSample, effectiveDps: 250, dpsVsModelRatio: 2.5 }).includes('DPS_MODEL_DRIFT');
-    const driftLowFlag = computeStageAnomalyFlags({ ...baseDriftSample, effectiveDps: 15, dpsVsModelRatio: 0.15 }).includes('DPS_MODEL_DRIFT');
-    const driftFlagOk = !driftOkFlag && driftHighFlag && driftLowFlag;
+    const driftLowFlag = computeStageAnomalyFlags({ ...baseDriftSample, outcome: 'death', effectiveDps: 15, dpsVsModelRatio: 0.15 }).includes('DPS_MODEL_DRIFT');
+    const driftOverkillFlag = computeStageAnomalyFlags({ ...baseDriftSample, effectiveDps: 15, dpsVsModelRatio: 0.15 }).includes('DPS_MODEL_DRIFT');
+    const driftFlagOk = !driftOkFlag && driftHighFlag && driftLowFlag && !driftOverkillFlag;
 
     const ok = moduleTuneOk && stageScaleOk && driftFlagOk;
     results.push({
@@ -3459,32 +3460,46 @@ function runInvariantAssertions(
       return evaluateCastPlan(compileCastPlan(wpn, openSlots), wpn, 90);
     };
 
-    const stdPeakSt = std9.bestSt.metrics.singleTargetDps;
-    const stdPeakSw = std9.bestSw.metrics.swarmDps;
-    const stdSeq = std9.bestSt.archetypes;
+    // Frames are compared on shared recipes, not on whatever each narrow beam happened to find: every
+    // 9–10 slot frame flies every winning recipe (trimmed or padded by one socket for the Ten-Bore) and
+    // keeps its best. Everything is scored at iLvl 90, because On Kill chains look infinite against the
+    // Lv 1 reference the beam ranks with.
+    // See docs/decisions/0014-live-calibrated-ratings-and-snare-pacing.md
+    const nineSlotRecipes = [std9, thermal9, blast9, tenBore10]
+      .flatMap((peak) => [peak.bestSt.archetypes, peak.bestSw.archetypes])
+      .flatMap((seq) =>
+        seq.length > 9 ? seq.map((_, drop) => seq.filter((__, idx) => idx !== drop)) : [seq]
+      )
+      .filter((seq) => isLegalCompleteCombo(seq));
+    const tenSlotRecipes = [
+      tenBore10.bestSt.archetypes,
+      tenBore10.bestSw.archetypes,
+      ...nineSlotRecipes.map((seq) => [...seq.slice(0, -1), 'heavy_brass', seq[seq.length - 1]]),
+    ];
+    const peakOnChassis = (archId: string, slots: number, recipes: string[][]) => {
+      const scored = recipes.map((seq) => ({ seq, metrics: evalSeqOnChassis(archId, slots, seq) }));
+      return {
+        st: scored.reduce((a, b) =>
+          b.metrics.singleTargetDps > a.metrics.singleTargetDps ? b : a
+        ),
+        sw: scored.reduce((a, b) => (b.metrics.swarmDps > a.metrics.swarmDps ? b : a)),
+      };
+    };
+    const stdPeak = peakOnChassis('clockwork_rotary', 9, nineSlotRecipes);
+    const blastPeak = peakOnChassis('blast_broadhead', 9, nineSlotRecipes);
 
-    const thermalPeakSt = Math.max(
-      thermal9.bestSt.metrics.singleTargetDps,
-      evalSeqOnChassis('thermal_igniter', 9, stdSeq).singleTargetDps
-    );
-    const blastPeakSt = Math.max(
-      blast9.bestSt.metrics.singleTargetDps,
-      evalSeqOnChassis('blast_broadhead', 9, stdSeq).singleTargetDps
-    );
-    const blastPeakSw = Math.max(
-      blast9.bestSw.metrics.swarmDps,
-      evalSeqOnChassis('blast_broadhead', 9, std9.bestSw.archetypes).swarmDps
-    );
-    const tenBorePeakSt = Math.max(
-      tenBore10.bestSt.metrics.singleTargetDps,
-      evalSeqOnChassis('heavy_ten_bore', 10, [
-        ...stdSeq.slice(0, -1),
-        'heavy_brass',
-        stdSeq[stdSeq.length - 1],
-      ]).singleTargetDps
-    );
+    const stdPeakSt = stdPeak.st.metrics.singleTargetDps;
+    const stdPeakSw = stdPeak.sw.metrics.swarmDps;
+    const thermalPeakSt = peakOnChassis('thermal_igniter', 9, nineSlotRecipes).st.metrics
+      .singleTargetDps;
+    const blastPeakSt = blastPeak.st.metrics.singleTargetDps;
+    const blastPeakSw = blastPeak.sw.metrics.swarmDps;
+    const tenBorePeakSt = peakOnChassis('heavy_ten_bore', 10, tenSlotRecipes).st.metrics
+      .singleTargetDps;
 
-    const pocketRatio = pocket5.bestSt.metrics.singleTargetDps / Math.max(1, stdPeakSt);
+    // The 5-slot frame cannot fly these recipes, so it keeps the beam-vs-beam comparison.
+    const pocketBeamStd = std9.bestSt.metrics.singleTargetDps;
+    const pocketRatio = pocket5.bestSt.metrics.singleTargetDps / Math.max(1, pocketBeamStd);
     const thermalRatio = thermalPeakSt / Math.max(1, stdPeakSt);
     const blastStRatio = blastPeakSt / Math.max(1, stdPeakSt);
     const blastSwRatio = blastPeakSw / Math.max(1, stdPeakSw);
@@ -3634,7 +3649,7 @@ function runInvariantAssertions(
     results.push({
       name: 'v1.15.0 Session 12A Final Maw: Specialized Chassis Beam-Search Parity (iLvl 90), Max-1 Socket Punch, 4×4 Defense Caps & Shard Economy',
       passed: ok,
-      detail: `Std9=${stdPeakSt}(${std9.bestSt.label}) | Pocket5=${pocket5.bestSt.metrics.singleTargetDps}(${pocketRatio.toFixed(2)}×) · Thermal9=${thermal9.bestSt.metrics.singleTargetDps}(${thermalRatio.toFixed(2)}×) · Blast9=${blast9.bestSt.metrics.singleTargetDps}(${blastStRatio.toFixed(2)}× ST/${blastSwRatio.toFixed(2)}× SW) · TenBore10=${tenBore10.bestSt.metrics.singleTargetDps}(${tenBoreRatio.toFixed(2)}×) | Punch1/1=${socketCapOk} | 4×4EHP=${met4x4.heavyEhp}(3×3=${met3x3.heavyEhp}, ARM=${met4x4.swarmArmorMitPct}%, EVA=${met4x4.swarmEvadePct}%) | Shards(M1=${m1},M10=${m10},M20=${m20})`,
+      detail: `Std9=${stdPeakSt}(${formatComboCodes(stdPeak.st.seq)}) | Pocket5=${pocket5.bestSt.metrics.singleTargetDps}(${pocketRatio.toFixed(2)}× beam/${(pocket5.bestSt.metrics.singleTargetDps / Math.max(1, stdPeakSt)).toFixed(2)}× best) · Thermal9=${thermalPeakSt}(${thermalRatio.toFixed(2)}×) · Blast9=${blastPeakSt}(${blastStRatio.toFixed(2)}× ST/${blastSwRatio.toFixed(2)}× SW) · TenBore10=${tenBorePeakSt}(${tenBoreRatio.toFixed(2)}×) | Punch1/1=${socketCapOk} | 4×4EHP=${met4x4.heavyEhp}(3×3=${met3x3.heavyEhp}, ARM=${met4x4.swarmArmorMitPct}%, EVA=${met4x4.swarmEvadePct}%) | Shards(M1=${m1},M10=${m10},M20=${m20})`,
     });
   }
 
