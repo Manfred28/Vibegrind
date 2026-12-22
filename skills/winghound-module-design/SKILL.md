@@ -40,7 +40,7 @@ When adding or reworking a module, keep all touchpoints in sync:
 
 - **Definitions & Scaling**: `src/game/types.ts` (archetype/fields), `src/game/catalog.ts` (`MODULE_BLUEPRINTS`, `createModuleItem` scaling, loot/Bazaar pool), `src/game/campaign.ts` (unlock tier).
 - **Compilation & Static Model**: `src/game/chainCompiler.ts` (modifier accumulation, cast-node fields, tags), `src/game/balanceAnalyzer.ts` (Boss & Swarm DPS modeling calibrated to 60Hz reality).
-- **60Hz Runtime & Rendering**: `src/game/engineState.ts` (fixed-size preallocated pools—never allocate per-frame!), `src/game/ordnanceCombat.ts` (physics, hit/tether/status hooks, zero recursion on shared damage), `src/game/rendering/projectilesRenderer.ts` / `effectsRenderer.ts` (60–30–10 clarity: player VFX stay *beneath* enemy bullets).
+- **60Hz Runtime & Rendering**: `src/game/world/*` (re-exported by `engineState.ts`; fixed-size preallocated pools—never allocate per-frame!), `src/game/ordnance/*` (re-exported by `ordnanceCombat.ts`; physics, hit/tether/status hooks, zero recursion on shared damage), `src/game/rendering/projectilesRenderer.ts` / `effectsRenderer.ts` (60–30–10 clarity: player VFX stay *beneath* enemy bullets).
 - **UI & Formatting**: `src/components/hangar/ModuleIcon.tsx` or `ProjectileIcon.tsx`, `src/components/hangar/moduleFormatting.ts`, `src/components/SettingsModal.tsx` (pool counts if experimental).
 - **Tests**: `scripts/balance.ts` (invariant assertions & tier counts) and `scripts/comboAudit.ts` (Suite C head-to-head rows).
 

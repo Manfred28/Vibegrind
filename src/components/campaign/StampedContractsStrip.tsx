@@ -11,7 +11,7 @@ import { FACTIONS } from '../../game/factions';
 import type { BountyContract, BountyPillar } from '../../game/types';
 import { BountySealIcon } from '../BountySealIcon';
 import { FactionCrest } from '../FactionCrest';
-import { AbyssalShardIcon } from '../FinalMawModal';
+import { AbyssalShardIcon } from '../AbyssalShardIcon';
 import { SolarSealIcon } from '../SolarSealIcon';
 import { Term } from '../Term';
 

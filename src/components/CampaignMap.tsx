@@ -61,7 +61,7 @@ import { BrassScripIcon } from './BrassScripIcon';
 import { EternalLightSpirePanel } from './campaign/EternalLightSpirePanel';
 import { CraftOrbIcon } from './CraftOrbIcon';
 import { DescentMapCanvas } from './DescentMapCanvas';
-import { AbyssalShardIcon } from './FinalMawModal';
+import { AbyssalShardIcon } from './AbyssalShardIcon';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 import { SettingsModal } from './SettingsModal';
 import { SolarSealIcon } from './SolarSealIcon';

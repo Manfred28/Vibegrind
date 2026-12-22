@@ -8,7 +8,7 @@ import {
   getContractVariantLabel,
 } from '../game/bounties';
 import { BOUNTY_PILLAR_META, getContractStrongboxExtras } from '../game/bountyPillars';
-import { AbyssalShardIcon } from './FinalMawModal';
+import { AbyssalShardIcon } from './AbyssalShardIcon';
 import { SolarSealIcon } from './SolarSealIcon';
 import { getStageById } from '../game/campaign';
 import { CRAFT_ORB_META } from '../game/craftOrbs';

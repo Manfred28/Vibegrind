@@ -21,7 +21,7 @@ import { MAW_CATALYST_SPECS, MAW_UPGRADE_SPECS } from '../game/mawUpgrades';
 import { FACTIONS, getFactionForVariant } from '../game/factions';
 import { getSortieFlightLogStamp } from '../game/radioChatter';
 import { RunStats } from '../game/types';
-import { AbyssalShardIcon } from './FinalMawModal';
+import { AbyssalShardIcon } from './AbyssalShardIcon';
 import { HANGAR_ASSETS } from './hangar/hangarAssets';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 import { SpeakerPortrait } from './RadioChatterOverlay';

@@ -29,7 +29,7 @@ import {
   EternalLightProgressState,
   WeaponItem,
 } from '../../game/types';
-import { AbyssalShardIcon } from '../FinalMawModal';
+import { AbyssalShardIcon } from '../AbyssalShardIcon';
 import { BountySealIcon } from '../BountySealIcon';
 import { getContractSealTooltip } from '../../game/bounties';
 import type { BountyContract } from '../../game/types';

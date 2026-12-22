@@ -1,7 +1,7 @@
 import { Stamp } from 'lucide-react';
 import { BOUNTY_PILLAR_META } from '../game/bountyPillars';
 import type { BountyOutcomeSummary, WritStampSummary } from '../game/types';
-import { AbyssalShardIcon } from './FinalMawModal';
+import { AbyssalShardIcon } from './AbyssalShardIcon';
 import { SolarSealIcon } from './SolarSealIcon';
 import { Term } from './Term';
 
