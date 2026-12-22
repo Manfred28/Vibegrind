@@ -6,7 +6,7 @@ import { compileMawUpgrades, createInitialMawProgress } from '../mawUpgrades';
 
 describe('bountyRewards', () => {
   const stage = getStageConfig(1, 1);
-  const scaling = computeBountyScaling(50, 'A');
+  const scaling = computeBountyScaling(50);
   const mawBonuses = compileMawUpgrades(createInitialMawProgress());
 
   it('awards a scripted Temper Forge Orb on first-ever bounty clear', () => {

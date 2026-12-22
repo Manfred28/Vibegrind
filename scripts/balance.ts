@@ -3276,42 +3276,15 @@ function runInvariantAssertions(
     const flakPierceRatio = flakPierce.swarmDps / Math.max(1, flakBare.swarmDps);
     const flakSwarmBoundedOk = flakPierceRatio > 1.05 && flakPierceRatio < 1.85;
 
-    // 5. All-tier Bounty scaling: D(-12) < C(-6) < B(-2) < A(+2) < S(+5) < S+(+8..+15)
-    //    AND decoupled Defense Attack scaling (D:-8, C:-5, B:-2, A:0, S:+2, S+:+4)
-    //    AND catapulting loot ABOVE frontierLevel for every tier including D & C (monotonically rising).
-    const bD = computeBountyScaling(25, 'D', 0.5, 'D');
-    const bC = computeBountyScaling(25, 'C', 0.75, 'C');
-    const bB = computeBountyScaling(25, 'B', 1.0, 'B');
-    const bA = computeBountyScaling(25, 'A', 1.5, 'B');
-    const bS = computeBountyScaling(25, 'S', 2.2, 'B');
-    const bSPlusGlass = computeBountyScaling(25, 'S+', 4.4, 'B');
-    const bSPlusTank = computeBountyScaling(25, 'S+', 4.4, 'S+');
-    const bCap = computeBountyScaling(50, 'S+', 6.0, 'S+');
+    // 5. Fixed bounty scaling: same offsets from the frontier for every build, loot above it, caps held.
+    const bMid = computeBountyScaling(25);
+    const bCap = computeBountyScaling(50);
     const bountyScalingOk =
-      bD.enemyLevel === 43 &&
-      bD.enemyAttackLevel === 53 &&
-      bC.enemyLevel === 51 &&
-      bC.enemyAttackLevel === 58 &&
-      bB.enemyLevel === 63 &&
-      bB.enemyAttackLevel === 63 &&
-      bA.enemyLevel === 67 &&
-      bA.enemyAttackLevel === 63 &&
-      bS.enemyLevel === 70 &&
-      bS.enemyAttackLevel === 63 &&
-      bSPlusGlass.enemyLevel >= 73 &&
-      bSPlusGlass.enemyLevel <= 80 &&
-      bSPlusGlass.enemyAttackLevel === 63 &&
-      bSPlusTank.enemyLevel === bSPlusGlass.enemyLevel &&
-      bSPlusTank.enemyAttackLevel === 69 &&
-      // Catapult guarantee: EVERY tier (including D and C) rolls above frontierLevel, rising monotonically
-      bD.lootMinIlvl >= bD.frontierLevel &&
-      bD.lootMaxIlvl >= bD.frontierLevel + 3 &&
-      bD.finaleChaseMax >= bD.frontierLevel + 5 &&
-      bC.finaleChaseMax > bD.finaleChaseMax &&
-      bB.finaleChaseMax > bC.finaleChaseMax &&
-      bA.finaleChaseMax >= bB.finaleChaseMax &&
-      bS.finaleChaseMax >= bA.finaleChaseMax &&
-      bSPlusGlass.lootMaxIlvl <= bSPlusGlass.frontierLevel + 6 &&
+      bMid.enemyLevel === bMid.frontierLevel + 2 &&
+      bMid.enemyAttackLevel === bMid.frontierLevel &&
+      bMid.lootMinIlvl >= bMid.frontierLevel &&
+      bMid.lootMaxIlvl > bMid.frontierLevel &&
+      bMid.finaleChaseMax > bMid.lootMaxIlvl &&
       bCap.enemyLevel <= BOUNTY_MAX_ENEMY_LEVEL &&
       bCap.enemyAttackLevel <= BOUNTY_MAX_ENEMY_LEVEL &&
       bCap.lootMaxIlvl <= BOUNTY_MAX_ILVL_CAP &&
@@ -3324,9 +3297,9 @@ function runInvariantAssertions(
       flakSwarmBoundedOk &&
       bountyScalingOk;
     results.push({
-      name: 'v1.11.0+ Balance Pass: Sub-1.0× Multicast Ceiling, Choke Trim, Flak+Pierce Swarm & Decoupled Bounty HP/Atk Scaling',
+      name: 'v1.11.0+ Balance Pass: Sub-1.0× Multicast Ceiling, Choke Trim, Flak+Pierce Swarm & Fixed Bounty Scaling',
       passed: ok,
-      detail: `DS(${dsL1.damageMult}→${dsL90.damageMult}) · TF(${tfL1.damageMult}→${tfL90.damageMult}) · 3×+2×=${stackMult}× · CHK(${chk65.damageMult}×)<HVY(${hvy65.damageMult}×) · FLK+PRC SW=${flakPierceRatio.toFixed(2)}× · Bounty@D25(HP D:${bD.enemyLevel}/B:${bB.enemyLevel}/A:${bA.enemyLevel}/S:${bS.enemyLevel}/S+:${bSPlusGlass.enemyLevel} · Atk B:${bSPlusGlass.enemyAttackLevel}/S+:${bSPlusTank.enemyAttackLevel}, cap:${bCap.enemyLevel}/${bCap.finaleChaseMax})`,
+      detail: `DS(${dsL1.damageMult}→${dsL90.damageMult}) · TF(${tfL1.damageMult}→${tfL90.damageMult}) · 3×+2×=${stackMult}× · CHK(${chk65.damageMult}×)<HVY(${hvy65.damageMult}×) · FLK+PRC SW=${flakPierceRatio.toFixed(2)}× · Bounty@D25(HP ${bMid.enemyLevel} · Atk ${bMid.enemyAttackLevel} · loot ≤${bMid.finaleChaseMax}, cap:${bCap.enemyLevel}/${bCap.finaleChaseMax})`,
     });
   }
 
@@ -4100,9 +4073,9 @@ function runInvariantAssertions(
     };
     const bonR0 = compileMawUpgrades(mawR0);
     const bonR10 = compileMawUpgrades(mawR10);
-    const scBase = computeBountyScaling(50, 'S', undefined, 'S');
-    const scR0 = computeBountyScaling(50, 'S', undefined, 'S', bonR0);
-    const scR10 = computeBountyScaling(50, 'S', undefined, 'S', bonR10);
+    const scBase = computeBountyScaling(50);
+    const scR0 = computeBountyScaling(50, bonR0);
+    const scR10 = computeBountyScaling(50, bonR10);
     const orbClearSame =
       getBountyClearOrbChance('double_boss', bonR10) ===
       getBountyClearOrbChance('double_boss', bonR0);
@@ -4217,17 +4190,17 @@ function runInvariantAssertions(
 
     // Scaling ceilings per pillar.
     const overclock = { ...compileMawUpgrades({ ...createInitialMawProgress(), upgrades: { bounty_escalation: 10 } }) };
-    const light140 = computeBountyScalingForFrontier({ frontierLevel: 140, pillar: 'light' }, 'S+', 4.4, 'S+', overclock);
-    const maw105 = computeBountyScalingForFrontier({ frontierLevel: 105, pillar: 'maw' }, 'A', 1.5, 'B');
+    const light140 = computeBountyScalingForFrontier({ frontierLevel: 140, pillar: 'light' }, overclock);
+    const maw105 = computeBountyScalingForFrontier({ frontierLevel: 105, pillar: 'maw' });
     results.push({
-      name: 'Endgame Bounties: Pillar Scaling Ceilings (loot ≤140, enemies ≤148, tier deltas kept)',
+      name: 'Endgame Bounties: Pillar Scaling Ceilings (loot ≤140, enemies ≤148, fixed offsets)',
       passed:
         light140.lootMaxIlvl <= 140 &&
         light140.finaleChaseMax <= 140 &&
         light140.enemyLevel <= 148 &&
         maw105.enemyLevel === 107 &&
         maw105.lootMaxIlvl === 110,
-      detail: `Light140 S+ overclock: loot ${light140.lootMinIlvl}–${light140.lootMaxIlvl} (chase ${light140.finaleChaseMax}), enemy ${light140.enemyLevel}/${light140.enemyAttackLevel} · Maw M-15 A-tier: enemy ${maw105.enemyLevel}, loot ≤${maw105.lootMaxIlvl}`,
+      detail: `Light140 overclock: loot ${light140.lootMinIlvl}–${light140.lootMaxIlvl} (chase ${light140.finaleChaseMax}), enemy ${light140.enemyLevel}/${light140.enemyAttackLevel} · Maw M-15: enemy ${maw105.enemyLevel}, loot ≤${maw105.lootMaxIlvl}`,
     });
   }
 

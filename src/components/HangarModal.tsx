@@ -2,6 +2,7 @@ import { DraftingTable, type DraftingTableBindings } from './hangar/DraftingTabl
 import { ArrowLeft, ArrowRight, CheckCircle2, Hammer, Lock, Rocket, ScrollText, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { evaluateBuildForAct } from '../game/balanceAnalyzer';
+import { suggestBuildImprovement, type BuildSuggestion } from '../game/buildAdvisor';
 import { compileCastPlan } from '../game/chainCompiler';
 import { getTotalCraftOrbCount } from '../game/craftOrbs';
 import { evaluateBuildClearGuidance } from '../game/farmingAdvisor';
@@ -16,6 +17,7 @@ import { getNextUnseenSpotlight } from '../game/tutorialTriggers';
 import {
   CastPlan,
   CompiledDefenseProfile,
+  CompiledMawBonuses,
   CraftOrbId,
   CraftOrbInventory,
   CubeSynergyId,
@@ -98,6 +100,7 @@ interface HangarModalProps {
     lockedImprintId?: string | null
   ) => { ok: boolean; message: string };
   playerGuidanceEnabled?: boolean;
+  compiledMawBonuses?: CompiledMawBonuses;
   onDisablePlayerGuidance?: () => void;
   onClose: () => void;
   launchLabel?: string;
@@ -183,6 +186,7 @@ export function HangarModal({
   onAwakenRelic,
   onEtchRelicImprints,
   playerGuidanceEnabled = true,
+  compiledMawBonuses,
   onDisablePlayerGuidance,
   onClose,
   launchLabel,
@@ -590,6 +594,57 @@ export function HangarModal({
       effectiveStageIndex,
     ]
   );
+
+  // Rating every possible move takes ~50–150ms on a full crate, so it runs once the bench settles.
+  const [buildSuggestion, setBuildSuggestion] = useState<BuildSuggestion | null>(null);
+  const inFirstLesson = firstHangarLesson?.step === 'goal' || firstHangarLesson?.step === 'readout';
+  const canSuggest =
+    playerGuidanceEnabled && !benchReadOnly && !inFirstLesson && activeBay === 'ordnance';
+  useEffect(() => {
+    setBuildSuggestion(null);
+    if (!canSuggest) return;
+    const timer = window.setTimeout(() => {
+      setBuildSuggestion(
+        suggestBuildImprovement(equippedWeapon, openSlots, cargo, (slots) => {
+          const plan = compileCastPlan(
+            equippedWeapon,
+            slots,
+            compiledMawBonuses,
+            defenseProfile,
+            areaLevel
+          );
+          return evaluateBuildForAct(plan, equippedWeapon, effectiveAct, effectiveStageIndex, {
+            areaLevelOverride: areaLevel,
+            isEndlessDark: areaLevel >= 41,
+            defenseProfile,
+          }).ratioToActTarget;
+        })
+      );
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [
+    areaLevel,
+    canSuggest,
+    cargo,
+    compiledMawBonuses,
+    defenseProfile,
+    effectiveAct,
+    effectiveStageIndex,
+    equippedWeapon,
+    openSlots,
+  ]);
+
+  const handleApplySuggestion = () => {
+    if (benchReadOnly || !buildSuggestion) return;
+    for (const step of buildSuggestion.steps) {
+      if (step.kind === 'install') onAssignSlot(step.slotIndex, step.incoming.id);
+      else onSwapSlots(step.fromSlot, step.toSlot);
+    }
+    setBuildSuggestion(null);
+    setSelectedSlot(null);
+    setSelectedCargoId(null);
+    sayBarnaby('slot_module');
+  };
 
   const activeFilledSlotCount = useMemo(() => {
     const lockedCount = Object.values(activeBenchWeapon.lockedSlots).filter(Boolean).length;
@@ -1159,6 +1214,8 @@ export function HangarModal({
                 openSlots={activeBenchOpenSlots}
                 castPlan={activeBenchCastPlan}
                 actEval={actEval}
+                suggestion={buildSuggestion}
+                onApplySuggestion={handleApplySuggestion}
                 readOnly={benchReadOnly}
                 isInspectingPreview={Boolean(inspectionPreview)}
                 previewOverflowCount={inspectionPreview?.overflowCount ?? 0}

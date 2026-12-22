@@ -853,8 +853,6 @@ function simulateStage(
         frontierLevel: stage.areaLevel,
         enemyLevel: effectiveAreaLevel,
         enemyAttackLevel: effectiveAttackLevel,
-        buildTier: 'B',
-        defenseTier: 'B',
         lootMinIlvl: stage.areaLevel,
         lootMaxIlvl: stage.areaLevel + 5,
         finaleChaseMin: stage.areaLevel + 3,
@@ -3130,12 +3128,7 @@ function runDeepEndgameStressSuite(opts: PlaytestCliOptions): void {
       isEndlessDark: true,
     });
     const defEval = evaluateDefenseMetrics(loadout.defenseProfile, stage.areaLevel);
-    const scaling = computeBountyScaling(
-      bc.depth,
-      evalRes.tier,
-      evalRes.ratioToActTarget,
-      defEval.overallTier
-    );
+    const scaling = computeBountyScaling(bc.depth);
     const companionBoss: EnemyKind | undefined =
       bc.variant === 'double_boss' ? 'boss_nyx_void' : undefined;
     const rec = simulateStage(stage, opts, {
@@ -3780,12 +3773,7 @@ function runBountyBalanceAudit(opts: PlaytestCliOptions): void {
 
   console.log(`\n=== 1. BOUNTY ALL-TIER AUDIT (Frontier D-${depth} · Lv ${frontierLevel} · human_avg · 2 seeds) ===`);
   for (const rig of tierRigs) {
-    const scaling = computeBountyScaling(
-      depth,
-      rig.evalRes.tier,
-      rig.evalRes.ratioToActTarget,
-      rig.defEval.overallTier
-    );
+    const scaling = computeBountyScaling(depth);
     // Sample 400 boss cache rolls to measure catapult iLvl delta vs frontier
     let sumDrop = 0;
     let maxDrop = 0;
@@ -3831,12 +3819,7 @@ function runBountyBalanceAudit(opts: PlaytestCliOptions): void {
 
   console.log(`\n=== 2. ALL 7 BOUNTY MUTATORS HEAD-TO-HEAD (B-Tier · D-${depth} Lv ${frontierLevel} · 3 seeds) ===`);
   const bRig = tierRigs[2];
-  const bScaling = computeBountyScaling(
-    depth,
-    bRig.evalRes.tier,
-    bRig.evalRes.ratioToActTarget,
-    bRig.defEval.overallTier
-  );
+  const bScaling = computeBountyScaling(depth);
   const mutSeeds = [42, 101, 202];
   for (const mutId of ALL_BOUNTY_MUTATOR_IDS) {
     let clears = 0;
@@ -3893,7 +3876,7 @@ function runEndgameContractAudit(opts: PlaytestCliOptions): void {
       isEndlessDark: true,
     });
     const defEval = evaluateDefenseMetrics(defenseProfile, frontier.frontierLevel);
-    const scaling = computeBountyScalingForFrontier(frontier, evalRes.tier, evalRes.ratioToActTarget, defEval.overallTier);
+    const scaling = computeBountyScalingForFrontier(frontier);
     const loadout = {
       castPlan,
       defenseProfile,
@@ -3997,7 +3980,7 @@ function runCaseFileAudit(opts: PlaytestCliOptions): void {
   ];
   for (const sc of scenarios) {
     const { evalRes, defEval, loadout } = buildLoadout(sc.frontier.frontierLevel, sc.frontier.pillar === 'maw' ? 'maw' : 'dark');
-    const scaling = computeBountyScalingForFrontier(sc.frontier, evalRes.tier, evalRes.ratioToActTarget, defEval.overallTier);
+    const scaling = computeBountyScalingForFrontier(sc.frontier);
     let clears = 0;
     const runs: string[] = [];
     for (const seed of seeds) {

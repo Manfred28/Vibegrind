@@ -1324,7 +1324,7 @@ function testCapstoneRushPacing(): BossAuditCheck[] {
     isEndlessDark: true,
   });
   const defEval = evaluateDefenseMetrics(defense, frontier.frontierLevel);
-  const scaling = computeBountyScalingForFrontier(frontier, evalRes.tier, evalRes.ratioToActTarget, defEval.overallTier);
+  const scaling = computeBountyScalingForFrontier(frontier);
   const secondary = getCapstoneSecondaryChoices(step)[0];
   const setup = (world: EngineWorldState) => {
     world.activeBounty = {

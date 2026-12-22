@@ -24,7 +24,6 @@ import {
   getMaxActiveBounties,
 } from './game/bounties';
 import { setWarrantTelemetryEnabled } from './game/telemetry';
-import { evaluateDefenseMetrics } from './game/defenseCompiler';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -246,29 +245,6 @@ export default function App() {
     getHighestUnlockedDarkStage(loadout.clearedStageIds)
   );
 
-  const getBuildTierForFrontier = useCallback(
-    (
-      frontierLevel: number
-    ): { tier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D'; powerRatio: number } => {
-      const ev = evaluateBuildForAct(
-        loadout.castPlan,
-        loadout.equippedWeapon,
-        5,
-        1,
-        {
-          areaLevelOverride: frontierLevel,
-          isEndlessDark: true,
-          defenseProfile: loadout.defenseProfile,
-        }
-      );
-      const singleRatio = ev.singleTargetDps / Math.max(1, ev.targetSingleDps);
-      // Anchor upward Bounty scaling primarily to boss single-target throughput so pure-swarm builds aren't walled
-      const powerRatio = Math.min(ev.ratioToActTarget, singleRatio * 1.15);
-      return { tier: ev.tier, powerRatio };
-    },
-    [loadout.castPlan, loadout.defenseProfile, loadout.equippedWeapon]
-  );
-
   const run = useWinghoundEngine({
     visualSettings,
     autoAimEnabled: saved.autoAimEnabled,
@@ -290,7 +266,6 @@ export default function App() {
     firstBountyOrbAwarded: loadout.firstBountyOrbAwarded,
     freeBountyGranted: loadout.freeBountyGranted,
     highestUnlockedDarkDepth,
-    getBuildTierForFrontier,
     stampNewBounty: loadout.stampNewBounty,
     consumeBountyContract: loadout.consumeBountyContract,
     recordBountyFailedAttempt: loadout.recordBountyFailedAttempt,
@@ -675,23 +650,14 @@ export default function App() {
   const warrantBoardVisible =
     loadout.warrantBoard.everHeld || loadout.activeBounties.length > 0;
 
-  /** Underwriters Appraisal: same scaling a launch would use (current build vs frontier). */
+  /** Underwriters Appraisal: same scaling a launch would use. */
   const appraiseWarrantOffer = useCallback(
     (offer: BountyContract) => {
       const frontier = getContractScalingFrontier(offer.stageId, highestUnlockedDarkDepth);
-      const frontierLv = frontier.frontierLevel;
-      const buildEval = getBuildTierForFrontier(frontierLv);
-      const defEval = evaluateDefenseMetrics(loadout.defenseProfile, frontierLv);
-      const scaling = computeBountyScalingForFrontier(
-        frontier,
-        buildEval.tier,
-        buildEval.powerRatio,
-        defEval.overallTier,
-        loadout.compiledMawBonuses
-      );
+      const scaling = computeBountyScalingForFrontier(frontier, loadout.compiledMawBonuses);
       return appraiseOffer(offer, scaling);
     },
-    [getBuildTierForFrontier, highestUnlockedDarkDepth, loadout]
+    [highestUnlockedDarkDepth, loadout]
   );
 
   const locateWarrantStage = useCallback(
@@ -1104,6 +1070,7 @@ export default function App() {
           onAwakenRelic={loadout.awakenKeystoneRelic}
           onEtchRelicImprints={loadout.etchKeystoneRelicImprints}
           playerGuidanceEnabled={saved.playerGuidanceEnabled}
+          compiledMawBonuses={loadout.compiledMawBonuses}
           onDisablePlayerGuidance={() => setPlayerGuidanceEnabled(false)}
           onClose={run.closeHangar}
           launchLabel={

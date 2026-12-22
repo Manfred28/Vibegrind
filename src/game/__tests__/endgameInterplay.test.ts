@@ -206,7 +206,7 @@ describe('Twin Endgame Interplay (The Final Maw <-> The Eternal Light)', () => {
 
     it('never drops Specialized Weapon Chassis from Endless Dark Bounties even when blueprints are unlocked', () => {
       const stage = getStageConfig(1, 1);
-      const scaling = computeBountyScaling(90, 'S');
+      const scaling = computeBountyScaling(90);
       const fullMaw = compileMawUpgrades({
         ...createInitialMawProgress(),
         upgrades: {
