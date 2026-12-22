@@ -2062,7 +2062,9 @@ export function buildDevBTierKitForDarkDepth(depth: number): DevBTierKit {
 
   const openSlots: Record<number, ModuleItem | null> = {};
   for (let i = 0; i < slots; i += 1) {
-    openSlots[i] = createModuleItem(chainTemplate[i], 'ace', false, gearLevel);
+    // Eight sockets lift an all-Ace kit into A tier, so its main gun drops to Brass from there on.
+    const rarity = slots >= 8 && chainTemplate[i] === 'soul_shard_lance' ? 'brass' : 'ace';
+    openSlots[i] = createModuleItem(chainTemplate[i], rarity, false, gearLevel);
   }
 
   const cargo: ModuleItem[] = [

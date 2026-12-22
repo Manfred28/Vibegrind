@@ -702,8 +702,8 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
           e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
           e.burstTimer = e.isMiniboss ? 0.11 : 0.15;
           e.recoilTimer = 0.1;
-          const lanceAtk = getScaledEnemyAttack(
-            'void_lance',
+          const slashAtk = getScaledEnemyAttack(
+            'void_slash',
             e.level,
             e.isElite || Boolean(e.isMiniboss)
           );
@@ -718,7 +718,7 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
             spd,
             ENEMY_BULLET_RADII.void_lance,
             'void_lance',
-            lanceAtk,
+            slashAtk,
             3.8
           );
           // Miniboss adds an angled flourish off-hand parry-shard
@@ -732,7 +732,7 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
               spd * 0.92,
               ENEMY_BULLET_RADII.void_shard,
               'void_shard',
-              lanceAtk,
+              slashAtk,
               3.8
             );
           }

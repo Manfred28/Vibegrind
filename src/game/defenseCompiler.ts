@@ -74,6 +74,7 @@ export type EnemyAttackKind =
   | 'void_shard'
   | 'void_orb'
   | 'void_lance'
+  | 'void_slash'
   | 'void_well'
   | 'eldritch_jaw'
   | 'eldritch_gaze'
@@ -248,6 +249,14 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     baseDamage: 29,
     baseAccuracy: 495,
     isHeavy: true,
+    isBoss: false,
+  },
+  // Tuxedo's mid-dash rakes: chip damage, so the telegraphed finishing Void-Lance is the hit to dodge.
+  // See docs/decisions/0016-casual-walls-and-honest-ratings.md
+  void_slash: {
+    baseDamage: 13,
+    baseAccuracy: 445,
+    isHeavy: false,
     isBoss: false,
   },
   void_well: {

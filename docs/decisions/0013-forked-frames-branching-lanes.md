@@ -3,7 +3,7 @@
 ## Metadata
 - **Date**: `2026-12-21`
 - **Game/Balance Version**: `1.17.0`
-- **Status**: `Accepted` for topology, compiler and runtime rules. **Tuning is open: the parity gate fails.**
+- **Status**: `Accepted` for topology, compiler and runtime rules. The parity gate was replaced by [0016](0016-casual-walls-and-honest-ratings.md), which these frames pass.
 - **Affected Files**: `src/game/catalog.ts`, `src/game/chainCompiler.ts`, `src/game/ordnanceCombat.ts`, `src/game/chainReadout.ts`, `src/components/hangar/*`, `scripts/lib/{buildSearch,forkedParity,forkedPresets}.ts`, `scripts/{balance,triggerAudit,comboAudit,scenarioAudit}.ts`
 
 ## Context & Observed Data

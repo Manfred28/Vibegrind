@@ -335,16 +335,16 @@ function simulateTightLootEconomy(runs = 10000): LootEconomySimResult {
 
 // ==================== 1. HARD INVARIANT ASSERTIONS ====================
 
-/** Forked Frame parity vs. Standard 9-Slot. See docs/decisions/0013-forked-frames-branching-lanes.md */
+/** Forked Frame parity vs. Standard 9-Slot. See docs/decisions/0013-forked-frames-branching-lanes.md and 0016 */
 function assertForkedFrameParity(frames: FrameParityResult[]): AssertionResult {
   const rows = gradeForkedParity(frames);
   return {
-    name: 'Forked Frame parity: best live Wishbone/Trident 9-slot builds vs. Standard 9-Slot (iLvl 55 & 90)',
+    name: 'Forked Frame parity: Wishbone/Trident vs. Standard 9-Slot, same crates, whole-stage clear speed (iLvl 55 & 90)',
     passed: rows.every((r) => r.failures.length === 0),
     detail: rows
       .map(
         (r) =>
-          `${r.archetypeId.split('_')[0]}@${r.itemLevel}: boss=${r.ratios.boss.toFixed(2)}x pack=${r.ratios.pack_front.toFixed(2)}x ring=${r.ratios.ring_360.toFixed(2)}x drift=${r.bossDriftDeltaPts.toFixed(0)}/${r.packDriftDeltaPts.toFixed(0)}pts${r.failures.length > 0 ? ` [${r.failures.join('; ')}]` : ''}`
+          `${r.archetypeId.split('_')[0]}@${r.itemLevel}: stage=${r.stageRatios.map((x) => x.toFixed(2)).join('/')}x (HP ×1/×2) bossDps=${r.bossRatio.toFixed(2)}x${r.failures.length > 0 ? ` [${r.failures.join('; ')}]` : ''}`
       )
       .join(' · '),
   };

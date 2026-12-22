@@ -10,6 +10,8 @@ import type { EngineWorldState } from '../../src/game/engineState';
 export const K_SURVIVAL = 0.5;
 
 export interface ScenarioRunMetrics {
+  /** Simulated seconds flown; shorter than the scenario when a field stage is cleared early. */
+  elapsedSec: number;
   damageDealt: number;
   dps: number;
   kills: number;
@@ -98,6 +100,7 @@ export function collectScenarioMetrics(
   const timeToClear = clears > 0 ? safeTime / clears : safeTime;
 
   return {
+    elapsedSec,
     damageDealt: world.stageDamageDealt,
     dps: world.stageDamageDealt / safeTime,
     kills,

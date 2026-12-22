@@ -1,3 +1,4 @@
+import { runScenarioSimulation } from '../../../scripts/lib/scenarios';
 import { describe, expect, it } from 'vitest';
 import {
   buildOpenSlots,
@@ -606,4 +607,24 @@ describe('Forked Frames — build search', () => {
       );
     }
   }, 30000);
+});
+
+describe('Forked Frames — stage parity simulation', () => {
+  const field = { waves: 1, perWave: 4, spacingSec: 0.5, waveGapSec: 1, enemyHp: 400, finaleHp: 2000 };
+  const plan = compileCastPlan(createWeaponItem('clockwork_rotary', 'ace', { forcedSlots: 3 }), {
+    0: createModuleItem('rivet_bolt', 'ace'),
+  });
+
+  it('ends once every arrival and the finale target are dead', () => {
+    const run = runScenarioSimulation(plan, 'pack_front', 11, { level: 55, durationSec: 120, field });
+    expect(run.kills).toBe(field.perWave + 1);
+    expect(run.elapsedSec).toBeLessThan(120);
+  });
+
+  it('takes longer against tougher enemies', () => {
+    const tough = { ...field, enemyHp: field.enemyHp * 6, finaleHp: field.finaleHp * 6 };
+    const seconds = (f: typeof field) =>
+      runScenarioSimulation(plan, 'pack_front', 11, { level: 55, durationSec: 240, field: f }).elapsedSec;
+    expect(seconds(tough)).toBeGreaterThan(seconds(field));
+  });
 });

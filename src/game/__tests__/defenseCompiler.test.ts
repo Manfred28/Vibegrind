@@ -10,6 +10,7 @@ import {
   computeEvadeChance,
   computeShieldAndHullHit,
   evaluateDefenseMetrics,
+  getScaledEnemyAttack,
   stepEvasionEntropy,
 } from '../defenseCompiler';
 
@@ -92,5 +93,13 @@ describe('defenseCompiler', () => {
     const metrics = evaluateDefenseMetrics(profile, 60);
     expect(metrics.compositeEhp).toBeGreaterThan(BASE_HULL_HP);
     expect(['S+', 'S', 'A', 'B', 'C', 'D']).toContain(metrics.overallTier);
+  });
+
+  it('keeps Tuxedo dash slashes well below the telegraphed Void-Lance', () => {
+    const slash = getScaledEnemyAttack('void_slash', 68);
+    const lance = getScaledEnemyAttack('void_lance', 68);
+    expect(slash.isHeavy).toBe(false);
+    expect(lance.isHeavy).toBe(true);
+    expect(slash.damage).toBeLessThanOrEqual(lance.damage * 0.5);
   });
 });

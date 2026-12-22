@@ -209,6 +209,8 @@ import {
 export { WORLD_W, WORLD_H };
 export type { CollectedLootPayload, EngineCallbacks };
 
+/** Stalker bosses harry the player mid-hunt rather than duel at full force. See ADR 0016. */
+const STALKER_ATTACK_LEVEL_OFFSET = 15;
 const VOID_REGULAR_KINDS = new Set<EnemyKind>([
   'void_sphynx',
   'void_maine_coon',
@@ -1664,7 +1666,7 @@ export class WinghoundEngine {
           rookStalker.maxHp = rookStalker.hp;
           spawnFloatingText(w, centerX, ab.minY + 95, 'ROOK CALLOWAY INBOUND!', '#FDE047', 1.2);
         }
-      } else if (bounty.contract.variant === 'stalker_hunt' && waveNum >= 1) {
+      } else if (bounty.contract.variant === 'stalker_hunt' && waveNum >= 2) {
         const stalkerKind = getBountyStalkerKindForStage(stage.id);
         this.spawnEnemy(
           stalkerKind,
@@ -1680,6 +1682,8 @@ export class WinghoundEngine {
         if (stalker) {
           stalker.isStalker = true;
           stalker.stalkerRetreatTimer = 6.5;
+          // HP is already rolled, so this only softens its attacks (about -25% damage).
+          stalker.level = Math.max(1, stalker.level - STALKER_ATTACK_LEVEL_OFFSET);
           stalker.hp = Math.max(1, Math.round(stalker.hp * 0.72));
           stalker.maxHp = stalker.hp;
           spawnFloatingText(

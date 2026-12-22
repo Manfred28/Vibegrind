@@ -92,7 +92,16 @@ describe('chainReadout', () => {
       translateChainWarning('On Hit at Slot 1 needs a projectile before it to trigger from.')
     ).toBe('Slot 1 (On Hit) does nothing: Triggers need a projectile before them.');
     expect(translateChainWarning('Something new')).toBe('Something new');
-    expect(describeBuildRating({ tier: 'S', actNumber: 3 })).toBe('well ahead of Act 3');
-    expect(describeBuildRating({ tier: 'D', actNumber: 1 })).toMatch(/^underpowered for Act 1/);
+    expect(describeBuildRating({ tier: 'S', actNumber: 3, ratioToActTarget: 2 })).toBe('well ahead of Act 3');
+    expect(describeBuildRating({ tier: 'D', actNumber: 1, ratioToActTarget: 0.3 })).toMatch(/^underpowered for Act 1/);
+  });
+
+  it('only calls an Endless Dark build ready when pilots usually clear with it', () => {
+    const rate = (tier: 'B' | 'S' | 'S+', ratioToActTarget: number) =>
+      describeBuildRating({ tier, actNumber: 4, ratioToActTarget }, true);
+    expect(rate('B', 1.1)).toMatch(/^risky/);
+    expect(rate('S', 2.2)).toMatch(/expect some losses$/);
+    expect(rate('S+', 3.5)).toBe('ready for this depth');
+    expect(rate('S+', 8)).toBe('far stronger than this depth needs');
   });
 });

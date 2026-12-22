@@ -1810,6 +1810,9 @@ function getActBossKind(
   return 'boss_purrdition';
 }
 
+/** Rating past which Endless Dark pilots cleared about 95% of stages (ADR 0016). */
+export const ENDLESS_OVERKILL_RATIO = 5;
+
 /**
  * Evaluates a live player CastPlan + Weapon (with real iLvl, rarity, and rolled affixes)
  * directly against the selected Act (or specific Stage X-1..X-4 / Endless Dark Depth)
@@ -1859,19 +1862,21 @@ export function evaluateBuildForAct(
 
   let tier: PowerTier = 'D';
   let verdictLabel = 'Underpowered';
+  // Endless Dark wording follows measured win rates (ADR 0016), not the campaign's tier names.
   if (ratio >= 2.8) {
     tier = 'S+';
-    verdictLabel = 'Overkill';
+    verdictLabel =
+      isEndlessDark && ratio < ENDLESS_OVERKILL_RATIO ? 'Depth Ready' : 'Overkill';
   } else if (ratio >= 1.95) {
     tier = 'S';
-    verdictLabel = 'Dominant';
+    verdictLabel = isEndlessDark ? 'Contested' : 'Dominant';
   } else if (ratio >= 1.35) {
     tier = 'A';
-    verdictLabel = 'Strong';
+    verdictLabel = isEndlessDark ? 'Contested' : 'Strong';
   } else if (ratio >= 0.92) {
     tier = 'B';
     verdictLabel = isEndlessDark
-      ? 'Depth Ready'
+      ? 'Risky'
       : stageIndex && stageIndex < 4
         ? 'Stage Ready'
         : 'Act Ready';

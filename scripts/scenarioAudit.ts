@@ -129,6 +129,7 @@ function buildPlan(slotIds: string[]): CastPlan {
 
 function aggregateMetrics(runs: ScenarioRunMetrics[]): ScenarioRunMetrics {
   return {
+    elapsedSec: median(runs.map((r) => r.elapsedSec)),
     damageDealt: median(runs.map((r) => r.damageDealt)),
     dps: median(runs.map((r) => r.dps)),
     kills: median(runs.map((r) => r.kills)),

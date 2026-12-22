@@ -1,81 +1,115 @@
 /**
  * Forked Frame vs. Standard 9-Slot parity harness.
- * See docs/decisions/0013-forked-frames-branching-lanes.md
+ * See docs/decisions/0013-forked-frames-branching-lanes.md and 0016-casual-walls-and-honest-ratings.md
  *
- * 1. Beam-search each frame, then hill-climb the most promising and most diverse results.
- * 2. Re-rank those finalists in the live 60 Hz scenario simulator, because the static model alone
- *    cannot see shared population caps, overkill, or spawn-budget pressure from parallel lanes.
- * 3. Compare the best live build per scenario, plus how far static drifts from live on each frame.
+ * 1. Deal the same random crate of modules to every frame.
+ * 2. Tune each frame from that crate with the Hangar's own build advisor, as a player would.
+ * 3. Fly whole stages in the 60 Hz simulator: a limited number of enemies arriving at the live pace,
+ *    then a boss. The score is how fast the stage is over.
  *
- * Both frame types go through exactly the same search, climb and finalist budget.
+ * An endless pack is deliberately not used: it rewards damage no real stage has targets for.
  */
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { evaluateCastPlan } from '../../src/game/balanceAnalyzer';
-import { getWeaponTopology } from '../../src/game/catalog';
-import { compileCastPlan } from '../../src/game/chainCompiler';
-import type { CastNode, CastPlan } from '../../src/game/types';
+import { evaluateBuildForAct } from '../../src/game/balanceAnalyzer';
+import { suggestBuildImprovement } from '../../src/game/buildAdvisor';
 import {
-  buildOpenSlots,
-  climbBuild,
-  formatComboCodes,
-  makeOpenWeapon,
-  sweepBeamSearch,
-} from './buildSearch';
+  createModuleItem,
+  DEFAULT_DROP_MODULE_ARCHETYPES,
+  getSlotLayout,
+  getWeaponTopology,
+} from '../../src/game/catalog';
+import { compileCastPlan } from '../../src/game/chainCompiler';
+import { getCanonicalEnemyHp } from '../../src/game/progression';
+import type { CastNode, CastPlan, ModuleItem, ModuleKind, WeaponItem } from '../../src/game/types';
+import { makeOpenWeapon } from './buildSearch';
 import { geometricMean, median } from './metrics';
 import { runScenarioSimulation } from './scenarios';
 
-export const FORKED_PARITY_SCENARIOS = ['boss', 'pack_front', 'ring_360'] as const;
-export type ForkedParityScenario = (typeof FORKED_PARITY_SCENARIOS)[number];
-
-/** Acceptance bands for `best forked live / best Std9 live`. */
-export const FORKED_PARITY_GATES: Record<ForkedParityScenario, { min: number; max: number }> = {
-  boss: { min: 0.8, max: 1.1 },
-  pack_front: { min: 0.8, max: 1.1 },
-  ring_360: { min: 0, max: 1.3 },
-};
-/** Forked static-vs-live drift may exceed linear drift by at most this many percentage points. */
-export const FORKED_DRIFT_MARGIN_PTS = 15;
+/**
+ * Acceptance band for `standard stage time / forked stage time` (median crate). Tighter below than the
+ * old raw-DPS band: arrival pacing is the same for every frame, so stage time moves less than damage.
+ */
+export const FORKED_PARITY_BAND = { min: 0.85, max: 1.1 } as const;
 export const FORKED_PARITY_ITEM_LEVELS = [55, 90] as const;
-export const FORKED_PARITY_SEEDS = [1337, 1434, 1531] as const;
+/** 1 = enemies at the gear's own level; 2 = gear that has fallen behind, where weak frames show. */
+export const FORKED_PARITY_ENEMY_HP = [1, 2] as const;
 
 const STD9_ARCHETYPE = 'clockwork_rotary';
 const FORKED_ARCHETYPES = ['wishbone_manifold', 'trident_manifold'] as const;
-const BEAM_WIDTH = 36;
-const FINALISTS_PER_AXIS = 7;
+const CRATE_SEEDS = [11, 23, 37, 53, 71, 97] as const;
+const CRATE_SIZE = 36;
+const STARTS_PER_CRATE = 4;
+const MAX_ADVISOR_STEPS = 12;
+/** Shape of a live Endless Dark stage: about 100 enemies over five waves. */
+const STAGE = { waves: 5, perWave: 20, spacingSec: 0.75, waveGapSec: 2.5 } as const;
+const STAGE_TIME_LIMIT_SEC = 240;
 
-export interface LiveFinalist {
-  codes: string;
-  staticSt: number;
-  staticSw: number;
-  live: Record<ForkedParityScenario, number>;
-  bossDriftPct: number;
-  packDriftPct: number;
-  peakActiveBullets: number;
-  sawNaN: boolean;
-}
+type OpenSlots = Record<number, ModuleItem | null>;
 
 export interface FrameParityResult {
   archetypeId: string;
   itemLevel: number;
-  finalists: LiveFinalist[];
-  /** Median absolute static-vs-live drift across finalists, in percentage points. */
-  bossDriftPct: number;
-  packDriftPct: number;
+  /** Seconds to finish the stage, per enemy HP multiplier, per crate. */
+  stageSec: number[][];
+  bossDps: number[];
+  sawNaN: boolean;
 }
 
 export interface ForkedParityRow {
   archetypeId: string;
   itemLevel: number;
-  ratios: Record<ForkedParityScenario, number>;
-  bossDriftDeltaPts: number;
-  packDriftDeltaPts: number;
+  /** One stage-speed ratio per FORKED_PARITY_ENEMY_HP entry. */
+  stageRatios: number[];
+  /** Informational: raw boss DPS on the same crates. */
+  bossRatio: number;
   failures: string[];
 }
 
-export function bestLive(frame: FrameParityResult, sc: ForkedParityScenario): LiveFinalist {
-  return frame.finalists.reduce((a, b) => (b.live[sc] > a.live[sc] ? b : a));
+function seededRandom(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function dealCrate(seed: number, itemLevel: number): ModuleItem[] {
+  const rng = seededRandom(seed);
+  return Array.from({ length: CRATE_SIZE }, (_, i) => {
+    const pool = DEFAULT_DROP_MODULE_ARCHETYPES;
+    const mod = createModuleItem(
+      pool[Math.floor(rng() * pool.length)],
+      rng() < 0.5 ? 'ace' : 'brass',
+      false,
+      itemLevel
+    );
+    return { ...mod, id: `crate_${seed}_${i}` };
+  });
+}
+
+/** A plausible first layout: shot, trigger, then boosted payloads (one per lane on forks). */
+function layOutStart(weapon: WeaponItem, crate: ModuleItem[], rng: () => number): OpenSlots {
+  const slots: OpenSlots = Object.fromEntries(
+    Array.from({ length: weapon.totalSlots }, (_, i) => [i, null])
+  );
+  const used = new Set<string>();
+  const fill = (slot: number, kind: ModuleKind) => {
+    const options = crate.filter((m) => m.kind === kind && !used.has(m.id));
+    const mod = options[Math.floor(rng() * options.length)];
+    if (!mod) return;
+    used.add(mod.id);
+    slots[slot] = mod;
+  };
+  const opening: ModuleKind[] = ['modifier', 'projectile', 'trigger'];
+  opening.forEach((kind, i) => fill(i, kind));
+  const { lanes } = getSlotLayout(weapon);
+  const rows = lanes.length > 0 ? lanes : [[3, 4, 5]];
+  for (const row of rows) {
+    row.forEach((slot, i) => fill(slot, i === row.length - 1 ? 'projectile' : 'modifier'));
+  }
+  return slots;
 }
 
 /** True when some node really splits into every lane (rather than falling back to a plain row). */
@@ -86,85 +120,62 @@ export function firesAllLanes(plan: CastPlan, laneCount: number): boolean {
   return plan.blocks.some(visit);
 }
 
-export function evaluateParityFrame(archetypeId: string, itemLevel: number): FrameParityResult {
-  const topology = getWeaponTopology(archetypeId);
-  const weapon = makeOpenWeapon(archetypeId, 'ace', 9, itemLevel);
-  const compile = (seq: string[]) =>
-    compileCastPlan(weapon, buildOpenSlots(seq, 'ace', itemLevel));
-  // Grade against level-appropriate enemy HP: the default Lv 1 reference wildly overrates On-Kill.
-  const evaluate = (plan: CastPlan) => evaluateCastPlan(plan, weapon, itemLevel);
-  const legal = (plan: CastPlan) => !topology || firesAllLanes(plan, topology.laneCount);
-
-  const pool = sweepBeamSearch(weapon, 'ace', 9, BEAM_WIDTH, topology).map(({ archetypes }) => {
-    const m = evaluate(compile(archetypes));
-    return { seq: archetypes, st: m.singleTargetDps, sw: m.swarmDps };
-  });
-  const peakSt = Math.max(1, ...pool.map((b) => b.st));
-  const peakSw = Math.max(1, ...pool.map((b) => b.sw));
-
-  const axes: Array<(st: number, sw: number) => number> = [
-    (st) => st,
-    (_st, sw) => sw,
-    (st, sw) => Math.sqrt((st / peakSt) * (sw / peakSw)),
-  ];
-  // One start per distinct trigger pattern keeps the live pool diverse; the static model has no
-  // ring_360 axis, so without this the ring comparison is decided by accident.
-  const triggerPattern = (seq: string[]) => seq.filter((id) => id.endsWith('_trigger')).join('|');
-  const picked = new Map<string, string[]>();
-  for (const axis of axes) {
-    const starts = new Map<string, string[]>();
-    for (const b of [...pool].sort((x, y) => axis(y.st, y.sw) - axis(x.st, x.sw))) {
-      const key = triggerPattern(b.seq);
-      if (!starts.has(key)) starts.set(key, b.seq);
-      if (starts.size >= FINALISTS_PER_AXIS) break;
-    }
-    for (const start of starts.values()) {
-      const climbed = climbBuild(weapon, 'ace', start, (plan) => {
-        if (!legal(plan)) return 0;
-        const m = evaluate(plan);
-        return axis(m.singleTargetDps, m.swarmDps);
-      });
-      picked.set(climbed.join('|'), climbed);
-    }
-  }
-
-  const finalists = [...picked.values()].map((seq): LiveFinalist => {
-    const plan = compile(seq);
-    const metrics = evaluate(plan);
-    const live = {} as Record<ForkedParityScenario, number>;
-    const dps = {} as Record<ForkedParityScenario, number>;
-    let peakActiveBullets = 0;
-    let sawNaN = false;
-    for (const sc of FORKED_PARITY_SCENARIOS) {
-      const runs = FORKED_PARITY_SEEDS.map((seed) =>
-        runScenarioSimulation(plan, sc, seed, { level: itemLevel })
-      );
-      live[sc] = geometricMean(runs.map((r) => Math.max(0.01, r.throughput)));
-      dps[sc] = geometricMean(runs.map((r) => Math.max(0.01, r.dps)));
-      peakActiveBullets = Math.max(peakActiveBullets, ...runs.map((r) => r.peakActiveBullets));
-      sawNaN ||= runs.some((r) => r.sawNaN);
-    }
-    const drift = (liveDps: number, staticDps: number) =>
-      (liveDps / Math.max(1, staticDps) - 1) * 100;
-    return {
-      codes: formatComboCodes(seq),
-      staticSt: metrics.singleTargetDps,
-      staticSw: metrics.swarmDps,
-      live,
-      bossDriftPct: drift(dps.boss, metrics.singleTargetDps),
-      packDriftPct: drift(dps.pack_front, metrics.swarmDps),
-      peakActiveBullets,
-      sawNaN,
-    };
-  });
-
-  return {
-    archetypeId,
-    itemLevel,
-    finalists,
-    bossDriftPct: median(finalists.map((f) => Math.abs(f.bossDriftPct))),
-    packDriftPct: median(finalists.map((f) => Math.abs(f.packDriftPct))),
+function tuneFromCrate(weapon: WeaponItem, crate: ModuleItem[], seed: number): CastPlan {
+  const topology = getWeaponTopology(weapon);
+  const level = weapon.itemLevel;
+  const rate = (slots: OpenSlots): number => {
+    const plan = compileCastPlan(weapon, slots);
+    if (topology && !firesAllLanes(plan, topology.laneCount)) return 0.0001;
+    return evaluateBuildForAct(plan, weapon, 5, undefined, {
+      areaLevelOverride: level,
+      isEndlessDark: true,
+    }).ratioToActTarget;
   };
+  const rng = seededRandom(seed * 7919);
+  let best = { slots: {} as OpenSlots, score: -1 };
+  for (let start = 0; start < STARTS_PER_CRATE; start += 1) {
+    let slots = layOutStart(weapon, crate, rng);
+    for (let i = 0; i < MAX_ADVISOR_STEPS; i += 1) {
+      const mounted = new Set(Object.values(slots).map((m) => m?.id));
+      const spare = crate.filter((m) => !mounted.has(m.id));
+      const suggestion = suggestBuildImprovement(weapon, slots, spare, rate);
+      if (!suggestion) break;
+      for (const step of suggestion.steps) {
+        slots =
+          step.kind === 'install'
+            ? { ...slots, [step.slotIndex]: step.incoming }
+            : { ...slots, [step.fromSlot]: slots[step.toSlot], [step.toSlot]: slots[step.fromSlot] };
+      }
+    }
+    const score = rate(slots);
+    if (score > best.score) best = { slots, score };
+  }
+  return compileCastPlan(weapon, best.slots);
+}
+
+export function evaluateParityFrame(archetypeId: string, itemLevel: number): FrameParityResult {
+  const weapon = makeOpenWeapon(archetypeId, 'ace', 9, itemLevel);
+  const plans = CRATE_SEEDS.map((seed) => tuneFromCrate(weapon, dealCrate(seed, itemLevel), seed));
+  let sawNaN = false;
+  const stageSec = FORKED_PARITY_ENEMY_HP.map((hpMult) =>
+    plans.map((plan, i) => {
+      const run = runScenarioSimulation(plan, 'pack_front', CRATE_SEEDS[i], {
+        level: itemLevel,
+        durationSec: STAGE_TIME_LIMIT_SEC,
+        field: {
+          ...STAGE,
+          enemyHp: getCanonicalEnemyHp('void_sphynx', itemLevel) * hpMult,
+          finaleHp: getCanonicalEnemyHp('boss_nyx_void', itemLevel) * hpMult,
+        },
+      });
+      sawNaN ||= run.sawNaN;
+      return run.elapsedSec;
+    })
+  );
+  const bossDps = plans.map(
+    (plan, i) => runScenarioSimulation(plan, 'boss', CRATE_SEEDS[i], { level: itemLevel }).dps
+  );
+  return { archetypeId, itemLevel, stageSec, bossDps, sawNaN };
 }
 
 export function gradeForkedParity(frames: FrameParityResult[]): ForkedParityRow[] {
@@ -175,32 +186,23 @@ export function gradeForkedParity(frames: FrameParityResult[]): ForkedParityRow[
         (f) => f.archetypeId === STD9_ARCHETYPE && f.itemLevel === forked.itemLevel
       );
       if (!linear) throw new Error(`No Std9 reference at iLvl ${forked.itemLevel}`);
-      const ratios = {} as Record<ForkedParityScenario, number>;
       const failures: string[] = [];
-      for (const sc of FORKED_PARITY_SCENARIOS) {
-        ratios[sc] = bestLive(forked, sc).live[sc] / Math.max(0.01, bestLive(linear, sc).live[sc]);
-        const { min, max } = FORKED_PARITY_GATES[sc];
-        if (ratios[sc] < min || ratios[sc] > max) {
-          failures.push(`${sc} ${ratios[sc].toFixed(2)}x outside ${min}-${max}`);
+      const stageRatios = FORKED_PARITY_ENEMY_HP.map((hpMult, h) => {
+        // Median: one crate with no workable standard build must not decide the verdict.
+        const ratio = median(linear.stageSec[h].map((sec, i) => sec / forked.stageSec[h][i]));
+        if (ratio < FORKED_PARITY_BAND.min || ratio > FORKED_PARITY_BAND.max) {
+          failures.push(
+            `stage at ${hpMult}x HP ${ratio.toFixed(2)}x outside ${FORKED_PARITY_BAND.min}-${FORKED_PARITY_BAND.max}`
+          );
         }
-      }
-      const bossDriftDeltaPts = forked.bossDriftPct - linear.bossDriftPct;
-      const packDriftDeltaPts = forked.packDriftPct - linear.packDriftPct;
-      for (const [label, delta] of [
-        ['boss', bossDriftDeltaPts],
-        ['pack', packDriftDeltaPts],
-      ] as const) {
-        if (delta > FORKED_DRIFT_MARGIN_PTS) {
-          failures.push(`${label} drift +${delta.toFixed(1)}pts vs linear`);
-        }
-      }
-      if (forked.finalists.some((f) => f.sawNaN)) failures.push('NaN in live simulation');
+        return ratio;
+      });
+      if (forked.sawNaN) failures.push('NaN in live simulation');
       return {
         archetypeId: forked.archetypeId,
         itemLevel: forked.itemLevel,
-        ratios,
-        bossDriftDeltaPts,
-        packDriftDeltaPts,
+        stageRatios,
+        bossRatio: geometricMean(linear.bossDps.map((dps, i) => forked.bossDps[i] / Math.max(1, dps))),
         failures,
       };
     });
