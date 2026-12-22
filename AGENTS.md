@@ -18,7 +18,8 @@ Run these checks before opening or updating a PR:
    - `npm run mob-audit`
    - `npm run boss-audit`
    - `npm run balance` (for balance/scaling changes)
-   - `npm run scenario-audit` (when touching modules, projectiles, triggers, statuses, enemies, or waves; regenerate `src/game/balanceCalibration.generated.json` with `--write-calibration` in the same PR when projectile physics change)
+   - `npm run scenario-audit` (when touching modules, projectiles, triggers, statuses, enemies, or waves; fails only on failures missing from `scripts/fixtures/scenarioAuditBaseline.json`; regenerate `src/game/balanceCalibration.generated.json` with `--write-calibration` in the same PR when projectile physics change)
+   - `npm run pilot-audit` (when touching Endless Dark enemies, stages, item scaling or defence): automated pilots fly the real engine. Save a run with `--out before.json` first and use `--compare before.json` after.
    - `npm run engine-trace` for refactors of engine code that must not change gameplay: run it with `--out base.json` before the change and `--compare base.json` after. It drives the real `WinghoundEngine`, which the playtest-based audits above do not. Any difference is a behaviour change.
 
 ## Architecture Guardrails

@@ -1,6 +1,7 @@
 import {
   getItemLevelScale,
   getItemPowerScale,
+  ITEM_LEVEL_STEP_ENDLESS,
   RarityRollSource,
   rollRarityForSource,
 } from './progression';
@@ -268,6 +269,24 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
   },
 };
 
+/** Enemy damage growth per level in Endless Dark (Lv 41-90), see `getEnemyDamageScale`. */
+const ENDLESS_ENEMY_DAMAGE_STEP = Math.pow(1.21, 1 / 10);
+
+/**
+ * Extra growth for cube stats across Endless Dark, so current cubes keep pace with enemy damage.
+ * Items gain 1.6% per level there while enemy damage gains 1.9%. Holds its Lv 90 value above.
+ * See docs/decisions/0018-endless-defence-and-live-pilots.md
+ */
+export function getEndlessCubeCatchUp(itemLevel: number): number {
+  const endlessLevels = Math.max(0, Math.min(90, Math.floor(itemLevel)) - 40);
+  return Math.pow(ENDLESS_ENEMY_DAMAGE_STEP / ITEM_LEVEL_STEP_ENDLESS, endlessLevels);
+}
+
+/** Item Power Scale of a cube's main stat. */
+function getCubePowerScale(itemLevel: number, rarity: Rarity): number {
+  return getItemPowerScale(itemLevel, rarity) * getEndlessCubeCatchUp(itemLevel);
+}
+
 export function computeCubePrimaryBaseValue(
   cubeType: PowerCubeType,
   rarity: Rarity,
@@ -285,7 +304,7 @@ export function computeCubePrimaryBaseValue(
           ? bp.baseShield
           : bp.baseHull;
   const scale =
-    getItemPowerScale(safeLevel, rarity) *
+    getCubePowerScale(safeLevel, rarity) *
     (isPlainBoosted ? PLAIN_CUBE_STAT_BOOST[rarity] : 1.0);
   return Math.round(base * scale);
 }
@@ -348,7 +367,11 @@ export const ALL_CUBE_BONUS_STATS: CubeBonusStatKey[] = CUBE_AFFIX_SPECS.map((s)
 /** Per-affix scale: iLvl-driven, moderated when a cube carries 2+ affixes. */
 export function getCubeAffixScale(itemLevel: number, affixCount: number): number {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
-  return Math.pow(getItemLevelScale(safeLevel), 0.72) * (affixCount >= 2 ? 0.78 : 0.92);
+  return (
+    Math.pow(getItemLevelScale(safeLevel), 0.72) *
+    getEndlessCubeCatchUp(safeLevel) *
+    (affixCount >= 2 ? 0.78 : 0.92)
+  );
 }
 
 /** Deterministic affix value for a cube at an iLvl with a given total affix count. */
@@ -489,7 +512,7 @@ export function createPowerCubeItem(
 
   const isPlainBoosted = resolvedSynergyId === null;
   const bp = CUBE_BLUEPRINTS[cubeType];
-  const totalScale = getItemPowerScale(safeLevel, rarity);
+  const totalScale = getCubePowerScale(safeLevel, rarity);
   const scale =
     totalScale * (isPlainBoosted ? PLAIN_CUBE_STAT_BOOST[rarity] : 1.0);
 

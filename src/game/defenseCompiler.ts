@@ -1331,10 +1331,20 @@ const DEFENSE_TIER_BANDS = {
   composite: { sPlus: 4000, s: 2000, a: 960, b: 580, c: 260 },
 } as const;
 
+/**
+ * How much harder enemies hit at a level than at Endless Dark D-1. The bands are set for the
+ * campaign; without this, the EHP that earns S+ at D-1 would still read S+ at D-50.
+ */
+function getEndlessDamageGrowth(enemyLevel: number): number {
+  return Math.max(1, getEnemyDamageScale(enemyLevel) / getEnemyDamageScale(41));
+}
+
 function gradeEhp(
-  ehp: number,
-  bands: { sPlus: number; s: number; a: number; b: number; c: number }
+  rawEhp: number,
+  bands: { sPlus: number; s: number; a: number; b: number; c: number },
+  damageGrowth: number
 ): DefensePowerTier {
+  const ehp = rawEhp / damageGrowth;
   if (ehp >= bands.sPlus) return 'S+';
   if (ehp >= bands.s) return 'S';
   if (ehp >= bands.a) return 'A';
@@ -1487,9 +1497,11 @@ export function evaluateDefenseMetrics(
     ((w1HitsOnEs + w1HitsOnHull) / Math.max(0.15, 1 - w1Evade)).toFixed(1)
   );
 
-  const swarmTier = gradeEhp(swarmEhp, DEFENSE_TIER_BANDS.swarm);
-  const heavyTier = gradeEhp(heavyEhp, DEFENSE_TIER_BANDS.heavy);
-  const overallTier = gradeEhp(compositeEhp, DEFENSE_TIER_BANDS.composite);
+  const swarmGrowth = getEndlessDamageGrowth(referenceEnemyLevel);
+  const heavyGrowth = getEndlessDamageGrowth(heavyReferenceLevel ?? referenceEnemyLevel);
+  const swarmTier = gradeEhp(swarmEhp, DEFENSE_TIER_BANDS.swarm, swarmGrowth);
+  const heavyTier = gradeEhp(heavyEhp, DEFENSE_TIER_BANDS.heavy, heavyGrowth);
+  const overallTier = gradeEhp(compositeEhp, DEFENSE_TIER_BANDS.composite, swarmGrowth);
 
   const swNorm = swarmEhp / DEFENSE_TIER_BANDS.swarm.a;
   const hvNorm = heavyEhp / DEFENSE_TIER_BANDS.heavy.a;
