@@ -40,7 +40,7 @@ import {
   WeaponItem,
 } from '../game/types';
 import { BountySealIcon } from './BountySealIcon';
-import { AbyssalShardIcon } from './FinalMawModal';
+import { AbyssalShardIcon } from './AbyssalShardIcon';
 import { DescentMobileStageGrid } from './campaign/DescentLaunchBar';
 import {
   buildCurvedSegment,
