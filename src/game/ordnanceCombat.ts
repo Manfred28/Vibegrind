@@ -1987,7 +1987,9 @@ export function emitCastNode(
         }
       }
       if (liveBalls >= ballCap && oldestBall) {
-        oldestBall.active = false;
+        // Must go through the release helper: a raw `active = false` leaks the live-bullet counter
+        // until it reaches PLAYER_BULLET_CAP and the gun stops firing.
+        releasePlayerBullet(world, oldestBall);
         oldestBall.ballReaimBounces = 0;
         oldestBall.age = oldestBall.lifetime;
       }

@@ -2590,16 +2590,22 @@ export function updateWorldClouds(world: EngineWorldState, dt: number): void {
   }
 }
 
+function clampGridIndex(cell: number, count: number): number {
+  return Math.max(0, Math.min(count - 1, Math.floor(cell)));
+}
+
 export function rebuildEnemySpatialGrid(world: EngineWorldState): void {
   for (let i = 0; i < world.enemyGrid.length; i += 1) {
     world.enemyGrid[i].length = 0;
   }
 
   for (const e of world.enemies) {
-    const minCol = Math.max(0, Math.floor((e.x - e.radius) / CELL_SIZE));
-    const maxCol = Math.min(GRID_COLS - 1, Math.floor((e.x + e.radius) / CELL_SIZE));
-    const minRow = Math.max(0, Math.floor((e.y - e.radius) / CELL_SIZE));
-    const maxRow = Math.min(GRID_ROWS - 1, Math.floor((e.y + e.radius) / CELL_SIZE));
+    // Clamp both ends into the grid: High-Altitude Theater extends the arena past WORLD_W/H, and
+    // projectile lookups clamp to the edge cells, so off-grid enemies must be filed there too.
+    const minCol = clampGridIndex((e.x - e.radius) / CELL_SIZE, GRID_COLS);
+    const maxCol = clampGridIndex((e.x + e.radius) / CELL_SIZE, GRID_COLS);
+    const minRow = clampGridIndex((e.y - e.radius) / CELL_SIZE, GRID_ROWS);
+    const maxRow = clampGridIndex((e.y + e.radius) / CELL_SIZE, GRID_ROWS);
 
     for (let r = minRow; r <= maxRow; r += 1) {
       const rowOff = r * GRID_COLS;

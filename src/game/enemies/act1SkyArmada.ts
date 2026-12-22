@@ -368,20 +368,22 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
 /** Calico Yarn-Snare Ring tuning (gentle Act 1 introduction of the notched ring-mine family). */
 const CALICO_SNARE = {
   maxActivePerBomber: 1,
-  telegraphSec: 0.9,
+  /** Shared across the whole pack so stacked rings always leave a readable way out. */
+  maxActiveTotal: 2,
+  telegraphSec: 1.25,
   startRadius: 40,
   /** Small safe eye right in the very middle of the ring (clears startRadius - ringThickness/2 - PLAYER_HITBOX_RADIUS). */
   centerSafeRadius: 26,
   maxRadius: 175,
   maxRadiusElite: 205,
-  expandSpeed: 122,
+  expandSpeed: 95,
   ringThickness: 10,
   gapHalfAngle: 0.72, // ~82° walkable notch (oracle uses 52°)
   gapHalfAngleElite: 0.6, // ~69° walkable notch for elite
   gapOffset: 0.86, // notch sits just off Barnaby's straight line, so AFK gets clipped while a short nudge enters the gap
   standoffFromPlayer: 92,
-  /** Seconds of Barnaby's velocity to lead the mine by (ring reaches him ~1.33s after the drop). */
-  leadSec: 0.8,
+  /** Seconds of Barnaby's velocity to lead the mine by (ring reaches him ~1.8s after the drop). */
+  leadSec: 1.2,
 } as const;
 
 function dropCalicoYarnSnare(
@@ -390,8 +392,12 @@ function dropCalicoYarnSnare(
   atk: { damage: number; accuracy: number }
 ): void {
   let active = 0;
-  for (const m of world.haloMines) if (m.ownerEnemyId === e.id) active += 1;
-  if (active >= CALICO_SNARE.maxActivePerBomber) return;
+  let activeTotal = 0;
+  for (const m of world.haloMines) {
+    if (m.ownerEnemyId === e.id) active += 1;
+    if (m.ownerKind === 'calico_bomber') activeTotal += 1;
+  }
+  if (active >= CALICO_SNARE.maxActivePerBomber || activeTotal >= CALICO_SNARE.maxActiveTotal) return;
   const p = world.player;
   const ab = world.arenaBounds;
   // Seat the mine a short step from Barnaby, on the bomber's side, so the ring sweeps through him.
