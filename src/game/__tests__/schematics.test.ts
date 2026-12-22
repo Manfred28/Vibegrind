@@ -202,7 +202,7 @@ describe('drop pool gate', () => {
 
   it('gates bounty cache gear', () => {
     const stage = getStageById('dark-20');
-    const scaling = computeBountyScaling(20, 'A');
+    const scaling = computeBountyScaling(20);
     const maw = compileMawUpgrades(createInitialMawProgress());
     withSeededRandom(5, () => {
       for (let i = 0; i < 120; i += 1) {

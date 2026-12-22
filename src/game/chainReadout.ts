@@ -11,7 +11,7 @@
  * Player text stays free of tuning numbers beyond simple damage percentages
  * (DESIGN_BIBLE §3.4); the raw compiler summary/warnings remain dev-only.
  */
-import type { ActBuildEvaluation } from './balanceAnalyzer';
+import { ENDLESS_OVERKILL_RATIO, type ActBuildEvaluation } from './balanceAnalyzer';
 import type {
   CastNode,
   CastPlan,
@@ -248,12 +248,34 @@ export function describeCastPlan(plan: CastPlan, modules: BarrelModules = {}): C
   return { sentences, issues };
 }
 
+/** Endless Dark depths are harder than their tier letters suggest; see ADR 0016 for the win rates. */
+function describeEndlessRating(
+  evalResult: Pick<ActBuildEvaluation, 'tier' | 'ratioToActTarget'>
+): string {
+  switch (evalResult.tier) {
+    case 'S+':
+      return evalResult.ratioToActTarget >= ENDLESS_OVERKILL_RATIO
+        ? 'far stronger than this depth needs'
+        : 'ready for this depth';
+    case 'S':
+    case 'A':
+      return 'a real fight at this depth, expect some losses';
+    case 'B':
+      return 'risky at this depth, about even odds';
+    case 'C':
+      return 'too weak for this depth';
+    default:
+      return 'underpowered for this depth, upgrade before pushing on';
+  }
+}
+
 /** Plain one-line meaning of the Act build rating (pairs with `actEval.tier`). */
 export function describeBuildRating(
-  evalResult: Pick<ActBuildEvaluation, 'tier' | 'actNumber'>,
+  evalResult: Pick<ActBuildEvaluation, 'tier' | 'actNumber' | 'ratioToActTarget'>,
   isEndlessDark = false
 ): string {
-  const where = isEndlessDark ? 'this depth' : `Act ${evalResult.actNumber}`;
+  if (isEndlessDark) return describeEndlessRating(evalResult);
+  const where = `Act ${evalResult.actNumber}`;
   switch (evalResult.tier) {
     case 'S+':
       return `far stronger than ${where} needs`;

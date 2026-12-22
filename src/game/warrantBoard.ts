@@ -935,6 +935,10 @@ export interface OfferAppraisal {
   guaranteedGear: number;
   maxGear: number;
   topIlvl: number;
+  /** Fixed for the contract, whatever build flies it. */
+  enemyLevel: number;
+  lootMinIlvl: number;
+  lootMaxIlvl: number;
 }
 
 /**
@@ -944,13 +948,16 @@ export interface OfferAppraisal {
  */
 export function appraiseOffer(
   offer: Pick<BountyContract, 'variant'>,
-  scaling: Pick<BountyRunScaling, 'finaleChaseMax' | 'lootMaxIlvl'>
+  scaling: Pick<BountyRunScaling, 'finaleChaseMax' | 'lootMinIlvl' | 'lootMaxIlvl' | 'enemyLevel'>
 ): OfferAppraisal {
   // Escrow + cache always totals at least 2 gear items; the cache tops up to 4 (6 for a doubled Heist).
   return {
     guaranteedGear: 2,
     maxGear: offer.variant === 'black_market_heist' ? 6 : 4,
     topIlvl: Math.max(scaling.finaleChaseMax, scaling.lootMaxIlvl),
+    enemyLevel: scaling.enemyLevel,
+    lootMinIlvl: scaling.lootMinIlvl,
+    lootMaxIlvl: scaling.lootMaxIlvl,
   };
 }
 

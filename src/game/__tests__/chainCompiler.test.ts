@@ -112,7 +112,7 @@ describe('chainCompiler', () => {
     );
   });
 
-  it('dampens cross-block multicast stacking and widens stacked Wingtip Pods spread', () => {
+  it('passes the carrier volley penalty to payloads and widens stacked Wingtip Pods spread', () => {
     const weapon = createWeaponItem('sparkcoil_detonator', 'ace', {
       forcedSlots: 6,
       forcedLockedSlots: {},
@@ -146,8 +146,12 @@ describe('chainCompiler', () => {
     });
     const singleChildMult = singleCarrierChain.blocks[0].triggers[0].payload.chainDamageMult;
     const doubleChildMult = doubleMulticastChain.blocks[0].triggers[0].payload.chainDamageMult;
-    // Double-multicast child inherits carrier penalty (0.70x) AND cross-block damper (0.84x)
-    expect(doubleChildMult).toBeLessThan(singleChildMult * 0.7);
+    // The child inherits part of the carrier volley's damage penalty; a two-multicast chain this short
+    // stays under the overload threshold...
+    expect(doubleChildMult).toBeLessThan(singleChildMult * 0.8);
+    expect(doubleMulticastChain.blocks[0].triggers[0].payload.overloadMult).toBe(1);
+    // ...and the three carriers still add up to more payload damage than one.
+    expect(doubleChildMult * 3).toBeGreaterThan(singleChildMult * 1.2);
   });
 
   it('keeps back-to-back riveted projectiles very rare when rolling weapon locked slots', () => {

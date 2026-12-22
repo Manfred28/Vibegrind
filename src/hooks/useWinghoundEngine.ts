@@ -35,7 +35,7 @@ import {
 } from '../game/campaign';
 import { compileCastPlan } from '../game/chainCompiler';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
-import { BASE_HULL_HP, evaluateDefenseMetrics } from '../game/defenseCompiler';
+import { BASE_HULL_HP } from '../game/defenseCompiler';
 import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
 import { isApexSolariusStage } from '../game/eternalLight';
 import type { PlaytestStageRecord } from '../game/playtestTypes';
@@ -166,10 +166,6 @@ export interface UseWinghoundEngineParams {
   firstBountyOrbAwarded: boolean;
   freeBountyGranted: boolean;
   highestUnlockedDarkDepth: number;
-  getBuildTierForFrontier: (frontierLevel: number) => {
-    tier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
-    powerRatio: number;
-  };
   stampNewBounty: (options?: {
     forcedVariant?: BountyVariant;
     forcedStageId?: string;
@@ -316,7 +312,6 @@ export function useWinghoundEngine({
   firstBountyOrbAwarded,
   freeBountyGranted,
   highestUnlockedDarkDepth,
-  getBuildTierForFrontier,
   stampNewBounty,
   consumeBountyContract,
   recordBountyFailedAttempt,
@@ -1334,14 +1329,8 @@ export function useWinghoundEngine({
       if (bountyContract) {
         // Phase 4: Maw/Light contracts scale off the contract stage's own area level.
         const frontier = getContractScalingFrontier(bountyContract.stageId, highestUnlockedDarkDepth);
-        const frontierLv = frontier.frontierLevel;
-        const buildEval = getBuildTierForFrontier(frontierLv);
-        const defEval = evaluateDefenseMetrics(effectiveDefenseProfile, frontierLv);
         const scaling = computeBountyScalingForFrontier(
           frontier,
-          buildEval.tier,
-          buildEval.powerRatio,
-          defEval.overallTier,
           compiledMawBonusesRef.current
         );
         activeBountyRunRef.current = {
@@ -1489,7 +1478,6 @@ export function useWinghoundEngine({
       consumeSolarSignet,
       defenseProfile,
       equippedWeapon,
-      getBuildTierForFrontier,
       highestUnlockedDarkDepth,
       markCampaignActive,
       openSlots,

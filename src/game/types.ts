@@ -333,12 +333,10 @@ export type WeaponMasterworkStat = 'damage' | 'cadence' | 'overcharge';
 
 export interface BountyRunScaling {
   frontierLevel: number;
-  /** Enemy HP & Armor level driven by player Offense tier */
+  /** Enemy HP & Armor level (fixed offset from the frontier) */
   enemyLevel: number;
-  /** Enemy Attack & bullet-speed level driven by player Defense tier (decoupled from Offense) */
+  /** Enemy Attack & bullet-speed level (fixed offset from the frontier) */
   enemyAttackLevel: number;
-  buildTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
-  defenseTier?: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
   lootMinIlvl: number;
   lootMaxIlvl: number;
   finaleChaseMin: number;
@@ -732,6 +730,8 @@ export interface CastNode {
   projectileName: string;
   damage: number;
   chainDamageMult: number; // accumulated modifier/multicast/trigger multiplier inherited from parent chain
+  /** Triggered payloads only: share of damage kept after the combined-boost soft cap (1 = no overload). */
+  overloadMult?: number;
   speed: number;
   radius: number;
   lifetime: number;

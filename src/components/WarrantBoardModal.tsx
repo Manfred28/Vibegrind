@@ -262,6 +262,15 @@ export function WarrantBoardModal({
     );
   };
 
+  const renderLevels = (offer: BountyContract) => {
+    const a = appraise(offer);
+    return (
+      <div className="text-[10.5px] font-mono-tabular text-[#C8B99D]">
+        Enemies Lv {a.enemyLevel} · Loot iLvl {a.lootMinIlvl}–{a.lootMaxIlvl}
+      </div>
+    );
+  };
+
   const renderAppraisal = (offer: BountyContract) => {
     if (!appraisalOpen) return null;
     if (!appraisedIds.has(offer.id)) {
@@ -331,6 +340,7 @@ export function WarrantBoardModal({
           {renderExtras(offer.stageId)}
           {renderStandingGain(offer)}
         </div>
+        {renderLevels(offer)}
         {renderAppraisal(offer)}
         <button
           type="button"
@@ -415,7 +425,8 @@ export function WarrantBoardModal({
         <div className="flex flex-wrap items-center gap-2">
           {renderExtras(offer.stageId)}
           {renderStandingGain(offer)}
-          {renderAppraisal(offer)}
+          {renderLevels(offer)}
+        {renderAppraisal(offer)}
         </div>
       </article>
     );
@@ -769,6 +780,7 @@ export function WarrantBoardModal({
                                 )
                               )}
                             </div>
+                            {renderLevels(c)}
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button

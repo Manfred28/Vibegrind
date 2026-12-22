@@ -930,7 +930,21 @@ export function stepScenario(
   }
 }
 
+/**
+ * A whole stage instead of an endless pack: enemies arrive at the pace the live game sends them, then
+ * one finale target. Only meaningful with `pack_front`; the run ends when everything is dead.
+ */
+export interface FieldStageSpec {
+  waves: number;
+  perWave: number;
+  spacingSec: number;
+  waveGapSec: number;
+  enemyHp: number;
+  finaleHp: number;
+}
+
 export interface RunScenarioOptions {
+  field?: FieldStageSpec;
   level?: number;
   durationSec?: number;
   swarmHpOverride?: number;
@@ -955,6 +969,64 @@ export function runScenarioSimulation(
       preferredRangePx,
     });
 
+    const field = opts?.field;
+    if (field) world.enemies = [];
+    let fieldWave = 1;
+    let fieldSpawned = 0;
+    let fieldTimer = 0.5;
+    /** Sends the next arrival when due; returns false once the finale target is dead. */
+    const stepField = (spec: FieldStageSpec, dtSec: number): boolean => {
+      fieldTimer -= dtSec;
+      const isFinale = fieldWave > spec.waves;
+      const waveSize = isFinale ? 1 : spec.perWave;
+      if (fieldSpawned >= waveSize) {
+        if (world.enemies.length > 0) return true;
+        if (isFinale) return false;
+        fieldWave += 1;
+        fieldSpawned = 0;
+        fieldTimer = spec.waveGapSec;
+        return true;
+      }
+      if (fieldTimer > 0) return true;
+      const slot = isFinale ? 4 : fieldSpawned % PACK_FRONT_OFFSETS.length;
+      world.enemies.push(
+        makeScenarioEnemy(
+          state.nextEnemyId++,
+          isFinale ? 'void_maine_coon' : 'tabby_scout',
+          WORLD_W * 0.5 + PACK_FRONT_OFFSETS[slot].ox,
+          world.player.y - 260 + PACK_FRONT_OFFSETS[slot].oy,
+          isFinale ? 36 : 22,
+          isFinale ? spec.finaleHp : spec.enemyHp,
+          { level: state.level, orbitDir: slot, isMiniboss: isFinale }
+        )
+      );
+      fieldSpawned += 1;
+      fieldTimer = spec.spacingSec;
+      return true;
+    };
+
+    /**
+     * Leads the nearest target with a slight hand wobble. Aiming at its current position lets a narrow
+     * gun miss the same weaving enemy forever, which no player would do.
+     */
+    const aimLikePlayer = (shotSpeed: number): void => {
+      const pilot = world.player;
+      let target: EnemyUnit | null = null;
+      let bestD = Infinity;
+      for (const e of world.enemies) {
+        const d = Math.hypot(e.x - pilot.x, e.y - pilot.y);
+        if (e.hp > 0 && d < bestD) {
+          bestD = d;
+          target = e;
+        }
+      }
+      if (!target) return;
+      const lead = shotSpeed > 0 ? Math.min(0.6, bestD / shotSpeed) : 0;
+      pilot.aimAngle =
+        Math.atan2(target.y + target.vy * lead - pilot.y, target.x + target.vx * lead - pilot.x) +
+        Math.sin(elapsed * 3.1) * 0.06;
+    };
+
     const dt = 1 / 60;
     const steps = Math.ceil(durationSec * 60);
     let elapsed = 0;
@@ -969,6 +1041,10 @@ export function runScenarioSimulation(
         return;
       }
       state.kills += 1;
+      if (field) {
+        world.enemies.splice(idx, 1);
+        return;
+      }
       if (scenarioId === 'boss_adds') {
         state.addKills += 1;
         world.enemies.splice(idx, 1);
@@ -1039,11 +1115,13 @@ export function runScenarioSimulation(
 
     const p = world.player;
     for (let step = 0; step < steps; step += 1) {
+      if (field && !stepField(field, dt)) break;
       elapsed += dt;
       world.totalTime += dt;
       world.spawnsThisFrame = 0;
 
       stepScenario(world, state, elapsed, dt);
+      if (field) aimLikePlayer(castPlan.blocks[0]?.speed ?? 0);
 
       // Fire root cast plan blocks
       if (castPlan.blocks.length > 0) {

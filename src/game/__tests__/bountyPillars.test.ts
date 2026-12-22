@@ -168,39 +168,31 @@ describe('Phase 4 · contract stages & bosses (§8.2)', () => {
 });
 
 describe('Phase 4 · scaling per pillar (§8.3)', () => {
-  const TIERS = ['D', 'C', 'B', 'A', 'S'] as const;
-
   it('Endless Dark scaling is unchanged (wrapper == frontier form)', () => {
-    for (const tier of TIERS) {
-      const a = computeBountyScaling(25, tier, 1.5, 'B');
-      const b = computeBountyScalingForFrontier({ frontierLevel: 65, pillar: 'dark' }, tier, 1.5, 'B');
-      expect(a).toEqual(b);
-      expect(a.lootMaxIlvl).toBeLessThanOrEqual(96);
-    }
+    const a = computeBountyScaling(25);
+    const b = computeBountyScalingForFrontier({ frontierLevel: 65, pillar: 'dark' });
+    expect(a).toEqual(b);
+    expect(a.lootMaxIlvl).toBeLessThanOrEqual(96);
     expect(getContractScalingFrontier('act2-4', 30)).toEqual({ frontierLevel: 70, pillar: 'dark' });
   });
 
-  it('Maw/Light scale from the contract stage area level with the same tier deltas', () => {
+  it('Maw/Light scale from the contract stage area level with the same offsets', () => {
     expect(getContractScalingFrontier('maw-15', 10)).toEqual({ frontierLevel: 105, pillar: 'maw' });
     expect(getContractScalingFrontier('light-4-c3', 10)).toEqual({ frontierLevel: 114, pillar: 'light' });
-    for (const tier of TIERS) {
-      const dark = computeBountyScalingForFrontier({ frontierLevel: 70, pillar: 'dark' }, tier, 1.5, 'B');
-      const maw = computeBountyScalingForFrontier({ frontierLevel: 105, pillar: 'maw' }, tier, 1.5, 'B');
-      expect(maw.enemyLevel - maw.frontierLevel).toBe(dark.enemyLevel - dark.frontierLevel);
-      expect(maw.lootMaxIlvl - maw.frontierLevel).toBe(dark.lootMaxIlvl - dark.frontierLevel);
-      expect(maw.finaleChaseMax - maw.frontierLevel).toBe(dark.finaleChaseMax - dark.frontierLevel);
-    }
+    const dark = computeBountyScalingForFrontier({ frontierLevel: 70, pillar: 'dark' });
+    const maw = computeBountyScalingForFrontier({ frontierLevel: 105, pillar: 'maw' });
+    expect(maw.enemyLevel - maw.frontierLevel).toBe(dark.enemyLevel - dark.frontierLevel);
+    expect(maw.lootMaxIlvl - maw.frontierLevel).toBe(dark.lootMaxIlvl - dark.frontierLevel);
+    expect(maw.finaleChaseMax - maw.frontierLevel).toBe(dark.finaleChaseMax - dark.frontierLevel);
   });
 
   it('honors the 140 loot ceiling (even with a maxed Overclock) and caps enemies at 148', () => {
     const overclock = { bountyEscalationRank: 10, bountyIlvlBonus: 50, bountyRarityLuckAdd: 0.4, bountyEnemyLevelBonus: 40 } as unknown as CompiledMawBonuses;
-    for (const tier of ['A', 'S', 'S+'] as const) {
-      const s = computeBountyScalingForFrontier({ frontierLevel: 140, pillar: 'light' }, tier, 4.4, 'S+', overclock);
-      expect(s.lootMaxIlvl).toBeLessThanOrEqual(BOUNTY_LOOT_HARD_CAP);
-      expect(s.finaleChaseMax).toBeLessThanOrEqual(BOUNTY_LOOT_HARD_CAP);
-      expect(s.enemyLevel).toBeLessThanOrEqual(148);
-      expect(s.enemyAttackLevel).toBeLessThanOrEqual(148);
-    }
+    const s = computeBountyScalingForFrontier({ frontierLevel: 140, pillar: 'light' }, overclock);
+    expect(s.lootMaxIlvl).toBeLessThanOrEqual(BOUNTY_LOOT_HARD_CAP);
+    expect(s.finaleChaseMax).toBeLessThanOrEqual(BOUNTY_LOOT_HARD_CAP);
+    expect(s.enemyLevel).toBeLessThanOrEqual(148);
+    expect(s.enemyAttackLevel).toBeLessThanOrEqual(148);
     // Deep Maw depths past Lv 140 clamp to the ceiling.
     expect(getContractScalingFrontier('maw-70', 1).frontierLevel).toBe(140);
   });

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ActBuildEvaluation } from '../../game/balanceAnalyzer';
+import { describeSuggestionStep, type BuildSuggestion } from '../../game/buildAdvisor';
 import {
   getSlotLayout,
   getWeaponTopology,
@@ -48,6 +49,56 @@ import { ModuleIcon } from './ModuleIcon';
 import { SlotRow, type SocketSizing } from './SlotRow';
 import { WeaponIcon } from './WeaponIcon';
 
+function BuildSuggestionStrip({
+  suggestion,
+  onApply,
+}: {
+  suggestion: BuildSuggestion;
+  onApply: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      data-testid="build-suggestion"
+      className="px-3.5 py-2.5 rounded-xl bg-[#1A150E]/92 border border-[#D4A048]/45 flex flex-wrap items-center justify-between gap-2.5 text-xs"
+    >
+      {open ? (
+        <>
+          <div className="min-w-0 flex-1 leading-snug text-[#DDD2BE]">
+            {suggestion.steps.map((step) => {
+              const text = describeSuggestionStep(step);
+              return <div key={text}>{text}</div>;
+            })}
+            <div className="font-mono-tabular text-[11px] text-emerald-300">
+              Rating {suggestion.before.toFixed(2)}× → {suggestion.after.toFixed(2)}×
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onApply}
+            className="wh-btn-brass min-h-[32px] px-3 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            Apply
+          </button>
+        </>
+      ) : (
+        <>
+          <span className="text-[#FDE68A] font-semibold">
+            You own gear that would make this build stronger.
+          </span>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="wh-btn-steel min-h-[32px] px-3 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            Suggest an improvement
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 interface OrdnanceChainBenchProps {
   equippedWeapon: WeaponItem;
   openSlots: Record<number, ModuleItem | null>;
@@ -75,6 +126,8 @@ interface OrdnanceChainBenchProps {
   onHoverModule: (mod: ModuleItem | null, slotIndex?: number | null) => void;
   onJumpToForge?: () => void;
   clearGuidance?: BuildClearGuidance | null;
+  suggestion?: BuildSuggestion | null;
+  onApplySuggestion?: () => void;
   onDisablePlayerGuidance?: () => void;
   showExtraDetails?: boolean;
 }
@@ -115,6 +168,8 @@ export function OrdnanceChainBench({
   onHoverModule,
   onJumpToForge,
   clearGuidance = null,
+  suggestion = null,
+  onApplySuggestion,
   onDisablePlayerGuidance,
   showExtraDetails = false,
 }: OrdnanceChainBenchProps) {
@@ -954,6 +1009,14 @@ export function OrdnanceChainBench({
                                   : ''}
                               </span>
                             </Term>
+                            {(inspectedCompiledNode.overloadMult ?? 1) < 0.97 && (
+                              <span
+                                className="text-amber-300"
+                                title="This payload's combined boosts are past the Overload limit. Boosts beyond that still help, but less."
+                              >
+                                Overloaded: {Math.round((inspectedCompiledNode.overloadMult ?? 1) * 100)}% Dmg
+                              </span>
+                            )}
                           </>
                         )}
                       </div>
@@ -990,7 +1053,14 @@ export function OrdnanceChainBench({
       </div>
 
       {/* Quiet Warm-Brass Low Wave-Clear Guidance Strip (gated by Build & Farming Guidance setting) */}
-      {clearGuidance && !isInspectingPreview && (
+      {suggestion && onApplySuggestion && !isInspectingPreview && (
+        <BuildSuggestionStrip
+          key={suggestion.steps.map(describeSuggestionStep).join('|')}
+          suggestion={suggestion}
+          onApply={onApplySuggestion}
+        />
+      )}
+      {clearGuidance && !suggestion && !isInspectingPreview && (
         <div className="px-3.5 py-2.5 rounded-xl bg-[#1A150E]/92 border border-[#D4A048]/45 flex flex-wrap items-center justify-between gap-2.5 text-xs">
           <div className="flex items-start gap-2 min-w-0 flex-1">
             <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />

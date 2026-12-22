@@ -1998,7 +1998,7 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
     minSlotsFloor: 9,
     maxSlotsCap: 10,
     chassisSpecialty: 'heavy_ten_bore',
-    specialtySummary: '10-Slot Heavy Ceiling · -25% Trigger Cast-Time Drag · Heavy Recoil Cadence',
+    specialtySummary: '10-Slot Heavy Ceiling · -25% Trigger Cast-Time Drag · Payloads Overload 1.5× Later · Heavy Recoil Cadence',
     lockAffinityPool: [
       'on_hit_trigger',
       'on_crit_trigger',

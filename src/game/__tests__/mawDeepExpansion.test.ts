@@ -48,7 +48,7 @@ function makeBountyWorld(mutatorId: BountyMutatorId) {
       createdAt: 1,
       source: 'dev',
     },
-    scaling: computeBountyScaling(60, 'A'),
+    scaling: computeBountyScaling(60),
     escrowItemCount: 0,
     escrowOrbCount: 0,
     escrowScrip: 0,
@@ -247,7 +247,7 @@ describe('Endgame Bounty expansion', () => {
 
   it('grants doubled heist spoils and Tri-Ace Boss Rush rewards in resolveBountyClearSpoils', () => {
     const stage = getStageConfig(1, 1);
-    const scaling = computeBountyScaling(60, 'A');
+    const scaling = computeBountyScaling(60);
     const mawBonuses = compileMawUpgrades(createInitialMawProgress());
 
     const bossRush = resolveBountyClearSpoils({

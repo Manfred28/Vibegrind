@@ -1,7 +1,7 @@
 # WINGHOUND — Official Design Bible
 
 > **Status**: Canonical Living Document  
-> **Game Balance Version**: `1.17.0` (`2026-12-18`)  
+> **Game Balance Version**: `1.18.2` (`2026-12-22`)  
 > **Balance Testing Skill**: `skills/winghound-balance-testing/SKILL.md`  
 > **Enemy Design Skill**: `skills/winghound-enemy-design/SKILL.md`  
 > **Boss Design Skill**: `skills/winghound-boss-design/SKILL.md`  
@@ -280,6 +280,7 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 ### 5.2 Deterministic Left-to-Right Chain Compilation
 - **Strict Forward Semantics**: Modifiers and multicasts strictly apply forward (never backward unless a future module explicitly sets `applyDirection: 'backward'`). Trailing modifiers never wrap around the weapon and add zero cooldown overhead.
 - **Intervening Modifiers Before Triggers**: `[Proj 1] [Mod/Multicast...] [Trigger] [Proj 2]` attaches `Trigger` cleanly onto `Proj 1` while forwarding the intervening modifiers strictly onto `Proj 2`—with zero phantom mid-chain `Brass Primer` shots.
+- **Payload Overload (v1.18.0, ADR `0015`)**: A triggered payload's combined boost (carrier shots × payload shots × damage × crit × forks) works in full up to 12×; anything beyond still helps, but less. Barrel shots are never affected, and the Dreadnought Ten-Bore overloads 1.5× later.
 - **Parent-to-Child Multiplier Inheritance & Additive/Multiplicative Damage Formula**: Positive modifier `+Dmg%` bonuses (core positive damage mods + rolled bonus `+Dmg%` affixes) combine **additively** (`1 + Σ(+Dmg%)`), while negative/trade-off modifiers (`<1.0×` such as *Twin Barrel* `0.80×`, *Triple Fan* `0.70×`, *6-Way Nova* `0.48×`, *Piercing Tip* `0.96×`, *Ricochet Rim* `0.95×`) apply as **true multiplicative penalties** that never soften with Item Level. Every projectile carries its accumulated `chainDamageMult` into triggered children (`child.chainDamageMult = parent.chainDamageMult × triggerMult × (1 + ΣchildPosDmg%) × ΠchildPenaltyMults`), capped at `MAX_CHAIN_DEPTH = 3`. Chassis `baseStats.damageMult` applies cleanly **once** per projectile (never double-compounded).
 - **Unified Weapon Cadence & Trigger Drag**: Each compiled cast block computes its own `castInterval` from the projectile's base cast time, modifier rate multipliers, and weapon `cadenceMult` (`0.065s` floor; Napalm raw floor `0.38s`, Magneto-Snare `0.26s`, Clockwork Sky-Mine `0.24s`). Triggered heavy child payloads contribute `55%` of their excess cast time above `0.20s` as **trigger cast-time drag** onto the parent block, keeping fast primers from bypassing slow heavy-payload cast times for free.
 

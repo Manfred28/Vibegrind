@@ -708,32 +708,22 @@ export function getContractIssuer(contract: Pick<BountyContract, 'factionId' | '
   };
 }
 
-/**
- * Computes dynamic Bounty enemy scaling and top drop iLvl from the player's
- * current highest unlocked Endless Dark frontier level, evaluated Offense tier (`buildTier`),
- * and evaluated Defense tier (`defenseTier`):
- *  - Enemy HP & Armor (`enemyLevel`) scales smoothly with Offense tier so every tier is
- *    largely clearable while staying genuinely challenging:
- *      D: -22 · C: -14 · B: -2 · A: +2 · S: +5 · S+: +8..+15
- *  - Enemy Attack & Bullet Speed (`enemyAttackLevel`) scales separately with Defense tier
- *    so fortified rigs feel real pressure without turning B/C/D mutator runs into 2-shot cliffs:
- *      D: -8 · C: -5 · B: -2 · A: +0 · S: +2 · S+: +4 (with D: -12 / C: -7 offense caps)
- *  - Every tier (including D and C) earns catapulting loot ABOVE frontierLevel (+2..+9 chase)
- *    while preserving strictly better top-end ceilings for higher tiers.
- */
+// See docs/decisions/0015-payload-overload-and-fixed-bounty-levels.md
+/** Every contract is flown at the same offsets from its frontier, whatever build the player brings. */
+export const BOUNTY_ENEMY_LEVEL_OFFSET = 2;
+const BOUNTY_LOOT_TOP_OFFSET = 5;
+const BOUNTY_CHASE_MIN_OFFSET = 3;
+const BOUNTY_CHASE_TOP_OFFSET = 8;
+const BOUNTY_WARDEN_BOOST = 0.085;
+
+/** Bounty scaling for an Act or Endless Dark contract at the deepest unlocked Endless Dark depth. */
 export function computeBountyScaling(
   highestUnlockedDarkDepth: number,
-  buildTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D',
-  buildPowerRatio?: number,
-  defenseTier?: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D',
   mawBonuses?: CompiledMawBonuses
 ): BountyRunScaling {
   const depth = Math.max(1, Math.min(50, Math.floor(highestUnlockedDarkDepth)));
   return computeBountyScalingForFrontier(
     { frontierLevel: ENDLESS_DARK_LEVEL_FLOOR - 1 + depth, pillar: 'dark' },
-    buildTier,
-    buildPowerRatio,
-    defenseTier,
     mawBonuses
   );
 }
@@ -757,17 +747,14 @@ export function getContractScalingFrontier(
 }
 
 /**
- * Pillar-aware core of `computeBountyScaling`. The per-tier offense/defense deltas and loot
- * chase offsets are identical for every pillar; only the ceilings differ:
+ * Pillar-aware core of `computeBountyScaling`. The enemy and loot
+ * offsets are fixed and identical for every pillar; only the ceilings differ:
  *  - dark: iLvl 96 / enemy 115 (Abyssal Warrant Overclock lifts both, up to 140 / 145);
  *  - maw & light: iLvl `min(140, frontier + chase)`, enemy `frontier + delta` up to 148.
  * The Overclock keeps its iLvl/rarity/enemy bonus in the endgame but never passes 140 loot.
  */
 export function computeBountyScalingForFrontier(
   frontier: { frontierLevel: number; pillar: BountyPillar },
-  buildTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D',
-  buildPowerRatio?: number,
-  defenseTier?: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D',
   mawBonuses?: CompiledMawBonuses
 ): BountyRunScaling {
   const pillar = frontier.pillar;
@@ -775,7 +762,6 @@ export function computeBountyScalingForFrontier(
   const frontierLevel = endgame
     ? Math.max(ENDLESS_DARK_LEVEL_FLOOR, Math.min(BOUNTY_LOOT_HARD_CAP, Math.floor(frontier.frontierLevel)))
     : Math.max(ENDLESS_DARK_LEVEL_FLOOR, Math.min(90, Math.floor(frontier.frontierLevel)));
-  const lowTierEnemyFloor = 34;
 
   // Single Maw Refit upgrade: Abyssal Warrant Overclock boosts Bounty item iLvl & item rarity (NOT orbs)
   const escalationRank = Math.max(0, mawBonuses?.bountyEscalationRank ?? 0);
@@ -799,107 +785,16 @@ export function computeBountyScalingForFrontier(
       ? Math.min(135, BOUNTY_MAX_ENEMY_LEVEL + escalatedAtkBonus)
       : BOUNTY_MAX_ENEMY_LEVEL;
 
-  const effectiveDefTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D' =
-    defenseTier ?? (buildTier === 'D' || buildTier === 'C' ? buildTier : 'B');
-  const defAttackDelta: Record<'S+' | 'S' | 'A' | 'B' | 'C' | 'D', number> = {
-    D: -8,
-    C: -5,
-    B: -2,
-    A: 0,
-    S: 2,
-    'S+': 4,
-  };
-  const maxOffenseAtkCap =
-    buildTier === 'D'
-      ? Math.max(lowTierEnemyFloor, frontierLevel - 12 + escalatedAtkBonus)
-      : buildTier === 'C'
-        ? Math.max(lowTierEnemyFloor, frontierLevel - 7 + escalatedAtkBonus)
-        : maxAtkCap;
-  const enemyAttackLevel = Math.min(
-    maxAtkCap,
-    maxOffenseAtkCap,
-    Math.max(lowTierEnemyFloor, frontierLevel + defAttackDelta[effectiveDefTier] + escalatedAtkBonus)
-  );
-
-  if (buildTier === 'D') {
-    const enemyLevel = Math.min(
-      maxEnemyCap,
-      Math.max(lowTierEnemyFloor, frontierLevel - 22 + escalatedEnemyBonus)
-    );
-    return {
-      frontierLevel,
-      enemyLevel,
-      enemyAttackLevel,
-      buildTier,
-      defenseTier: effectiveDefTier,
-      pillar,
-      lootMinIlvl: Math.min(maxIlvlCap, Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + ilvlBonus)),
-      lootMaxIlvl: Math.min(maxIlvlCap, frontierLevel + 3 + ilvlBonus),
-      finaleChaseMin: Math.min(maxIlvlCap, frontierLevel + 2 + ilvlBonus),
-      finaleChaseMax: Math.min(maxIlvlCap, frontierLevel + 5 + ilvlBonus),
-      wardenChanceBoost: Number((0.05 + rarityLuckAdd).toFixed(3)),
-    };
-  }
-
-  if (buildTier === 'C') {
-    const enemyLevel = Math.min(
-      maxEnemyCap,
-      Math.max(lowTierEnemyFloor, frontierLevel - 14 + escalatedEnemyBonus)
-    );
-    return {
-      frontierLevel,
-      enemyLevel,
-      enemyAttackLevel,
-      buildTier,
-      defenseTier: effectiveDefTier,
-      pillar,
-      lootMinIlvl: Math.min(maxIlvlCap, Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + ilvlBonus)),
-      lootMaxIlvl: Math.min(maxIlvlCap, frontierLevel + 4 + ilvlBonus),
-      finaleChaseMin: Math.min(maxIlvlCap, frontierLevel + 2 + ilvlBonus),
-      finaleChaseMax: Math.min(maxIlvlCap, frontierLevel + 6 + ilvlBonus),
-      wardenChanceBoost: Number((0.065 + rarityLuckAdd).toFixed(3)),
-    };
-  }
-
-  // Softer upward enemy HP scaling for strong Offense builds (lets enemies fire patterns without bullet-sponge walls)
-  let enemyLevelBonus = -2; // B-tier slight relief to offset permanent mutators & Twin-Crown encounters
-  if (buildTier === 'A') {
-    enemyLevelBonus = 2;
-  } else if (buildTier === 'S') {
-    enemyLevelBonus = 5;
-  } else if (buildTier === 'S+') {
-    const effectiveRatio = Math.max(2.8, buildPowerRatio ?? 3.0);
-    // Keep S+ rigs feeling decisively faster (~1.85x edge) while giving bosses real pattern time
-    // using Endless Dark HP growth (1.52x per 10 levels above Lv 40).
-    const desiredHpMult = Math.max(1.45, effectiveRatio / 1.85);
-    const dynamicBonus = Math.round((10 * Math.log(desiredHpMult)) / Math.log(1.52));
-    enemyLevelBonus = Math.max(8, Math.min(15, dynamicBonus));
-  }
-
-  const enemyLevel = Math.min(
-    maxEnemyCap,
-    Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + enemyLevelBonus + escalatedEnemyBonus)
-  );
-  const extraTop =
-    buildTier === 'S+' ? 6 : buildTier === 'S' ? 6 : buildTier === 'A' ? 5 : 5;
-  const chaseTop =
-    buildTier === 'S+' ? 9 : buildTier === 'S' ? 9 : buildTier === 'A' ? 8 : 7;
-  const baseWardenBoost =
-    buildTier === 'S+' ? 0.11 : buildTier === 'S' ? 0.095 : buildTier === 'A' ? 0.085 : 0.08;
-  const wardenChanceBoost = Number((baseWardenBoost + rarityLuckAdd).toFixed(3));
-
   return {
     frontierLevel,
-    enemyLevel,
-    enemyAttackLevel,
-    buildTier,
-    defenseTier: effectiveDefTier,
+    enemyLevel: Math.min(maxEnemyCap, frontierLevel + BOUNTY_ENEMY_LEVEL_OFFSET + escalatedEnemyBonus),
+    enemyAttackLevel: Math.min(maxAtkCap, frontierLevel + escalatedAtkBonus),
     pillar,
     lootMinIlvl: Math.min(maxIlvlCap, Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + ilvlBonus)),
-    lootMaxIlvl: Math.min(maxIlvlCap, frontierLevel + extraTop + ilvlBonus),
-    finaleChaseMin: Math.min(maxIlvlCap, frontierLevel + 3 + ilvlBonus),
-    finaleChaseMax: Math.min(maxIlvlCap, frontierLevel + chaseTop + ilvlBonus),
-    wardenChanceBoost,
+    lootMaxIlvl: Math.min(maxIlvlCap, frontierLevel + BOUNTY_LOOT_TOP_OFFSET + ilvlBonus),
+    finaleChaseMin: Math.min(maxIlvlCap, frontierLevel + BOUNTY_CHASE_MIN_OFFSET + ilvlBonus),
+    finaleChaseMax: Math.min(maxIlvlCap, frontierLevel + BOUNTY_CHASE_TOP_OFFSET + ilvlBonus),
+    wardenChanceBoost: Number((BOUNTY_WARDEN_BOOST + rarityLuckAdd).toFixed(3)),
   };
 }
 

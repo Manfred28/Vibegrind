@@ -138,6 +138,17 @@ function getSingleTargetContactFactor(node: CastNode): number {
   return Math.max(0.15, Math.min(1.0, factor));
 }
 
+/**
+ * Share of bouncing Pulse Relay carriers still flying after their first contact. A ricochet only
+ * lengthens the flight of rounds that miss or pierce; one that is spent on a target never pulses.
+ * Measured on whole-frame live simulation, see docs/decisions/0017-pulse-relay-rating-and-fork-ratings.md
+ */
+function getBouncingPulseShare(node: CastNode, contact: number, isPack: boolean): number {
+  if (node.returnApexSec > 0 || node.bounces <= 0) return 1;
+  const spentPerContact = isPack ? [1, 0.75, 0.1] : [1, 0.25, 0];
+  return Math.max(0.08, 1 - contact * spentPerContact[Math.min(2, Math.floor(node.pierce))]);
+}
+
 function getSwarmContactFactor(node: CastNode): number {
   let factor: number;
   if (node.count <= 1 || node.pattern === 'single') {
@@ -759,7 +770,9 @@ function evaluateNodeSingleTarget(
                         node.lifetime,
                         (285 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
                       );
-        expectedPulses = Math.min(maxPulses, Math.floor(effectiveFlight / Math.max(0.2, pulseInterval)));
+        expectedPulses =
+          Math.min(maxPulses, Math.floor(effectiveFlight / Math.max(0.2, pulseInterval))) *
+          getBouncingPulseShare(node, contact, false);
       }
       const align =
         zoneDurationSt > 0
@@ -1325,7 +1338,7 @@ function evaluateNodeSwarm(
                                 (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
                               )) / Math.max(0.2, pulseInterval)
                 )
-              );
+              ) * getBouncingPulseShare(node, contact, true);
       procCount =
         waspTriggerCountSw *
         expectedPulses *
@@ -1810,6 +1823,9 @@ function getActBossKind(
   return 'boss_purrdition';
 }
 
+/** Rating past which Endless Dark pilots cleared about 95% of stages (ADR 0016). */
+export const ENDLESS_OVERKILL_RATIO = 5;
+
 /**
  * Evaluates a live player CastPlan + Weapon (with real iLvl, rarity, and rolled affixes)
  * directly against the selected Act (or specific Stage X-1..X-4 / Endless Dark Depth)
@@ -1859,19 +1875,21 @@ export function evaluateBuildForAct(
 
   let tier: PowerTier = 'D';
   let verdictLabel = 'Underpowered';
+  // Endless Dark wording follows measured win rates (ADR 0016), not the campaign's tier names.
   if (ratio >= 2.8) {
     tier = 'S+';
-    verdictLabel = 'Overkill';
+    verdictLabel =
+      isEndlessDark && ratio < ENDLESS_OVERKILL_RATIO ? 'Depth Ready' : 'Overkill';
   } else if (ratio >= 1.95) {
     tier = 'S';
-    verdictLabel = 'Dominant';
+    verdictLabel = isEndlessDark ? 'Contested' : 'Dominant';
   } else if (ratio >= 1.35) {
     tier = 'A';
-    verdictLabel = 'Strong';
+    verdictLabel = isEndlessDark ? 'Contested' : 'Strong';
   } else if (ratio >= 0.92) {
     tier = 'B';
     verdictLabel = isEndlessDark
-      ? 'Depth Ready'
+      ? 'Risky'
       : stageIndex && stageIndex < 4
         ? 'Stage Ready'
         : 'Act Ready';

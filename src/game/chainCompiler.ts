@@ -55,14 +55,43 @@ export function getModifierSaturationWeight(ordinalInBlock: number): number {
   return MODIFIER_SATURATION_WEIGHTS[idx];
 }
 
+// See docs/decisions/0015-payload-overload-and-fixed-bounty-levels.md
+/** Combined boost a triggered payload carries at full strength; only the excess is softened. */
+export const PAYLOAD_OVERLOAD_THRESHOLD = 12;
+/** The Dreadnought Ten-Bore is built for deep stacks: its payloads overload later. */
+const TEN_BORE_OVERLOAD_THRESHOLD_MULT = 1.5;
+const PAYLOAD_OVERLOAD_EXPONENT = 0.3;
+
 /**
- * Cross-block multicast damper for triggered payloads (depth >= 1) that ALSO slot a multicast
- * when their parent carrier already fired multiple shots (e.g. `3x + WTP -> HIT -> 3x + FLK`).
- * Prevents quadratic carrier x payload shot multiplication from dodging single-block saturation.
+ * Damage multiplier for a triggered payload's combined boost (carrier shots × payload shots × damage
+ * multipliers × fork splinters × average crit). Every payload module multiplies every other one, so
+ * deep stacks run away while each module looks fair alone. The softened total still rises with the
+ * boost, so adding a module that raises it never lowers damage.
  */
-export function getCrossBlockMulticastDamper(parentMulticastCount: number): number {
-  if (parentMulticastCount <= 1) return 1.0;
-  return parentMulticastCount >= 4 ? 0.88 : 0.92;
+export function getPayloadOverloadMult(
+  boost: number,
+  threshold: number = PAYLOAD_OVERLOAD_THRESHOLD
+): number {
+  if (boost <= threshold) return 1;
+  return Math.pow(boost / threshold, PAYLOAD_OVERLOAD_EXPONENT - 1);
+}
+
+/**
+ * "vs Burning" bonus counted under the same overload curve. It is softened on its own rather than
+ * folded into the payload's boost, so a target that is not burning is hit just as hard.
+ */
+export function getOverloadedBurningBonus(
+  boost: number,
+  bonus: number,
+  threshold: number = PAYLOAD_OVERLOAD_THRESHOLD
+): number {
+  if (bonus <= 0) return bonus;
+  const burningBoost = boost * (1 + bonus);
+  return (
+    ((1 + bonus) * getPayloadOverloadMult(burningBoost, threshold)) /
+      getPayloadOverloadMult(boost, threshold) -
+    1
+  );
 }
 
 interface IndexedModule {
@@ -683,20 +712,15 @@ function buildNodeFromProjectile(
   const baseSpread = proj.baseSpreadDeg ?? 3;
 
   // Positive modifier % Dmg bonuses combine additively; negative/multicast penalties, Endless Dark calibration drag,
-  // 4th+ modifier saturation, and cross-block multicast stacking multiply cleanly.
-  const crossBlockMulticastDamper =
-    depth >= 1 && env.multicastApplied > 0 && parentMulticastCount > 1
-      ? getCrossBlockMulticastDamper(parentMulticastCount)
-      : 1;
+  // and 4th+ modifier saturation multiply cleanly.
   const envDamageMult = Math.max(
     0.1,
     (1 + env.additiveDamageBonus) *
       env.damagePenaltyMult *
       env.calibrationDamageMult *
-      env.saturationDamageMult *
-      crossBlockMulticastDamper
+      env.saturationDamageMult
   );
-  const chainDamageMult = Number((inheritedDamageMult * envDamageMult).toFixed(4));
+  const rawChainDamageMult = inheritedDamageMult * envDamageMult;
 
   const projectileType = proj.projectileType ?? 'rivet';
   const projAttackSpeed = Math.max(0.15, proj.attackSpeedMult ?? 1.0);
@@ -738,6 +762,22 @@ function buildNodeFromProjectile(
     resolvedCritChance > 0
       ? Number((baseCritMult + effectiveCritMultAdd).toFixed(3))
       : 1;
+
+  const rawBurningBonus =
+    (proj.burningBonusMult ?? 0) + env.burningBonusMultAdd + (isThermalIgniter ? 0.12 : 0);
+  const payloadBoost =
+    depth >= 1
+      ? Math.max(1, parentMulticastCount) *
+        env.count *
+        rawChainDamageMult *
+        (1 + env.forkCount * env.forkDamageMult) *
+        (1 + resolvedCritChance * (resolvedCritMult - 1))
+      : 1;
+  const overloadThreshold =
+    PAYLOAD_OVERLOAD_THRESHOLD *
+    (specialty === 'heavy_ten_bore' ? TEN_BORE_OVERLOAD_THRESHOLD_MULT : 1);
+  const overloadMult = getPayloadOverloadMult(payloadBoost, overloadThreshold);
+  const chainDamageMult = Number((rawChainDamageMult * overloadMult).toFixed(4));
 
   // Stacking Wingtip Pods with another multicast (e.g. Triple Fan) widens the salvo instead of acting as a free Choke.
   const isStackedWingtip = env.multicastApplied >= 2 && env.pattern === 'wingtip';
@@ -810,6 +850,7 @@ function buildNodeFromProjectile(
       Math.round(baseDamage * chainDamageMult * weapon.baseStats.damageMult * mawDamageMult)
     ),
     chainDamageMult,
+    overloadMult: Number(overloadMult.toFixed(4)),
     speed: Math.max(
       115,
       Math.round(
@@ -841,7 +882,10 @@ function buildNodeFromProjectile(
     igniteDpsMult: resolvedIgniteDpsMult,
     igniteDuration: resolvedIgniteDuration,
     burningBonusMult: Number(
-      ((proj.burningBonusMult ?? 0) + env.burningBonusMultAdd + (isThermalIgniter ? 0.12 : 0)).toFixed(4)
+      (depth >= 1
+        ? getOverloadedBurningBonus(payloadBoost, rawBurningBonus, overloadThreshold)
+        : rawBurningBonus
+      ).toFixed(4)
     ),
     chainJumps: proj.chainJumps ?? 0,
     chainRange: proj.chainRange ?? 0,
@@ -1358,7 +1402,7 @@ function compileProjectileGroup(
     opts.depth,
     opts.blockIdx,
     opts.lane,
-    Math.max(opts.parentMulticastCount, node.count)
+    opts.parentMulticastCount
   );
 
   return { node, nextIdx: afterTriggerCursor };
@@ -1449,7 +1493,7 @@ function attachTrailingTriggerIfPresent(
     const bonusPierce =
       (trigEntry.module.pierceAdd ?? 0) + (trigEntry.module.resonantPayloadPierceAdd ?? 0);
     const resonantBonus = trigEntry.module.resonantStatusBonusMult ?? 0;
-    const nextParentMulticast = Math.max(parentMulticastCount, node.count);
+    const nextParentMulticast = parentMulticastCount * node.count;
     const boundPayloads: CastNode[] = [];
 
     for (let laneIdx = 0; laneIdx < laneCount; laneIdx += 1) {
@@ -1556,7 +1600,7 @@ function attachTrailingTriggerIfPresent(
     blockIdx,
     lane,
     trigEntry.module.resonantStatusBonusMult ?? 0,
-    Math.max(parentMulticastCount, node.count)
+    parentMulticastCount * node.count
   );
 
   if (nested.payload) {
