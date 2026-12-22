@@ -79,3 +79,22 @@ describe('Build advisor', () => {
     expect(suggestBuildImprovement(weapon, slotsOf([]), [], () => 1)).toBeNull();
   });
 });
+
+describe('Pulse Relay rating', () => {
+  const pulseGain = (carrier: string[]) => {
+    const chain = [...carrier, 'fuse_timer_trigger', 'flak_canister'];
+    return rate(slotsOf(chain)) / rate(slotsOf(carrier));
+  };
+
+  it('does not credit pulses to ricochet rounds that are spent on their first hit', () => {
+    const plain = pulseGain(['rivet_bolt']);
+    const ricochet = pulseGain(['ricochet_rim', 'rivet_bolt']);
+    expect(ricochet).toBeLessThan(plain * 1.35);
+  });
+
+  it('still credits ricochet rounds that pierce and keep flying', () => {
+    const spent = pulseGain(['ricochet_rim', 'rivet_bolt']);
+    const piercing = pulseGain(['ricochet_rim', 'piercing_nose', 'rivet_bolt']);
+    expect(piercing).toBeGreaterThan(spent * 1.3);
+  });
+});

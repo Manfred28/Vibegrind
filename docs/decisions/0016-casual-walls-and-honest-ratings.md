@@ -55,5 +55,5 @@
 - **D-35 is the next wall and is not fixed.** Two things were tested there and did not help: lighter Tier-2 Weaver webs and splits (3/11 cleared vs 2/11, not shipped), and replacing every defence cube with a level-75 Ace one (1/12 vs 2/12). The cube swap raised effective HP by only 4–15%.
 - **Balance audit** 62/62 (60/62 before).
 - **Defence does not keep up.** Ideal current-level Ace cubes gain about 1.33× effective HP from D-25 to D-50 while enemy hits grow 1.61×. Pilots of every skill stayed near 3,500–4,000. Defence tiers use fixed numbers, so about 4,000 reads S+ at any depth. Left for a separate decision.
-- **Known gaps**: Trident still deals only 0.60× and Wishbone 0.84× of Standard's boss damage in live flights. The Hangar rates forks at about 0.4× of a comparable Standard build, far below how they play.
+- **Known gaps**: Trident still deals only 0.60× and Wishbone 0.84× of Standard's boss damage in live flights. The Hangar rated forks at about 0.4× of a comparable Standard build; 0017 traces this to overrated Standard builds.
 - **Revisit** when frame efficiency or stem length changes, when Endless wave sizes or pacing change, or when defence is reworked.

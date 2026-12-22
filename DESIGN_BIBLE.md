@@ -1,7 +1,7 @@
 # WINGHOUND — Official Design Bible
 
 > **Status**: Canonical Living Document  
-> **Game Balance Version**: `1.18.1` (`2026-12-22`)  
+> **Game Balance Version**: `1.18.2` (`2026-12-22`)  
 > **Balance Testing Skill**: `skills/winghound-balance-testing/SKILL.md`  
 > **Enemy Design Skill**: `skills/winghound-enemy-design/SKILL.md`  
 > **Boss Design Skill**: `skills/winghound-boss-design/SKILL.md`  

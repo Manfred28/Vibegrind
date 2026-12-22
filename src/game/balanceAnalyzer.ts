@@ -138,6 +138,17 @@ function getSingleTargetContactFactor(node: CastNode): number {
   return Math.max(0.15, Math.min(1.0, factor));
 }
 
+/**
+ * Share of bouncing Pulse Relay carriers still flying after their first contact. A ricochet only
+ * lengthens the flight of rounds that miss or pierce; one that is spent on a target never pulses.
+ * Measured on whole-frame live simulation, see docs/decisions/0017-pulse-relay-rating-and-fork-ratings.md
+ */
+function getBouncingPulseShare(node: CastNode, contact: number, isPack: boolean): number {
+  if (node.returnApexSec > 0 || node.bounces <= 0) return 1;
+  const spentPerContact = isPack ? [1, 0.75, 0.1] : [1, 0.25, 0];
+  return Math.max(0.08, 1 - contact * spentPerContact[Math.min(2, Math.floor(node.pierce))]);
+}
+
 function getSwarmContactFactor(node: CastNode): number {
   let factor: number;
   if (node.count <= 1 || node.pattern === 'single') {
@@ -759,7 +770,9 @@ function evaluateNodeSingleTarget(
                         node.lifetime,
                         (285 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
                       );
-        expectedPulses = Math.min(maxPulses, Math.floor(effectiveFlight / Math.max(0.2, pulseInterval)));
+        expectedPulses =
+          Math.min(maxPulses, Math.floor(effectiveFlight / Math.max(0.2, pulseInterval))) *
+          getBouncingPulseShare(node, contact, false);
       }
       const align =
         zoneDurationSt > 0
@@ -1325,7 +1338,7 @@ function evaluateNodeSwarm(
                                 (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
                               )) / Math.max(0.2, pulseInterval)
                 )
-              );
+              ) * getBouncingPulseShare(node, contact, true);
       procCount =
         waspTriggerCountSw *
         expectedPulses *
