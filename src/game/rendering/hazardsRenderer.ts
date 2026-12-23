@@ -1,5 +1,75 @@
 import { EngineWorldState, WORLD_H, WORLD_W } from '../engineState';
 
+/**
+ * Shared 3-Shape Telegraph Visual Grammar helpers:
+ * 1. Imminent burst / strike zone: dark contrast backing halo + dashed danger perimeter + countdown fill/clock.
+ * 2. Lingering floor hazard: solid outer rim with inward hazard teeth (never dashed).
+ * 3. Safe pocket / breach opening: calm solid emerald/ivory rim + directional chevrons (never dashed).
+ */
+function strokeContrastBacking(
+  ctx: CanvasRenderingContext2D,
+  lineWidth: number,
+  alpha = 0.62
+): void {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = `rgba(15, 23, 42, ${alpha.toFixed(2)})`;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawLingeringTeethRim(
+  ctx: CanvasRenderingContext2D,
+  radius: number,
+  toothCount: number,
+  toothDepth: number,
+  strokeStyle: string,
+  lineWidth: number,
+  rotation = 0
+): void {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  strokeContrastBacking(ctx, lineWidth + 2.4, 0.45);
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+
+  // Inward-pointing hazard teeth along the solid rim
+  const innerR = Math.max(4, radius - toothDepth);
+  const halfStep = (Math.PI / toothCount) * 0.42;
+  ctx.beginPath();
+  for (let i = 0; i < toothCount; i += 1) {
+    const a = rotation + (i / toothCount) * Math.PI * 2;
+    ctx.moveTo(Math.cos(a - halfStep) * radius, Math.sin(a - halfStep) * radius);
+    ctx.lineTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+    ctx.lineTo(Math.cos(a + halfStep) * radius, Math.sin(a + halfStep) * radius);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSafePocketArc(
+  ctx: CanvasRenderingContext2D,
+  radius: number,
+  startAngle: number,
+  endAngle: number,
+  strokeStyle: string,
+  lineWidth: number
+): void {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, startAngle, endAngle);
+  strokeContrastBacking(ctx, lineWidth + 2.2, 0.55);
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function renderLavaFissures(
   ctx: CanvasRenderingContext2D,
   world: EngineWorldState
@@ -34,26 +104,29 @@ export function renderLavaFissures(
     ctx.lineTo(-5, f.radius * 0.42);
     ctx.stroke();
 
-    // Expanding inner pressure ring
-    ctx.strokeStyle = urgent ? 'rgba(254, 240, 138, 0.78)' : 'rgba(251, 146, 60, 0.55)';
-    ctx.lineWidth = 1.6;
+    // Expanding inner pressure ring (fills out to border on eruption)
+    ctx.strokeStyle = urgent ? 'rgba(254, 240, 138, 0.85)' : 'rgba(251, 146, 60, 0.62)';
+    ctx.lineWidth = urgent ? 2.1 : 1.6;
     ctx.beginPath();
     ctx.arc(0, 0, Math.max(6, f.radius * t), 0, Math.PI * 2);
     ctx.stroke();
 
-    // Outer dashed boundary + non-color-only countdown arc
-    ctx.strokeStyle = 'rgba(249, 115, 22, 0.52)';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([6, 5]);
+    // Imminent-burst outer dashed danger perimeter with dark contrast backing
     ctx.beginPath();
     ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+    strokeContrastBacking(ctx, 4.2, 0.6);
+    ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(251, 146, 60, 0.82)';
+    ctx.lineWidth = urgent ? 2.2 : 1.7;
+    ctx.setLineDash([7, 5]);
     ctx.stroke();
     ctx.setLineDash([]);
 
+    // Non-color-only outer countdown arc
+    ctx.beginPath();
+    ctx.arc(0, 0, f.radius + 3, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+    strokeContrastBacking(ctx, 5.0, 0.55);
     ctx.strokeStyle = urgent ? '#FEF08A' : '#FB923C';
     ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, f.radius + 2, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
     ctx.stroke();
 
     ctx.restore();
@@ -98,16 +171,23 @@ export function renderRuneSeals(
         ctx.stroke();
       }
 
-      // Bright emerald-gold safe exit gate chevrons so players instantly spot the two exits
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.8)';
-      ctx.lineWidth = 2.0;
-      ctx.setLineDash([5, 5]);
+      // Calm solid emerald safe exit gate arcs + outward escape chevrons (3-shape safe-pocket grammar)
       for (const g of [gate, gate + Math.PI]) {
+        drawSafePocketArc(ctx, s.radius, g - gateHalf * 0.82, g + gateHalf * 0.82, '#6EE7B7', 2.4);
+        const gx = Math.cos(g) * (s.radius + 7);
+        const gy = Math.sin(g) * (s.radius + 7);
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(g);
+        ctx.strokeStyle = '#6EE7B7';
+        ctx.lineWidth = 2.1;
         ctx.beginPath();
-        ctx.arc(0, 0, s.radius, g - gateHalf * 0.82, g + gateHalf * 0.82);
+        ctx.moveTo(-4, -6);
+        ctx.lineTo(4, 0);
+        ctx.lineTo(-4, 6);
         ctx.stroke();
+        ctx.restore();
       }
-      ctx.setLineDash([]);
       ctx.restore();
       continue;
     }
@@ -129,12 +209,13 @@ export function renderRuneSeals(
       ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Heavy outer hazard boundary + gothic impact crosshairs
-      ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(248, 113, 113, 0.85)';
-      ctx.lineWidth = urgent ? 3.5 : 2.4;
-      ctx.setLineDash([12, 6]);
+      // Heavy outer hazard boundary (dark contrast backing + dashed imminent perimeter)
       ctx.beginPath();
       ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      strokeContrastBacking(ctx, urgent ? 6.2 : 5.0, 0.65);
+      ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(248, 113, 113, 0.9)';
+      ctx.lineWidth = urgent ? 3.5 : 2.4;
+      ctx.setLineDash([12, 6]);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -184,16 +265,25 @@ export function renderRuneSeals(
       ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
       ctx.fill();
 
+      // Solid outer pull perimeter with inward gravity teeth (lingering-pull grammar) + collapse clock
+      drawLingeringTeethRim(
+        ctx,
+        s.radius,
+        12,
+        7,
+        urgent ? 'rgba(254, 240, 138, 0.78)' : 'rgba(192, 132, 252, 0.65)',
+        1.6,
+        world.totalTime * 0.7
+      );
+
       // Rotating tarnished-brass celestial astrolabe ring
       ctx.save();
       ctx.rotate(world.totalTime * 1.15);
       ctx.strokeStyle = urgent ? 'rgba(254, 240, 138, 0.85)' : 'rgba(212, 160, 72, 0.62)';
       ctx.lineWidth = 1.6;
-      ctx.setLineDash([10, 6]);
       ctx.beginPath();
-      ctx.arc(0, 0, s.radius * 0.78, 0, Math.PI * 2);
+      ctx.arc(0, 0, s.radius * 0.74, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
 
       // Four inward pull tick-marks along astrolabe cardinals
       ctx.strokeStyle = urgent ? '#FEF08A' : '#E9D5FF';
@@ -201,8 +291,8 @@ export function renderRuneSeals(
       for (let k = 0; k < 4; k += 1) {
         const a = (k / 4) * Math.PI * 2;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * (s.radius * 0.94), Math.sin(a) * (s.radius * 0.94));
-        ctx.lineTo(Math.cos(a) * (s.radius * 0.56), Math.sin(a) * (s.radius * 0.56));
+        ctx.moveTo(Math.cos(a) * (s.radius * 0.9), Math.sin(a) * (s.radius * 0.9));
+        ctx.lineTo(Math.cos(a) * (s.radius * 0.54), Math.sin(a) * (s.radius * 0.54));
         ctx.stroke();
       }
       ctx.restore();
@@ -225,17 +315,18 @@ export function renderRuneSeals(
       ctx.stroke();
 
       // Crisp outer countdown sweep arc
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius + 3, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+      strokeContrastBacking(ctx, 5.2, 0.55);
       ctx.strokeStyle = urgent ? '#FEF08A' : '#C084FC';
       ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, s.radius + 2, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
       ctx.stroke();
 
       ctx.restore();
       continue;
     }
 
-    // Standard Blood-Sigil Warlock delayed brimstone rune circle
+    // Standard Blood-Sigil Warlock delayed brimstone rune circle (imminent-burst grammar)
     const urgent = t > 0.72;
     const grad = ctx.createRadialGradient(0, 0, 5, 0, 0, s.radius);
     grad.addColorStop(0, `rgba(220, 38, 38, ${(0.14 + t * 0.24).toFixed(2)})`);
@@ -263,17 +354,28 @@ export function renderRuneSeals(
     ctx.stroke();
     ctx.restore();
 
+    // Dashed outer danger perimeter with dark contrast backing
+    ctx.beginPath();
+    ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+    strokeContrastBacking(ctx, 4.2, 0.6);
+    ctx.strokeStyle = urgent ? '#FEF3C7' : 'rgba(248, 113, 113, 0.85)';
+    ctx.lineWidth = urgent ? 2.2 : 1.7;
+    ctx.setLineDash([7, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
     // Expanding inner pulse + crisp countdown arc
-    ctx.strokeStyle = urgent ? 'rgba(254, 243, 199, 0.85)' : 'rgba(220, 38, 38, 0.62)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = urgent ? 'rgba(254, 243, 199, 0.85)' : 'rgba(220, 38, 38, 0.68)';
+    ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.arc(0, 0, Math.max(6, s.radius * t), 0, Math.PI * 2);
     ctx.stroke();
 
+    ctx.beginPath();
+    ctx.arc(0, 0, s.radius + 3, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+    strokeContrastBacking(ctx, 5.0, 0.55);
     ctx.strokeStyle = urgent ? '#FEF3C7' : '#F87171';
     ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, s.radius + 2, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
     ctx.stroke();
 
     ctx.restore();
@@ -342,12 +444,16 @@ export function renderWebSlowZones(
       ctx.stroke();
     }
 
-    // Subtle outer boundary ring
-    ctx.strokeStyle = `rgba(192, 132, 252, ${(0.55 * env).toFixed(2)})`;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
-    ctx.stroke();
+    // Lingering-floor grammar: solid rim with inward silk teeth
+    drawLingeringTeethRim(
+      ctx,
+      z.radius,
+      10,
+      6,
+      `rgba(192, 132, 252, ${(0.62 * env).toFixed(2)})`,
+      1.6,
+      z.seed
+    );
 
     ctx.restore();
   }
@@ -637,12 +743,13 @@ export function renderVolatileBlasts(
     ctx.arc(0, 0, vb.radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Dashed warning perimeter
-    ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(251, 113, 133, 0.85)';
-    ctx.lineWidth = urgent ? 2.6 : 1.8;
-    ctx.setLineDash([8, 5]);
+    // Dashed warning perimeter with dark contrast backing
     ctx.beginPath();
     ctx.arc(0, 0, vb.radius, 0, Math.PI * 2);
+    strokeContrastBacking(ctx, urgent ? 5.0 : 4.2, 0.62);
+    ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(251, 113, 133, 0.9)';
+    ctx.lineWidth = urgent ? 2.6 : 1.8;
+    ctx.setLineDash([8, 5]);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -654,10 +761,11 @@ export function renderVolatileBlasts(
     ctx.stroke();
 
     // Outer non-color-only countdown sweep
-    ctx.strokeStyle = urgent ? '#FEF08A' : '#F43F5E';
-    ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.arc(0, 0, vb.radius + 3, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+    strokeContrastBacking(ctx, 5.4, 0.55);
+    ctx.strokeStyle = urgent ? '#FEF08A' : '#F43F5E';
+    ctx.lineWidth = 3.2;
     ctx.stroke();
 
     // Directional radial shrapnel lane telegraphs (spokes + perimeter chevrons)
@@ -1276,14 +1384,15 @@ export function renderMawJawRails(
         : `rgba(45, 212, 191, ${(0.07 + t * 0.1).toFixed(2)})`;
       ctx.fillRect(leftX, bounds.minY, bandW, arenaH);
 
-      ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(45, 212, 191, 0.72)';
-      ctx.lineWidth = urgent ? 2.4 : 1.6;
-      ctx.setLineDash([12, 8]);
       ctx.beginPath();
       ctx.moveTo(leftX, bounds.minY);
       ctx.lineTo(leftX, bounds.maxY);
       ctx.moveTo(leftX + bandW, bounds.minY);
       ctx.lineTo(leftX + bandW, bounds.maxY);
+      strokeContrastBacking(ctx, urgent ? 5.0 : 4.0, 0.62);
+      ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(45, 212, 191, 0.85)';
+      ctx.lineWidth = urgent ? 2.4 : 1.7;
+      ctx.setLineDash([12, 8]);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -1323,14 +1432,15 @@ export function renderMawJawRails(
         : `rgba(45, 212, 191, ${(0.07 + t * 0.1).toFixed(2)})`;
       ctx.fillRect(bounds.minX, topY, arenaW, bandH);
 
-      ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(45, 212, 191, 0.72)';
-      ctx.lineWidth = urgent ? 2.4 : 1.6;
-      ctx.setLineDash([12, 8]);
       ctx.beginPath();
       ctx.moveTo(bounds.minX, topY);
       ctx.lineTo(bounds.maxX, topY);
       ctx.moveTo(bounds.minX, topY + bandH);
       ctx.lineTo(bounds.maxX, topY + bandH);
+      strokeContrastBacking(ctx, urgent ? 5.0 : 4.0, 0.62);
+      ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(45, 212, 191, 0.85)';
+      ctx.lineWidth = urgent ? 2.4 : 1.7;
+      ctx.setLineDash([12, 8]);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -1385,15 +1495,16 @@ export function renderPrismTripwires(
     ctx.save();
 
     if (!isActive) {
-      // Crisp dashed sightline between paired brass pylons + converging width rails
-      ctx.strokeStyle = urgent
-        ? 'rgba(254, 240, 138, 0.92)'
-        : `rgba(245, 198, 92, ${(0.42 + tTele * 0.42).toFixed(2)})`;
-      ctx.lineWidth = urgent ? 2.6 : 1.6;
-      ctx.setLineDash([10, 7]);
+      // Crisp dashed sightline between paired brass pylons with dark ink backing for bright cathedral contrast
       ctx.beginPath();
       ctx.moveTo(wire.x1, wire.y1);
       ctx.lineTo(wire.x2, wire.y2);
+      strokeContrastBacking(ctx, urgent ? 5.6 : 4.4, 0.68);
+      ctx.strokeStyle = urgent
+        ? 'rgba(254, 240, 138, 0.96)'
+        : `rgba(245, 198, 92, ${(0.52 + tTele * 0.42).toFixed(2)})`;
+      ctx.lineWidth = urgent ? 2.6 : 1.8;
+      ctx.setLineDash([10, 7]);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -1509,21 +1620,15 @@ export function renderHaloMines(
         ctx.arc(0, 0, Math.min(centerSafeR, curRadius), 0, Math.PI * 2, true);
         ctx.fill();
 
-        // Crisp small emerald safe zone in the very middle
+        // Crisp small emerald safe zone in the very middle (calm solid safe-pocket rim)
         ctx.fillStyle = 'rgba(110, 231, 183, 0.16)';
         ctx.beginPath();
         ctx.arc(0, 0, centerSafeR, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = 'rgba(110, 231, 183, 0.78)';
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.arc(0, 0, centerSafeR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        drawSafePocketArc(ctx, centerSafeR, 0, Math.PI * 2, 'rgba(110, 231, 183, 0.85)', 1.8);
 
-        ctx.fillStyle = 'rgba(110, 231, 183, 0.55)';
+        ctx.fillStyle = 'rgba(110, 231, 183, 0.6)';
         ctx.beginPath();
         ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
         ctx.fill();
@@ -1535,10 +1640,11 @@ export function renderHaloMines(
         ctx.fill();
       }
 
-      ctx.strokeStyle = tTele > 0.72 ? '#FEF08A' : '#F5C65C';
-      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.arc(0, 0, curRadius, -Math.PI / 2, -Math.PI / 2 + tTele * Math.PI * 2);
+      strokeContrastBacking(ctx, 5.0, 0.58);
+      ctx.strokeStyle = tTele > 0.72 ? '#FEF08A' : '#F5C65C';
+      ctx.lineWidth = 2.6;
       ctx.stroke();
     } else {
       const fadeOut = Math.max(0.15, 1 - Math.max(0, tExp - 0.78) / 0.22);
@@ -1551,13 +1657,14 @@ export function renderHaloMines(
         ctx.arc(0, 0, centerSafeR, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = `rgba(110, 231, 183, ${(0.65 * centerFade).toFixed(2)})`;
-        ctx.lineWidth = 1.4;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.arc(0, 0, centerSafeR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        drawSafePocketArc(
+          ctx,
+          centerSafeR,
+          0,
+          Math.PI * 2,
+          `rgba(110, 231, 183, ${(0.75 * centerFade).toFixed(2)})`,
+          1.6
+        );
       }
 
       // Outer golden halo corona
@@ -1599,20 +1706,15 @@ export function renderHaloMines(
     ctx.stroke();
     ctx.restore();
 
-    // Dashed emerald safe arc bridging the notch
-    ctx.strokeStyle = 'rgba(110, 231, 183, 0.55)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.arc(
-      0,
-      0,
+    // Calm solid emerald safe arc bridging the breach notch (3-shape safe-pocket grammar)
+    drawSafePocketArc(
+      ctx,
       curRadius,
       mine.gapAngle - mine.gapHalfAngle * 0.85,
-      mine.gapAngle + mine.gapHalfAngle * 0.85
+      mine.gapAngle + mine.gapHalfAngle * 0.85,
+      'rgba(110, 231, 183, 0.78)',
+      2.0
     );
-    ctx.stroke();
-    ctx.setLineDash([]);
 
     ctx.restore();
   }
@@ -1638,23 +1740,25 @@ export function renderPrismPylons(
     ctx.save();
 
     if (p.age < p.telegraphSec) {
-      // Crisp dashed sightline from relay crystal along locked aim corridor
-      ctx.strokeStyle = urgent
-        ? 'rgba(254, 240, 138, 0.92)'
-        : `rgba(251, 191, 36, ${(0.4 + tTele * 0.45).toFixed(2)})`;
-      ctx.lineWidth = urgent ? 2.8 : 1.7;
-      ctx.setLineDash([12, 8]);
+      // Crisp dashed sightline from relay crystal with dark contrast backing
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
       ctx.lineTo(tx, ty);
+      strokeContrastBacking(ctx, urgent ? 5.6 : 4.4, 0.68);
+      ctx.strokeStyle = urgent
+        ? 'rgba(254, 240, 138, 0.96)'
+        : `rgba(251, 191, 36, ${(0.5 + tTele * 0.45).toFixed(2)})`;
+      ctx.lineWidth = urgent ? 2.8 : 1.9;
+      ctx.setLineDash([12, 8]);
       ctx.stroke();
       ctx.setLineDash([]);
 
       // Countdown ring around the relay crystal
-      ctx.strokeStyle = urgent ? '#FEF08A' : '#F59E0B';
-      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 19, -Math.PI / 2, -Math.PI / 2 + tTele * Math.PI * 2);
+      strokeContrastBacking(ctx, 5.0, 0.62);
+      ctx.strokeStyle = urgent ? '#FEF08A' : '#F59E0B';
+      ctx.lineWidth = 2.6;
       ctx.stroke();
     } else if (isActive) {
       const activeAge = p.age - p.telegraphSec;
@@ -1746,13 +1850,14 @@ export function renderSolarSundials(
       ctx.stroke();
 
       // Countdown ignition arc around sundial bezel
-      ctx.strokeStyle = locked ? '#FFFBEB' : '#F59E0B';
-      ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(0, 0, dialR + 6, -Math.PI / 2, -Math.PI / 2 + tTele * Math.PI * 2);
+      strokeContrastBacking(ctx, 5.4, 0.62);
+      ctx.strokeStyle = locked ? '#FFFBEB' : '#F59E0B';
+      ctx.lineWidth = 3;
       ctx.stroke();
 
-      // Dashed spoke sightlines + converging width rails
+      // Dashed spoke sightlines + dark contrast backing + converging width rails
       for (let k = 0; k < count; k += 1) {
         const ang = sd.baseAngle + (k / count) * Math.PI * 2;
         const dx = Math.cos(ang);
@@ -1760,14 +1865,15 @@ export function renderSolarSundials(
         const nx = -dy;
         const ny = dx;
 
-        ctx.strokeStyle = locked
-          ? 'rgba(254, 240, 138, 0.94)'
-          : `rgba(251, 191, 36, ${(0.38 + tTele * 0.44).toFixed(2)})`;
-        ctx.lineWidth = locked ? 2.8 : 1.7;
-        ctx.setLineDash([12, 7]);
         ctx.beginPath();
         ctx.moveTo(dx * 14, dy * 14);
         ctx.lineTo(dx * sd.spokeLength, dy * sd.spokeLength);
+        strokeContrastBacking(ctx, locked ? 5.6 : 4.4, 0.68);
+        ctx.strokeStyle = locked
+          ? 'rgba(254, 240, 138, 0.96)'
+          : `rgba(251, 191, 36, ${(0.5 + tTele * 0.44).toFixed(2)})`;
+        ctx.lineWidth = locked ? 2.8 : 1.9;
+        ctx.setLineDash([12, 7]);
         ctx.stroke();
         ctx.setLineDash([]);
 
@@ -1905,13 +2011,117 @@ export function renderMawVortexes(
       ctx.stroke();
     }
 
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([8, 8]);
+    // Lingering-floor grammar: solid rim with inward abyssal current teeth (no dashed imminent border)
+    drawLingeringTeethRim(
+      ctx,
+      v.radius,
+      12,
+      7,
+      'rgba(45, 212, 191, 0.62)',
+      1.6,
+      baseRot * 0.5
+    );
+
+    ctx.restore();
+  }
+}
+
+/**
+ * Renders Grand Sovereign Bullion's Rectangular Gilded Vault Lockboxes.
+ * Follows the 3-shape imminent-burst grammar: dark ink backing, dashed outer safe-door perimeter,
+ * twin clamping brass doors closing inward to center, perimeter countdown bar, and diagonal vent chevrons.
+ */
+export function renderVaultLockboxes(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.vaultLockboxes.length === 0) return;
+
+  for (const lb of world.vaultLockboxes) {
+    const t = Math.max(0, Math.min(1, lb.age / Math.max(0.1, lb.duration)));
+    const urgent = t > 0.72;
+    const flash = t > 0.88 && Math.floor(world.totalTime * 28) % 2 === 0;
+    const w = lb.halfW * 2;
+    const h = lb.halfH * 2;
+
+    ctx.save();
+    ctx.translate(lb.x, lb.y);
+
+    // Subtle dark-gilded interior floor wash
+    ctx.fillStyle = flash
+      ? 'rgba(254, 240, 138, 0.34)'
+      : `rgba(180, 83, 9, ${(0.12 + t * 0.2).toFixed(2)})`;
+    ctx.fillRect(-lb.halfW, -lb.halfH, w, h);
+
+    // Twin clamping brass vault doors sliding inward from left/right edges toward the center seam
+    const doorW = lb.halfW * t;
+    ctx.fillStyle = urgent
+      ? 'rgba(254, 240, 138, 0.24)'
+      : `rgba(245, 158, 11, ${(0.14 + t * 0.14).toFixed(2)})`;
+    ctx.fillRect(-lb.halfW, -lb.halfH, doorW, h);
+    ctx.fillRect(lb.halfW - doorW, -lb.halfH, doorW, h);
+
+    // Clamping leading edge bars
+    ctx.strokeStyle = flash ? '#FFFFFF' : urgent ? '#FEF08A' : '#FBBF24';
+    ctx.lineWidth = urgent ? 2.6 : 1.8;
     ctx.beginPath();
-    ctx.arc(0, 0, v.radius, 0, Math.PI * 2);
+    ctx.moveTo(-lb.halfW + doorW, -lb.halfH);
+    ctx.lineTo(-lb.halfW + doorW, lb.halfH);
+    ctx.moveTo(lb.halfW - doorW, -lb.halfH);
+    ctx.lineTo(lb.halfW - doorW, lb.halfH);
+    ctx.stroke();
+
+    // Imminent-burst outer dashed danger perimeter with dark contrast backing
+    ctx.beginPath();
+    ctx.rect(-lb.halfW, -lb.halfH, w, h);
+    strokeContrastBacking(ctx, urgent ? 5.6 : 4.6, 0.68);
+    ctx.strokeStyle = urgent ? '#FEF08A' : '#F59E0B';
+    ctx.lineWidth = urgent ? 2.8 : 2.0;
+    ctx.setLineDash([10, 6]);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Solid brass corner brackets + diagonal vent-bolt chevrons (±45°, ±135°)
+    const ventCount = lb.ventBoltCount ?? 4;
+    if (ventCount > 0) {
+      ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(253, 224, 71, 0.78)';
+      ctx.lineWidth = 1.8;
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          const cx = sx * (lb.halfW + 7);
+          const cy = sy * (lb.halfH + 7);
+          const ang = Math.atan2(sy, sx);
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          ctx.beginPath();
+          ctx.moveTo(-5, -5);
+          ctx.lineTo(4, 0);
+          ctx.lineTo(-5, 5);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    // Center vault lock-dial emblem + non-color-only top countdown bar
+    ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(251, 191, 36, 0.75)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+    ctx.strokeStyle = urgent ? '#FFFFFF' : '#FDE047';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    // Top perimeter progress bar
+    const barW = w * t;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+    ctx.fillRect(-lb.halfW, -lb.halfH - 6, w, 4);
+    ctx.fillStyle = urgent ? '#FEF08A' : '#F59E0B';
+    ctx.fillRect(-lb.halfW, -lb.halfH - 6, barW, 4);
 
     ctx.restore();
   }

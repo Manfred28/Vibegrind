@@ -17,6 +17,7 @@ import {
   renderSolarSundials,
   renderStormEye,
   renderTwinLinkConduits,
+  renderVaultLockboxes,
   renderVolatileBlasts,
   renderWebSlowZones,
 } from '../rendering/hazardsRenderer';
@@ -39,6 +40,7 @@ import {
   updateSolarSundials,
   updateStormEye,
   updateTwinLinkConduits,
+  updateVaultLockboxes,
   updateVolatileBlasts,
   updateWebSlowZones,
 } from './hazardsSystem';
@@ -215,6 +217,16 @@ export const HAZARD_REGISTRY: readonly HazardDescriptor[] = [
     render: renderSolarSundials,
     reset: (w) => {
       w.solarSundials = [];
+    },
+  },
+  {
+    key: 'vaultLockboxes',
+    updatePhase: 'postBullets',
+    renderLayer: 'ground',
+    update: updateVaultLockboxes,
+    render: renderVaultLockboxes,
+    reset: (w) => {
+      w.vaultLockboxes = [];
     },
   },
   {

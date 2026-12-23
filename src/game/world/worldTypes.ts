@@ -63,6 +63,7 @@ import type {
   SolarSundialHazard,
   StormEyeHazard,
   TwinLinkConduitHazard,
+  VaultLockboxHazard,
   VolatileBlastHazard,
   WebSlowHazard,
 } from './hazardTypes';
@@ -348,6 +349,7 @@ export interface EngineWorldState {
   haloMines: HaloMineHazard[];
   prismPylons: PrismPylonHazard[];
   solarSundials: SolarSundialHazard[];
+  vaultLockboxes: VaultLockboxHazard[];
   nextHookId: number;
   /** Global ICD throttling Noita on-hit/on-kill triggers against fragile swarm packs (Depth 21+). */
   swarmTriggerIcd: number;

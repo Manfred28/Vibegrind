@@ -27,6 +27,7 @@ import {
   updateRuneSeals,
   updateSanctuaryZones,
   updateSolarSundials,
+  updateVaultLockboxes,
   updateWebSlowZones,
 } from '../src/game/engine/hazardsSystem';
 import { getCanonicalEnemyHp } from '../src/game/progression';
@@ -104,6 +105,7 @@ interface BossFeatureVector {
   usesPrismTripwires: boolean;
   usesHaloMines: boolean;
   usesSolarSundials: boolean;
+  usesVaultLockboxes: boolean;
   usesEdgeChevronDives: boolean;
   spawnsAdds: boolean;
 }
@@ -138,6 +140,7 @@ interface SimulationStats {
   sawPrismTripwires: boolean;
   sawHaloMines: boolean;
   sawSolarSundials: boolean;
+  sawVaultLockboxes: boolean;
   sawEdgeChevronDives: boolean;
   spawnedAddsCount: number;
 }
@@ -312,6 +315,7 @@ function runBossScenario(
       sawPrismTripwires: false,
       sawHaloMines: false,
       sawSolarSundials: false,
+      sawVaultLockboxes: false,
       sawEdgeChevronDives: false,
       spawnedAddsCount: 0,
     };
@@ -331,6 +335,7 @@ function runBossScenario(
     const seenPrismTripwires = new Set<object>();
     const seenHaloMines = new Set<object>();
     const seenSolarSundials = new Set<object>();
+    const seenVaultLockboxes = new Set<object>();
     let prevSpecialTelegraphActive = false;
     let prevDiveY = boss.y;
     let timeSinceLastHit = 0;
@@ -361,6 +366,7 @@ function runBossScenario(
         !key.endsWith('.prism_ray') &&
         !key.endsWith('.prism_relay') &&
         !key.endsWith('.solar_sundial') &&
+        !key.endsWith('.lockbox') &&
         !key.endsWith('.contact') &&
         key !== 'boss_body_collision' &&
         (boss.burstShotsLeft ?? 0) === 0;
@@ -647,6 +653,17 @@ function runBossScenario(
           );
         }
       }
+      for (const lb of world.vaultLockboxes) {
+        stats.sawVaultLockboxes = true;
+        if (!seenVaultLockboxes.has(lb)) {
+          seenVaultLockboxes.add(lb);
+          stats.specialThreatXs.push(lb.x);
+          stats.specialMinDistToPlayer = Math.min(
+            stats.specialMinDistToPlayer,
+            Math.hypot(lb.x - playerPos.x, lb.y - playerPos.y)
+          );
+        }
+      }
 
       // Step canonical engine hazard & bullet systems
       updateWebSlowZones(world, dt);
@@ -662,6 +679,7 @@ function runBossScenario(
       updateHaloMines(world, dt, recordHit);
       updatePrismPylons(world, dt, recordHit);
       updateSolarSundials(world, dt, recordHit);
+      updateVaultLockboxes(world, dt, recordHit);
     }
 
     return stats;
@@ -774,7 +792,8 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
       world.prismPylons.length +
       world.prismTripwires.length +
       world.haloMines.length +
-      world.solarSundials.length;
+      world.solarSundials.length +
+      world.vaultLockboxes.length;
     const deathOk = remainingBeams === 0 && remainingBullets === 0 && remainingHazards === 0;
     const deathDetail = `beamsLeft=${remainingBeams}, nearBulletsLeft=${remainingBullets}, hazardsLeft=${remainingHazards}`;
 
@@ -1301,6 +1320,322 @@ function testRookDuelFairness(handler: EnemyArchetypeHandler): BossAuditCheck[] 
   ];
 }
 
+function testVaultKingLockboxMechanics(handler: EnemyArchetypeHandler): BossAuditCheck {
+  const restore = installSeededRandom(808);
+  try {
+    const dt = 1 / 60;
+    let p1MaxBoxes = 0;
+    let p2MaxBoxes = 0;
+    let lockboxHits = 0;
+    let ventedBoltsObserved = 0;
+    let genericRuneSealsUsed = 0;
+    let leftAfterDeath = -1;
+
+    for (const phase of [1, 2, 3] as const) {
+      const world = createInitialWorldState();
+      const boss = spawnBossIntoWorld(world, handler, 85);
+      boss.y = 148;
+      boss.phase = phase;
+      boss.hp = Math.round(boss.maxHp * (phase === 1 ? 0.92 : phase === 2 ? 0.55 : 0.24));
+      boss.bossStepIndex = 3; // Jump straight into Bullion Lockbox step
+      boss.fireCooldown = 0.05;
+      world.player.x = WORLD_W * 0.5;
+      world.player.y = 540;
+      const ctx = makeBehaviorCtx(world, 85);
+
+      let prevActiveBoxes = 0;
+      for (let i = 0; i < 180; i += 1) {
+        world.totalTime += dt;
+        boss.stateTimer += dt;
+        if (world.player.invulnTimer > 0) world.player.invulnTimer = Math.max(0, world.player.invulnTimer - dt);
+        handler.update(boss, ctx, dt, Math.PI / 2, true);
+        genericRuneSealsUsed += world.runeSeals.length;
+        if (phase === 1) p1MaxBoxes = Math.max(p1MaxBoxes, world.vaultLockboxes.length);
+        if (phase >= 2) p2MaxBoxes = Math.max(p2MaxBoxes, world.vaultLockboxes.length);
+
+        const beforeBullets = world.enemyBullets.filter((b) => b.active).length;
+        updateVaultLockboxes(world, dt, (_d, _a, _h, _b, src) => {
+          if (src === 'boss_vault_king.lockbox') lockboxHits += 1;
+        });
+        const afterBullets = world.enemyBullets.filter((b) => b.active).length;
+        if (world.vaultLockboxes.length < prevActiveBoxes && afterBullets > beforeBullets) {
+          ventedBoltsObserved += afterBullets - beforeBullets;
+        }
+        prevActiveBoxes = world.vaultLockboxes.length;
+      }
+
+      if (phase === 3) {
+        // Trigger a fresh lockbox and verify death cleanup purges it
+        boss.bossStepIndex = 3;
+        boss.fireCooldown = 0.01;
+        boss.telegraphTimer = 0;
+        boss.bossStreamTimer = 0;
+        boss.bossLullTimer = 0;
+        handler.update(boss, ctx, dt, Math.PI / 2, true);
+        boss.hp = 0;
+        handler.onDeath?.(boss, ctx);
+        leftAfterDeath = world.vaultLockboxes.length;
+      }
+    }
+
+    const ok =
+      p1MaxBoxes === 1 &&
+      p2MaxBoxes === 2 &&
+      genericRuneSealsUsed === 0 &&
+      lockboxHits >= 1 &&
+      ventedBoltsObserved >= 4 &&
+      leftAfterDeath === 0;
+    return {
+      id: 'vault_king_lockbox_mechanics',
+      bossKind: handler.kind,
+      passed: ok,
+      summary: 'Vault King: bespoke clamping Vault Lockboxes (1 in P1, twin staggered in P2/P3, diagonal vent bolts, 0 generic seals)',
+      detail: `p1Boxes=${p1MaxBoxes}, p2/3Boxes=${p2MaxBoxes}, genericSeals=${genericRuneSealsUsed}, lockboxHits=${lockboxHits}, ventedBolts=${ventedBoltsObserved}, leftAfterDeath=${leftAfterDeath}`,
+    };
+  } finally {
+    restore();
+  }
+}
+
+/**
+ * Universal Boss Hazard Reachability & Overlap Fairness Audit.
+ * At every moment a telegraphed boss arena hazard detonates/activates, verifies that a safe point
+ * inside `arenaBounds` is reachable from Barnaby's position at base flight speed (306 px/s,
+ * reduced by web slow if webbed) after a 0.25s human reaction window — without requiring Chaff.
+ */
+function testBossHazardReachability(handler: EnemyArchetypeHandler): BossAuditCheck {
+  const restore = installSeededRandom(919);
+  const BASE_SPEED = 306;
+  const REACTION_SEC = 0.25;
+  const SAFE_PAD = 18; // PLAYER_HITBOX_RADIUS (10) + 8px navigation comfort buffer
+  const spots = [
+    { name: 'center', x: WORLD_W * 0.5, y: 550 },
+    { name: 'mid-left', x: 260, y: 550 },
+    { name: 'mid-right', x: WORLD_W - 260, y: 550 },
+    { name: 'bottom-center', x: WORLD_W * 0.5, y: 640 },
+  ];
+
+  const isPointThreatened = (
+    world: EngineWorldState,
+    boss: EnemyUnit,
+    px: number,
+    py: number
+  ): { threatened: boolean; shortestLeadSec: number } => {
+    let threatened = false;
+    let shortestLeadSec = 99;
+
+    // Boss body collision zone
+    if (handler.dealsBodyCollisionDamage && !boss.rook?.intangible) {
+      const hitR = boss.radius * 0.85 + 18;
+      if (Math.hypot(px - boss.x, py - boss.y) <= hitR) {
+        threatened = true;
+        shortestLeadSec = Math.min(shortestLeadSec, 0.8);
+      }
+    }
+
+    for (const f of world.lavaFissures) {
+      const rem = f.duration - f.age;
+      if (rem <= 0.35 && Math.hypot(px - f.x, py - f.y) <= f.radius + SAFE_PAD) {
+        threatened = true;
+        shortestLeadSec = Math.min(shortestLeadSec, f.duration);
+      }
+    }
+    for (const s of world.runeSeals) {
+      const rem = s.duration - s.age;
+      if (s.isBoneCage) {
+        const d = Math.hypot(px - s.x, py - s.y);
+        if (s.age >= 0.48 && Math.abs(d - s.radius) <= 18) {
+          threatened = true;
+          shortestLeadSec = Math.min(shortestLeadSec, 0.9);
+        }
+      } else if (rem <= 0.35 && Math.hypot(px - s.x, py - s.y) <= s.radius + SAFE_PAD) {
+        threatened = true;
+        shortestLeadSec = Math.min(shortestLeadSec, s.duration);
+      }
+    }
+    for (const lb of world.vaultLockboxes) {
+      const rem = lb.duration - lb.age;
+      if (
+        rem <= 0.35 &&
+        Math.abs(px - lb.x) <= lb.halfW + SAFE_PAD &&
+        Math.abs(py - lb.y) <= lb.halfH + SAFE_PAD
+      ) {
+        threatened = true;
+        shortestLeadSec = Math.min(shortestLeadSec, lb.duration);
+      }
+    }
+    for (const tw of world.prismTripwires) {
+      const rem = tw.telegraphSec - tw.age;
+      if (rem <= 0.35 && closestOnSegment(tw.x1, tw.y1, tw.x2, tw.y2, px, py).d <= tw.halfWidth + SAFE_PAD) {
+        threatened = true;
+        shortestLeadSec = Math.min(shortestLeadSec, tw.telegraphSec);
+      }
+    }
+    for (const pyh of world.prismPylons) {
+      const rem = pyh.telegraphSec - pyh.age;
+      if (rem <= 0.35 && pyh.age <= pyh.telegraphSec + 0.34) {
+        const ex = pyh.x + Math.cos(pyh.aimAngle) * 920;
+        const ey = pyh.y + Math.sin(pyh.aimAngle) * 920;
+        if (closestOnSegment(pyh.x, pyh.y, ex, ey, px, py).d <= (pyh.halfWidth ?? 9) + SAFE_PAD) {
+          threatened = true;
+          shortestLeadSec = Math.min(shortestLeadSec, pyh.telegraphSec);
+        }
+      }
+    }
+    for (const sd of world.solarSundials) {
+      const rem = sd.telegraphSec - sd.age;
+      if (rem <= 0.35) {
+        for (let k = 0; k < sd.spokeCount; k += 1) {
+          const ang = sd.baseAngle + (k / sd.spokeCount) * Math.PI * 2;
+          const ex = sd.x + Math.cos(ang) * sd.spokeLength;
+          const ey = sd.y + Math.sin(ang) * sd.spokeLength;
+          if (closestOnSegment(sd.x, sd.y, ex, ey, px, py).d <= sd.halfWidth + SAFE_PAD) {
+            threatened = true;
+            shortestLeadSec = Math.min(shortestLeadSec, sd.telegraphSec);
+            break;
+          }
+        }
+      }
+    }
+    for (const beam of world.bossBeams) {
+      const ex = beam.x + Math.cos(beam.angle) * beam.length;
+      const ey = beam.y + Math.sin(beam.angle) * beam.length;
+      if (closestOnSegment(beam.x, beam.y, ex, ey, px, py).d <= beam.halfWidth + SAFE_PAD) {
+        threatened = true;
+        shortestLeadSec = Math.min(shortestLeadSec, 0.85);
+      }
+    }
+    for (const rail of world.mawJawRails) {
+      const rem = rail.telegraphSec - rail.age;
+      if (rem <= 0.35) {
+        const inBand =
+          rail.axis === 'vertical'
+            ? Math.abs(px - (rail.x ?? WORLD_W * 0.5)) <= rail.halfHeight + SAFE_PAD
+            : Math.abs(py - rail.y) <= rail.halfHeight + SAFE_PAD;
+        if (inBand) {
+          threatened = true;
+          shortestLeadSec = Math.min(shortestLeadSec, rail.telegraphSec);
+        }
+      }
+    }
+    for (const hm of world.haloMines) {
+      if (hm.age >= hm.telegraphSec) {
+        const d = Math.hypot(px - hm.x, py - hm.y);
+        const inRing = Math.abs(d - hm.currentRadius) <= hm.ringThickness * 0.5 + SAFE_PAD;
+        if (inRing) {
+          const ang = Math.atan2(py - hm.y, px - hm.x);
+          const diff = Math.abs(Math.atan2(Math.sin(ang - hm.gapAngle), Math.cos(ang - hm.gapAngle)));
+          const inGap = diff <= Math.max(0.08, hm.gapHalfAngle - 0.08);
+          const inCenterSafe = (hm.centerSafeRadius ?? 0) > 0 && d <= (hm.centerSafeRadius ?? 0) - 8;
+          if (!inGap && !inCenterSafe) {
+            threatened = true;
+            shortestLeadSec = Math.min(shortestLeadSec, Math.max(0.75, hm.telegraphSec));
+          }
+        }
+      }
+    }
+    return { threatened, shortestLeadSec };
+  };
+
+  try {
+    let checkedEvents = 0;
+    let worstRatio = 0;
+    const violations: string[] = [];
+    const dt = 1 / 60;
+
+    for (const phase of [1, 2, 3] as const) {
+      for (const spot of spots) {
+        const world = createInitialWorldState();
+        const level = getBossAreaLevel(handler.kind);
+        const boss = spawnBossIntoWorld(world, handler, level);
+        boss.phase = phase;
+        boss.hp = Math.max(1, Math.round(boss.maxHp * (phase === 1 ? 0.95 : phase === 2 ? 0.55 : 0.22)));
+        if (phase === 2) boss.phaseSetpieceDone = 2;
+        if (phase === 3) boss.phaseSetpieceDone = 3;
+        boss.y = Math.max(boss.y, 130);
+        boss.fireCooldown = 0.15;
+        world.player.x = spot.x;
+        world.player.y = spot.y;
+        const ctx = makeBehaviorCtx(world, level);
+
+        for (let step = 0; step < 660; step += 1) {
+          world.totalTime += dt;
+          boss.stateTimer += dt;
+          world.player.x = spot.x;
+          world.player.y = spot.y;
+          const ang = Math.atan2(spot.y - boss.y, spot.x - boss.x);
+          handler.update(boss, ctx, dt, ang, true);
+          updateWebSlowZones(world, dt);
+
+          // Sample every 4th tick (~15Hz) whenever Barnaby's spot is under an imminent/active hazard
+          if (step % 4 === 0) {
+            const selfCheck = isPointThreatened(world, boss, spot.x, spot.y);
+            if (selfCheck.threatened) {
+              checkedEvents += 1;
+              const moveSpeed = BASE_SPEED * (world.player.webSlowed ? world.player.webSlowMult : 1);
+              const budgetDist = moveSpeed * Math.max(0.28, selfCheck.shortestLeadSec - REACTION_SEC);
+              const b = world.arenaBounds;
+              let bestDist = Number.POSITIVE_INFINITY;
+
+              // Search concentric rings around Barnaby up to budgetDist + 140px
+              for (let r = 24; r <= Math.min(420, budgetDist + 120); r += 22) {
+                for (let aIdx = 0; aIdx < 16; aIdx += 1) {
+                  const a = (aIdx / 16) * Math.PI * 2;
+                  const cx = spot.x + Math.cos(a) * r;
+                  const cy = spot.y + Math.sin(a) * r;
+                  if (cx < b.minX + 36 || cx > b.maxX - 36 || cy < b.minY + 90 || cy > b.maxY - 36) {
+                    continue;
+                  }
+                  if (!isPointThreatened(world, boss, cx, cy).threatened) {
+                    bestDist = r;
+                    break;
+                  }
+                }
+                if (bestDist < Number.POSITIVE_INFINITY) break;
+              }
+
+              const ratio = bestDist / Math.max(1, budgetDist);
+              if (ratio > worstRatio) worstRatio = ratio;
+              if (bestDist > budgetDist && violations.length < 4) {
+                violations.push(
+                  `P${phase}@${spot.name} t=${world.totalTime.toFixed(1)}s need=${Math.round(bestDist)}px>budget=${Math.round(budgetDist)}px`
+                );
+              }
+            }
+          }
+
+          updateMawLanterns(world, dt);
+          updateMawJawRails(world, dt);
+          updateEnemyBullets(world, dt, () => {});
+          updateLavaFissures(world, dt, () => {});
+          updateRuneSeals(world, dt, () => {});
+          updateEnemyHooks(world, dt, () => {});
+          updateBossBeams(world, dt, () => {});
+          updateSanctuaryZones(world, dt, () => {});
+          updatePrismTripwires(world, dt, () => {});
+          updateHaloMines(world, dt, () => {});
+          updatePrismPylons(world, dt, () => {});
+          updateSolarSundials(world, dt, () => {});
+          updateVaultLockboxes(world, dt, () => {});
+        }
+      }
+    }
+
+    const ok = violations.length === 0;
+    return {
+      id: 'hazard_reachability',
+      bossKind: handler.kind,
+      passed: ok,
+      summary: 'Hazard Reachability: safe spot reachable at base speed (306 px/s) after 0.25s reaction without Chaff',
+      detail: ok
+        ? `checked=${checkedEvents} threat windows, worstEscapeRatio=${(worstRatio * 100).toFixed(0)}% of budget`
+        : `checked=${checkedEvents}, worstRatio=${(worstRatio * 100).toFixed(0)}%, traps=[${violations.join('; ')}]`,
+    };
+  } finally {
+    restore();
+  }
+}
+
 /**
  * Capstone pacing (Phase 5, §5.4): Warrant No. 7 is a 2-round Boss Rush at M-5, Nyx Form V
  * (round scale 0.65) then Charybdis at 85% HP, under Overcharged Munitions + the pilot's second
@@ -1466,6 +1801,7 @@ function main(): void {
       usesPrismTripwires: false,
       usesHaloMines: false,
       usesSolarSundials: false,
+      usesVaultLockboxes: false,
       usesEdgeChevronDives: false,
       spawnsAdds: false,
     };
@@ -1535,6 +1871,7 @@ function main(): void {
         vector.usesPrismTripwires ||= res.sawPrismTripwires;
         vector.usesHaloMines ||= res.sawHaloMines;
         vector.usesSolarSundials ||= res.sawSolarSundials;
+        vector.usesVaultLockboxes ||= res.sawVaultLockboxes;
         vector.usesEdgeChevronDives ||= res.sawEdgeChevronDives;
         vector.spawnsAdds ||= res.spawnedAddsCount > 0;
       }
@@ -1550,12 +1887,13 @@ function main(): void {
       longDroughtSpots.length === 0 &&
       centerMinHits >= 2 &&
       avgHitsPerWindow >= 2.0 &&
+      avgHitsPerWindow <= 18.0 &&
       avgRegularHits >= 1.5;
     checks.push({
       id: 'stationary_threat',
       bossKind: boss.kind,
       passed: stationaryPass,
-      summary: 'No AFK/Stand-Still Safe Spots or Long Hit Droughts (3 phases × 6 spots)',
+      summary: 'No AFK Safe Spots, Long Droughts, or Bullet-Soup Overload (2.0–18.0 hits/14s across 3 phases × 6 spots)',
       detail: stationaryPass
         ? `avgHits=${avgHitsPerWindow.toFixed(1)}/14s (reg=${avgRegularHits.toFixed(1)}), worstDry=${worstDryGap.toFixed(1)}s, 0 safe-spots`
         : `avgHits=${avgHitsPerWindow.toFixed(1)}/14s (reg=${avgRegularHits.toFixed(1)}), dead=[${deadSafeSpots.join(', ')}], regularMiss=[${regularDeadSpots.join(', ')}], droughts=[${longDroughtSpots.join(', ')}]`,
@@ -1649,6 +1987,9 @@ function main(): void {
       detail: `xSpan=${Math.round(bestXSpan)}px`,
     });
 
+    // 7. Universal Hazard Reachability & Overlap Fairness Gate
+    checks.push(testBossHazardReachability(boss));
+
     if (boss.kind === 'boss_nyx_void') {
       checks.push(testNyxSanctuaryAndForms(boss));
     }
@@ -1669,6 +2010,9 @@ function main(): void {
     }
     if (boss.kind === 'boss_solarius_light') {
       checks.push(testSolariusPrismAndHaloMechanics(boss));
+    }
+    if (boss.kind === 'boss_vault_king') {
+      checks.push(testVaultKingLockboxMechanics(boss));
     }
     if (boss.kind === 'boss_rook') {
       checks.push(...testRookDuelFairness(boss));
@@ -1692,6 +2036,7 @@ function main(): void {
     { key: 'usesPrismTripwires', label: 'Delayed Prism Tripwire Lattice' },
     { key: 'usesHaloMines', label: 'Expanding Notched Solar Halo-Mines' },
     { key: 'usesSolarSundials', label: 'Solar Astrolabe Sundial Spokes' },
+    { key: 'usesVaultLockboxes', label: 'Clamping Gilded Vault Lockboxes' },
     { key: 'usesEdgeChevronDives', label: 'Edge-Chevron Cross-Arena Dives & Strafing Lanes' },
   ];
 
@@ -1720,6 +2065,7 @@ function main(): void {
     'usesPrismTripwires',
     'usesHaloMines',
     'usesSolarSundials',
+    'usesVaultLockboxes',
     'usesEdgeChevronDives',
     'spawnsAdds',
   ];

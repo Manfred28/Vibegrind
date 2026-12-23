@@ -723,13 +723,13 @@ export const bossSolariusLightHandler: EnemyArchetypeHandler = {
       e.bossStepIndex = step + 1;
       if (step === 0) {
         castPrismRelayLattice(e, world, ctx, px, py, angleToPlayer, cadence, crown >= 3);
-        e.bossLullTimer = Math.max(0.76, 0.88 / cadence);
+        e.bossLullTimer = Math.max(1.16, 1.46 / cadence);
       } else if (step === 1) {
         castSunDiscRicochetSalvo(e, world, angleToPlayer, cadence, false);
-        e.bossLullTimer = Math.max(0.62, 0.72 / cadence);
+        e.bossLullTimer = Math.max(0.98, 1.26 / cadence);
       } else {
         castCrossNaveLanceVolley(e, world, px, py, angleToPlayer, cadence);
-        e.bossLullTimer = Math.max(0.72, 0.82 / cadence);
+        e.bossLullTimer = Math.max(1.08, 1.38 / cadence);
       }
       e.fireCooldown = 0;
     } else if (e.phase === 2) {
@@ -748,13 +748,13 @@ export const bossSolariusLightHandler: EnemyArchetypeHandler = {
           isApex || crown >= 3 ? 2 : 1,
           true
         );
-        e.bossLullTimer = Math.max(0.76, 0.86 / cadence);
+        e.bossLullTimer = Math.max(1.14, 1.44 / cadence);
       } else if (step === 1) {
         castPendulumCurtain(e, world, ctx, angleToPlayer, cadence, true);
-        e.bossLullTimer = Math.max(0.6, 0.7 / cadence);
+        e.bossLullTimer = Math.max(0.98, 1.24 / cadence);
       } else {
         castSolarSickleChoir(e, world, angleToPlayer, cadence, 2);
-        e.bossLullTimer = Math.max(0.7, 0.8 / cadence);
+        e.bossLullTimer = Math.max(1.08, 1.38 / cadence);
       }
       e.fireCooldown = 0;
     } else {
@@ -765,22 +765,22 @@ export const bossSolariusLightHandler: EnemyArchetypeHandler = {
         // Overlap A: Triple Prism Refraction Triangle + Banking Sun-Disc Cross
         castPrismRelayLattice(e, world, ctx, px, py, angleToPlayer, cadence, isApex || crown >= 3);
         castSunDiscRicochetSalvo(e, world, angleToPlayer, cadence, false);
-        e.bossLullTimer = Math.max(0.76, 0.86 / cadence);
+        e.bossLullTimer = Math.max(1.22, 1.56 / cadence);
       } else if (step === 1) {
         // Overlap B: Solar Astrolabe Sundial Judgement + Sweeping Choir Pendulum Curtain
         castSolarSundialJudgement(e, world, px, py, cadence, isApex, crown);
         castPendulumCurtain(e, world, ctx, angleToPlayer, cadence, false);
-        e.bossLullTimer = Math.max(0.74, 0.84 / cadence);
+        e.bossLullTimer = Math.max(1.2, 1.54 / cadence);
       } else if (step === 2) {
         // Overlap C: Twin Notched Halo-Mine Convergence + Curving Solar Sickle Choir
         castHaloMineConvergence(e, world, ctx, px, py, angleToPlayer, cadence, 2, false);
-        castSolarSickleChoir(e, world, angleToPlayer, cadence, 3);
-        e.bossLullTimer = Math.max(0.78, 0.88 / cadence);
+        castSolarSickleChoir(e, world, angleToPlayer, cadence, 2);
+        e.bossLullTimer = Math.max(1.24, 1.6 / cadence);
       } else {
-        // Overlap D: Solar Astrolabe Sundial + Dense Wall-Banking Sun-Disc Ricochet
+        // Overlap D: Solar Astrolabe Sundial + Wall-Banking Sun-Disc Ricochet
         castSolarSundialJudgement(e, world, px, py, cadence, isApex, crown);
-        castSunDiscRicochetSalvo(e, world, angleToPlayer, cadence, true);
-        e.bossLullTimer = Math.max(0.72, 0.82 / cadence);
+        castSunDiscRicochetSalvo(e, world, angleToPlayer, cadence, false);
+        e.bossLullTimer = Math.max(1.18, 1.5 / cadence);
       }
       e.fireCooldown = 0;
     }

@@ -357,3 +357,21 @@ export interface VolatileBlastHazard {
   shrapnelSpeed?: number;
   shrapnelDamage?: number;
 }
+
+/** Grand Sovereign Bullion signature hazard: Rectangular Gilded Vault Lockbox that clamps shut and vents diagonal bullion bolts. */
+export interface VaultLockboxHazard {
+  ownerEnemyId: number;
+  ownerKind?: EnemyKind;
+  x: number;
+  y: number;
+  halfW: number;
+  halfH: number;
+  age: number;
+  duration: number;
+  damage: number;
+  accuracy: number;
+  ventBoltCount?: number;
+  ventBoltDamage?: number;
+  ventBoltSpeed?: number;
+}
+

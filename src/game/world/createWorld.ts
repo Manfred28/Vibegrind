@@ -370,6 +370,7 @@ export function createInitialWorldState(): EngineWorldState {
     haloMines: [],
     prismPylons: [],
     solarSundials: [],
+    vaultLockboxes: [],
     nextHookId: 1,
     swarmTriggerIcd: 0,
     swarmPackRemaining: {},

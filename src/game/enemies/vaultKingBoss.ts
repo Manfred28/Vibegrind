@@ -36,7 +36,7 @@ import type { EnemyArchetypeHandler } from './types';
  *   zero dive-slams, zero bone-cages, zero void wells, zero Maw hazards.
  * - Signature Mechanic 1: Continuous 4-Cannon Gilded Coin-Cascade Stream (active-following shifting corridor).
  * - Signature Mechanic 2: Vault-Door Bullion Lockbox (telegraphed heavy bullion_bar salvo layered with
- *   flanking delayed Gilded Vault-Seal detonations).
+ *   bespoke rectangular clamping Vault Lockboxes that vent diagonal bullion bolts).
  * - Signature Mechanic 3: Counter-Rotating Treasury Dial Spin (fast bullion spokes + slow gold coin rings).
  */
 export const bossVaultKingHandler: EnemyArchetypeHandler = {
@@ -293,38 +293,44 @@ export const bossVaultKingHandler: EnemyArchetypeHandler = {
         e.bossSpecialChatterCount = castIdx + 1;
       };
 
-      const startBullionLockbox = (telegraphSec: number, sealCount: number) => {
+      const startBullionLockbox = (telegraphSec: number, boxCount: number) => {
         e.telegraphTimer = telegraphSec;
         e.bossSpecialTelegraphMax = telegraphSec;
         e.telegraphAngle = aimed;
         soundEngine.playThermalCharge();
 
-        // Layer flanking Gilded Vault-Seal blasts (standard delayed runeSeals) around Barnaby's escape flanks
-        const px = Math.max(140, Math.min(WORLD_W - 140, world.player.x + world.player.vx * 0.24));
-        const py = Math.max(260, Math.min(WORLD_H - 105, world.player.y + world.player.vy * 0.2));
-        const sealOffsets =
-          sealCount >= 3
+        // Spawn bespoke rectangular Gilded Vault Lockboxes with clean cardinal escape corridors
+        const px = Math.max(150, Math.min(WORLD_W - 150, world.player.x + world.player.vx * 0.22));
+        const py = Math.max(270, Math.min(WORLD_H - 115, world.player.y + world.player.vy * 0.18));
+        const flankDir = px > WORLD_W * 0.5 ? -1 : 1;
+        const placements =
+          boxCount >= 2
             ? [
-                { dx: 0, dy: 0 },
-                { dx: -165, dy: -20 },
-                { dx: 165, dy: -20 },
+                { dx: 0, dy: 0, delay: 0, halfW: e.phase === 3 ? 106 : 100, halfH: 68 },
+                { dx: flankDir * 224, dy: -16, delay: 0.3, halfW: 96, halfH: 64 },
               ]
-            : [
-                { dx: -125, dy: 8 },
-                { dx: 125, dy: -14 },
-              ];
-        for (let si = 0; si < sealOffsets.length; si += 1) {
-          if (world.runeSeals.length >= 4) break;
-          const off = sealOffsets[si];
-          world.runeSeals.push({
-            x: Math.max(100, Math.min(WORLD_W - 100, px + off.dx)),
-            y: Math.max(220, Math.min(WORLD_H - 86, py + off.dy)),
-            radius: e.phase === 3 ? 102 : 94,
+            : [{ dx: 0, dy: 0, delay: 0, halfW: 112, halfH: 72 }];
+
+        const baseDur = e.phase === 3 ? 0.94 : e.phase === 2 ? 1.0 : 1.06;
+        for (let bi = 0; bi < placements.length; bi += 1) {
+          if (world.vaultLockboxes.length >= 3) break;
+          const slot = placements[bi];
+          const lx = Math.max(slot.halfW + 32, Math.min(WORLD_W - slot.halfW - 32, px + slot.dx));
+          const ly = Math.max(230 + slot.halfH, Math.min(WORLD_H - slot.halfH - 28, py + slot.dy));
+          world.vaultLockboxes.push({
+            ownerEnemyId: e.id,
+            ownerKind: 'boss_vault_king',
+            x: lx,
+            y: ly,
+            halfW: slot.halfW,
+            halfH: slot.halfH,
             age: 0,
-            duration: 1.04 + si * 0.14,
+            duration: baseDur + slot.delay,
             damage: sealAtk.damage,
             accuracy: sealAtk.accuracy,
-            ownerKind: 'boss_vault_king',
+            ventBoltCount: 4,
+            ventBoltDamage: bullionAtk.damage * 0.85,
+            ventBoltSpeed: e.phase === 3 ? 196 : 178,
           });
         }
 
@@ -395,8 +401,8 @@ export const bossVaultKingHandler: EnemyArchetypeHandler = {
         }
         e.bossStepIndex = 3;
       } else if (step === 3) {
-        // Step 3: Signature Vault-Door Bullion Lockbox + Flanking Vault Seals!
-        startBullionLockbox(e.phase === 3 ? 0.76 : 0.84, e.phase >= 2 ? 3 : 2);
+        // Step 3: Signature Vault-Door Bullion Lockbox!
+        startBullionLockbox(e.phase === 3 ? 0.76 : 0.84, e.phase >= 2 ? 2 : 1);
         e.bossStepIndex = 4;
       } else {
         // Step 4: Treasury-Audit breathing lull
@@ -415,6 +421,9 @@ export const bossVaultKingHandler: EnemyArchetypeHandler = {
     world.hitstopTimer = 0.075;
     world.shakeMagnitude = 16;
     world.bossesDefeated += 1;
+    world.vaultLockboxes = world.vaultLockboxes.filter(
+      (lb) => lb.ownerEnemyId !== e.id && lb.ownerKind !== 'boss_vault_king'
+    );
     world.runeSeals = world.runeSeals.filter((s) => s.ownerKind !== 'boss_vault_king');
     if (!otherBossAlive) {
       clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);

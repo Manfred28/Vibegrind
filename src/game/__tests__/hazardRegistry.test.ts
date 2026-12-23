@@ -3,9 +3,9 @@ import { createInitialWorldState } from '../engineState';
 import { HAZARD_REGISTRY, resetWorldHazards } from '../engine/hazardRegistry';
 
 describe('hazardRegistry', () => {
-  it('registers all 19 arena hazards with unique keys', () => {
+  it('registers all 20 arena hazards with unique keys', () => {
     const keys = HAZARD_REGISTRY.map((h) => h.key);
-    expect(keys.length).toBe(19);
+    expect(keys.length).toBe(20);
     expect(new Set(keys).size).toBe(keys.length);
   });
 
@@ -38,6 +38,7 @@ describe('hazardRegistry', () => {
     world.prismTripwires.push({} as never);
     world.prismPylons.push({} as never);
     world.solarSundials.push({} as never);
+    world.vaultLockboxes.push({} as never);
     world.volatileBlasts.push({} as never);
     world.webSlowZones.push({} as never);
     world.activeHooks.push({} as never);
@@ -62,6 +63,7 @@ describe('hazardRegistry', () => {
     expect(world.prismTripwires).toHaveLength(0);
     expect(world.prismPylons).toHaveLength(0);
     expect(world.solarSundials).toHaveLength(0);
+    expect(world.vaultLockboxes).toHaveLength(0);
     expect(world.volatileBlasts).toHaveLength(0);
     expect(world.webSlowZones).toHaveLength(0);
     expect(world.activeHooks).toHaveLength(0);

@@ -1401,7 +1401,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
           }
           e.bossStepIndex = 2;
         } else if (step === 2) {
-          startCrucibleMeteorSlam(0.76, 120);
+          startCrucibleMeteorSlam(0.84, 114);
           e.bossStepIndex = 3;
         } else {
           e.bossLullTimer = 0.96;

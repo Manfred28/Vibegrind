@@ -1593,4 +1593,77 @@ export function updateStormEye(
   }
 }
 
+/**
+ * Updates Grand Sovereign Bullion's Gilded Vault Lockboxes.
+ * Clamps shut across a rectangular safe-door footprint and vents slow diagonal bullion bars.
+ */
+export function updateVaultLockboxes(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.vaultLockboxes.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.vaultLockboxes.length - 1; i >= 0; i -= 1) {
+    const lb = world.vaultLockboxes[i];
+    const ownerAlive = world.enemies.some((e) => e.id === lb.ownerEnemyId && e.hp > 0);
+    if (!ownerAlive) {
+      world.vaultLockboxes.splice(i, 1);
+      continue;
+    }
+
+    lb.age += dt;
+    if (lb.age < lb.duration) continue;
+
+    // Vault doors slam shut!
+    soundEngine.playGiantCannonBoom();
+    world.shakeMagnitude = Math.max(world.shakeMagnitude, 6.5);
+    const blastRadius = Math.hypot(lb.halfW, lb.halfH);
+    spawnBlastRing(world, lb.x, lb.y, blastRadius, '#FBBF24', false);
+    spawnExplosionParticles(world, lb.x, lb.y, '#FDE047', 16);
+
+    const dx = Math.abs(p.x - lb.x);
+    const dy = Math.abs(p.y - lb.y);
+    const hitX = lb.halfW + PLAYER_HITBOX_RADIUS;
+    const hitY = lb.halfH + PLAYER_HITBOX_RADIUS;
+    if (dx <= hitX && dy <= hitY) {
+      if (p.invulnTimer <= 0) {
+        damagePlayer(lb.damage, lb.accuracy, true, true, 'boss_vault_king.lockbox');
+      }
+    } else if (dx <= hitX + PLAYER_SKIM_MARGIN && dy <= hitY + PLAYER_SKIM_MARGIN) {
+      p.skimFlutterTimer = Math.max(p.skimFlutterTimer, 0.2);
+      p.skimFlutterSide = p.x >= lb.x ? -1 : 1;
+    }
+
+    // Vent diagonal brass bullion bolts (leaving cardinal escape lanes clean)
+    const ventCount = lb.ventBoltCount ?? 4;
+    if (ventCount > 0 && world.activeEnemyBulletCount < ENEMY_BULLET_CAP - 10) {
+      const ventDmg = lb.ventBoltDamage ?? Math.max(1, lb.damage * 0.5);
+      const ventSpeed = lb.ventBoltSpeed ?? 182;
+      for (let k = 0; k < ventCount; k += 1) {
+        const angle = Math.PI * 0.25 + (k / ventCount) * Math.PI * 2;
+        spawnEnemyBullet(
+          world,
+          lb.x + Math.cos(angle) * 26,
+          lb.y + Math.sin(angle) * 18,
+          angle,
+          ventSpeed,
+          ENEMY_BULLET_RADII.bullion_bar,
+          'bullion_bar',
+          { damage: ventDmg, accuracy: lb.accuracy, isHeavy: false, isBoss: true },
+          4.2,
+          undefined,
+          undefined,
+          false,
+          lb.ownerKind ?? 'boss_vault_king'
+        );
+      }
+    }
+
+    world.vaultLockboxes.splice(i, 1);
+  }
+}
+
+
 
