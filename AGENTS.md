@@ -31,3 +31,9 @@ Run these checks before opening or updating a PR:
 - **Persistence & Save Migrations**: Centralize `localStorage` keys in `src/game/persistence/storageKeys.ts`. Whenever changing `CampaignSaveState`, bump `CAMPAIGN_SAVE_VERSION` and add a forward migration step in `CAMPAIGN_MIGRATIONS` (`src/game/persistence/saveMigration.ts`) rather than discarding older saves.
 - **UI Settings**: Read and mutate player settings via `useSettings()` (`src/contexts/SettingsContext.tsx`) instead of prop-drilling through intermediate views.
 - **Production Assets**: Never commit telemetry dumps, playtest logs, or screenshots into `public/` (Vite copies `public/` verbatim into `dist/`).
+
+## Design Harness & Scans (`harness/`)
+- **What's Next / Scans**: Follow `skills/whats-next/SKILL.md` and `harness/METHOD.md` when asked what to work on next or after major milestones.
+- **Living Harness Files**: `harness/README.md` indexes `VISION.md`, `FEATURES.md`, `VISUALS.md`, `BACKLOG.md`, `DECISIONS.md`, `PLAYLIST.md`, and `TEMPLATES.md`. Keep one fact in one place—link to `DESIGN_BIBLE.md`, `ENEMY_ROSTER_AUDIT.md`, `docs/decisions/README.md`, and `docs/plans/BALANCE_HANDOFF.md` rather than duplicating their tables.
+- **Blind Scoring Rule**: Never pass `harness/DECISIONS.md` or earlier scores to reviewers who score a design or feature; copy out only the scorecard they need.
+
