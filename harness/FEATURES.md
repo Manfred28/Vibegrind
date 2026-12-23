@@ -32,7 +32,7 @@ Full mechanical, visual, and fingerprint ratings live in [`ENEMY_ROSTER_AUDIT.md
 | **Ignis von Vulcan** (`boss_ignis`) | `A/A/A/A` · `boss-audit` PASS (`9.4` hits/14s) | Yes (special attack art `C+` procedural) | Partial |
 | **Lord Purr-dition** (`boss_purrdition`) | `A/A/A/A` · `boss-audit` PASS (`6.9` hits/14s) | Yes (special attack art `C+` procedural) | Partial |
 | **Arch-Baroness Nyx** (`boss_nyx_void`) | `A/A/A/A` · `boss-audit` PASS (`9.1` hits/14s) | Yes (Forms I–V Sanctuary/Stagger) | Not recorded |
-| **Leviathan-Cat Charybdis** (`boss_maw_leviathan`) | `A/A/A/A` · `boss-audit` PASS (`10.3` hits/14s) | Yes (deep `M-15+` mutations still queued) | Not recorded |
+| **Leviathan-Cat Charybdis** (`boss_maw_leviathan`) | `A/A/A/A` · `boss-audit` PASS (`10.3` hits/14s) | Yes (`M-15+` mutations & `M-20+` hijacks shipped in `mawDeepEvents.ts`, playtest tuning pending) | Not recorded |
 | **Arch-Seraph Solarius** (`boss_solarius_light`) | `A/A/A/A` · `boss-audit` PASS (`17.4` hits/14s) | Yes (near `18.0` hit-density ceiling — watch) | Not recorded |
 | **Grand Sovereign Bullion** (`boss_vault_king`) | `A/A/A-/A` · `boss-audit` PASS (`12.7` hits/14s) | Yes (Vault Lockboxes added 2026-12-23) | No |
 | **Captain Rook** (`boss_rook`) | `A/A/A/A` · `boss-audit` PASS (`7.3` hits/14s) | Yes (first roaming boss grammar) | No |
